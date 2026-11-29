@@ -105,6 +105,10 @@ export class EventEmitter<Events extends Record<string, unknown>>
 
     const off = () => {
       listeners.delete(wrappedListener)
+      // Identity check: a stale `off` must not drop a set re-created by a later `on`.
+      if (listeners.size === 0 && this.#listeners.get(name) === listeners) {
+        this.#listeners.delete(name)
+      }
     }
 
     onAbort(options?.signal, off)

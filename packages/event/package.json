@@ -1,6 +1,6 @@
 {
   "name": "@sozai/event",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Simple events emitter",
   "keywords": [
     "event",

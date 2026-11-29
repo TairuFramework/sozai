@@ -1,5 +1,11 @@
 # @sozai/event
 
+## 0.1.7
+
+### Patch Changes
+
+- `EventEmitter` drops an event name's listener set once its last listener unsubscribes, so emitters used with many short-lived event names no longer grow without bound. Delivery and `listenerCount` are unchanged.
+
 ## 0.1.6
 
 ### Patch Changes

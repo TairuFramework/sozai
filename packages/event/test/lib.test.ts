@@ -267,6 +267,20 @@ describe('EventEmitter', () => {
     expect(emitter.listenerCount('test')).toBe(0)
   })
 
+  test('a stale unsubscribe does not affect listeners added after the last one left', async () => {
+    const emitter = new EventEmitter<{ test: number }>()
+    const off = emitter.on('test', () => {})
+    off()
+    const received: Array<number> = []
+    emitter.on('test', (value) => {
+      received.push(value)
+    })
+    off()
+    await emitter.emit('test', 1)
+    expect(received).toEqual([1])
+    expect(emitter.listenerCount('test')).toBe(1)
+  })
+
   test('listenerCount() tracks once() listeners until resolve or abort', async () => {
     const emitter = new EventEmitter<{ test: number }>()
     const promise = emitter.once('test')

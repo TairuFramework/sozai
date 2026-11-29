@@ -26,6 +26,10 @@
   dir: packages/codec
   intents:
     - codec-varint
+"@sozai/codec@0.4.5":
+  dir: packages/codec
+  intents:
+    - codec-base64-fallback
 "@sozai/event@0.1.6":
   dir: packages/event
   intents:

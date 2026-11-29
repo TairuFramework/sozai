@@ -667,3 +667,82 @@ describe('atob fallback path', () => {
     },
   )
 })
+
+// The fallback path runs on React Native's Hermes, which ships no `Uint8Array` base64 methods.
+// Node's `Buffer` is an independent oracle on every Node version.
+function withoutNativeBase64(run: () => void): void {
+  const toBase64Descriptor = Object.getOwnPropertyDescriptor(Uint8Array.prototype, 'toBase64')
+  const fromBase64Descriptor = Object.getOwnPropertyDescriptor(Uint8Array, 'fromBase64')
+  Reflect.deleteProperty(Uint8Array.prototype, 'toBase64')
+  Reflect.deleteProperty(Uint8Array, 'fromBase64')
+  try {
+    expect(typeof Uint8Array.prototype.toBase64).not.toBe('function')
+    expect(typeof Uint8Array.fromBase64).not.toBe('function')
+    run()
+  } finally {
+    if (toBase64Descriptor != null) {
+      Object.defineProperty(Uint8Array.prototype, 'toBase64', toBase64Descriptor)
+    }
+    if (fromBase64Descriptor != null) {
+      Object.defineProperty(Uint8Array, 'fromBase64', fromBase64Descriptor)
+    }
+  }
+}
+
+function patternBytes(length: number, seed: number): Uint8Array {
+  const bytes = new Uint8Array(length)
+  for (let index = 0; index < length; index++) {
+    bytes[index] = (index * 131 + seed * 17 + (index >>> 8)) & 0xff
+  }
+  return bytes
+}
+
+function fallbackCases(): Array<Uint8Array> {
+  const cases: Array<Uint8Array> = []
+  for (let length = 0; length <= 70; length++) {
+    cases.push(patternBytes(length, length))
+  }
+  for (const length of [4095, 4096, 4097, 8191, 8192, 8193, 1024, 32 * 1024, 32 * 1024 + 7]) {
+    cases.push(patternBytes(length, length))
+  }
+  cases.push(Uint8Array.from({ length: 256 }, (_, index) => index))
+  cases.push(Uint8Array.from({ length: 256 }, (_, index) => 255 - index))
+  // A view into a larger buffer: only its own bytes may be encoded.
+  cases.push(patternBytes(6000, 3).subarray(5, 4106))
+  return cases
+}
+
+describe('base64 fallback path matches Buffer', () => {
+  test('toB64 and toB64U encode every case like Buffer', () => {
+    withoutNativeBase64(() => {
+      for (const bytes of fallbackCases()) {
+        const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+        expect(toB64(bytes)).toBe(buffer.toString('base64'))
+        expect(toB64U(bytes)).toBe(buffer.toString('base64url'))
+      }
+    })
+  })
+
+  test('fromB64 and fromB64U decode every case like Buffer', () => {
+    withoutNativeBase64(() => {
+      for (const bytes of fallbackCases()) {
+        const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+        const padded = buffer.toString('base64')
+        const unpadded = buffer.toString('base64url')
+        expect(equals(fromB64(padded), bytes)).toBe(true)
+        expect(equals(fromB64U(unpadded), bytes)).toBe(true)
+        expect(equals(fromB64U(padded.replace(/\+/g, '-').replace(/\//g, '_')), bytes)).toBe(true)
+      }
+    })
+  })
+
+  test('the decode seams return plain byte arrays', () => {
+    const bytes = Uint8Array.from({ length: 256 }, (_, index) => index)
+    const encoded = Buffer.from(bytes).toString('base64')
+    const decoded = fromB64atob(encoded)
+    expect(decoded).toBeInstanceOf(Uint8Array)
+    expect(decoded.byteOffset).toBe(0)
+    expect(equals(decoded, bytes)).toBe(true)
+    expect(equals(fromB64Uatob(Buffer.from(bytes).toString('base64url')), bytes)).toBe(true)
+  })
+})

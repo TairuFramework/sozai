@@ -45,7 +45,14 @@ export function canonicalStringify(value: unknown): string {
  * path. Callers should use {@link fromB64} instead.
  */
 export function fromB64atob(base64: string): Uint8Array {
-  return Uint8Array.from(atob(base64), (m) => m.codePointAt(0) as number)
+  // Index loop, not `Uint8Array.from` with a mapper: Hermes runs the iterator and callback per
+  // byte, which made this fallback a visible share of sync CPU on React Native.
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index++) {
+    bytes[index] = binary.charCodeAt(index)
+  }
+  return bytes
 }
 
 const B64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}(?:==)?|[A-Za-z0-9+/]{3}=?)?$/
@@ -143,6 +150,10 @@ export function fromB64U(base64url: string, options: DecodeOptions = {}): Uint8A
     : fromB64Uatob(base64url)
 }
 
+// Bytes per String.fromCharCode call in the fallback encoder: keeps the argument count well
+// under engine limits while avoiding a per-byte array and join.
+const ENCODE_CHUNK = 0x1000
+
 /**
  * Convert a Uint8Array to a base64-encoded string.
  */
@@ -150,7 +161,15 @@ export function toB64(bytes: Uint8Array): string {
   if (typeof Uint8Array.prototype.toBase64 === 'function') {
     return bytes.toBase64({ alphabet: 'base64' })
   }
-  return btoa(Array.from(bytes, (byte: number) => String.fromCodePoint(byte)).join(''))
+  let binary = ''
+  for (let offset = 0; offset < bytes.length; offset += ENCODE_CHUNK) {
+    binary += Reflect.apply(
+      String.fromCharCode,
+      null,
+      bytes.subarray(offset, offset + ENCODE_CHUNK),
+    )
+  }
+  return btoa(binary)
 }
 
 /**

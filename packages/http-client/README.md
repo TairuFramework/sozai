@@ -48,6 +48,39 @@ Responses expose `status`, `statusText`, `ok`, `headers`, `url`, `bytes()`, `tex
 `bytes()` returns the same buffered `Uint8Array` each time. `text()` uses a non-fatal `TextDecoder`.
 `json<T>()` uses `JSON.parse` without runtime validation. Parse failures propagate as native `SyntaxError`.
 
+## Bounded response bytes
+
+`readResponseBytes(params: ReadResponseBytesParams): Promise<Uint8Array>` reads an existing `Response` independently of `createHTTPClient`.
+Both the function and its parameter type are exported from the package root.
+
+```ts
+import { readResponseBytes } from '@sozai/http-client'
+
+const bytes = await readResponseBytes({
+  response,
+  maxBytes: 1024 * 1024,
+  signal: controller.signal, // optional
+})
+const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+const value: unknown = JSON.parse(text)
+```
+
+`maxBytes` must be a positive safe integer. Invalid limits reject with `TypeError` before consuming the body.
+The helper returns raw bytes without decoding. Callers choose their decoding and parsing policy.
+An exact-limit body succeeds. An excessive `content-length` rejects before reading.
+Cumulative byte counting also rejects bodies with missing or understated lengths.
+
+Oversize bodies reject with `HTTPClientError`, code `RESPONSE_TOO_LARGE`, `sent: true` and `status: response.status`.
+Here, `sent: true` denotes an existing response, even when the helper runs outside the client.
+The constructor still accepts one `HTTPClientErrorParams` object.
+Aborts reject with `signal.reason`, including an already-aborted signal.
+Refusal starts cancellation without awaiting it and releases any acquired reader lock before rejection.
+Cancellation failures are ignored. Cancellation that never settles cannot delay rejection.
+
+Without `response.body`, the helper uses `arrayBuffer()` and checks its size afterwards.
+This fallback cannot prevent the initial allocation. The signal can interrupt the wait.
+The client retains its existing non-fatal text decoding and its policy support for zero-byte caps.
+
 ## Policy defaults
 
 | Field | Default | Meaning |

@@ -3,14 +3,26 @@ import { raceSignal } from '@sozai/async'
 import { HTTPClientError } from './errors.js'
 import type { HTTPResponse } from './types.js'
 
-export async function readBody(params: {
+export type ReadResponseBytesParams = {
   response: Response
   maxBytes: number
   signal?: AbortSignal
-}): Promise<Uint8Array> {
+}
+
+/** Reads raw response bytes within a positive safe-integer limit. */
+export async function readResponseBytes(params: ReadResponseBytesParams): Promise<Uint8Array> {
+  if (!Number.isSafeInteger(params.maxBytes) || params.maxBytes <= 0) {
+    throw new TypeError('maxBytes must be a positive safe integer')
+  }
+  return readBody(params)
+}
+
+// The client policy also supports zero-byte and fractional caps.
+export async function readBody(params: ReadResponseBytesParams): Promise<Uint8Array> {
   const { response, maxBytes, signal } = params
+  // Cancellation may never settle. Refusal must not wait for it.
   if (signal?.aborted) {
-    await response.body?.cancel().catch(() => {})
+    void response.body?.cancel().catch(() => {})
     throw signal.reason
   }
   const tooLarge = () => {
@@ -21,7 +33,7 @@ export async function readBody(params: {
     })
   }
   if (Number(response.headers.get('content-length')) > maxBytes) {
-    await response.body?.cancel().catch(() => {})
+    void response.body?.cancel().catch(() => {})
     throw tooLarge()
   }
   if (response.body == null) {
@@ -41,7 +53,7 @@ export async function readBody(params: {
       if (done) break
       length += value.byteLength
       if (length > maxBytes) {
-        await reader.cancel().catch(() => {})
+        void reader.cancel().catch(() => {})
         throw tooLarge()
       }
       chunks.push(value)

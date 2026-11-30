@@ -66,6 +66,10 @@
   dir: packages/hlc
   intents:
     - runtime-clock
+"@sozai/http-client@0.1.1":
+  dir: packages/http-client
+  intents:
+    - slow-spoons-kiss
 "@sozai/http-server@0.1.0":
   dir: packages/http-server
   intents:

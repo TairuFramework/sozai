@@ -56,3 +56,8 @@ Rate limiting: `createTokenBucket({ rate, burst, now?, sleep? })` returns a `Tok
 serves `burst` tokens at once, then `rate` per second. `acquire(cost?, signal?)` waiters are served
 in call order, and tokens are taken only when a waiter is served, so an aborted acquire takes
 nothing. Inject a monotonic `now` (default `performance.now()`) and `sleep` to fake time in tests.
+
+Serialization: `createMutex()` returns a `Mutex` whose `run(fn, { signal? })` executes callbacks
+one at a time, in call order. A callback's rejection or synchronous throw reaches only its caller
+and never stalls later callers. `signal` bounds the wait only: aborting before the turn rejects
+with `signal.reason`, skips `fn` and passes the slot on; once `fn` starts, the signal is ignored.

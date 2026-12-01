@@ -1,5 +1,13 @@
 # @sozai/async
 
+## 0.4.5
+
+### Patch Changes
+
+- Widen `RetryBackoff.jitter` to `boolean | { ratio }`: `{ ratio }` scales the uncapped growth by `1 + ratio * (2 * random() - 1)` before the `maxMs` cap. Export `RetryJitter`, `getBackoffDelay()` and `assertRetryBackoff()`.
+
+- Add `createTokenBucket({ rate, burst, now?, sleep? })`, a FIFO token bucket whose `acquire(cost?, signal?)` takes tokens only when a waiter is served, so an aborted acquire takes nothing.
+
 ## 0.4.4
 
 ### Patch Changes

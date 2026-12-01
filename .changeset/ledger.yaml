@@ -18,6 +18,11 @@
   dir: packages/async
   intents:
     - default-yielder-late-bind
+"@sozai/async@0.4.5":
+  dir: packages/async
+  intents:
+    - async-proportional-jitter
+    - async-token-bucket
 "@sozai/codec@0.4.0":
   dir: packages/codec
   intents:
@@ -70,6 +75,10 @@
   dir: packages/http-client
   intents:
     - slow-spoons-kiss
+"@sozai/http-client@0.1.2":
+  dir: packages/http-client
+  intents:
+    - http-client-token-bucket
 "@sozai/http-server@0.1.0":
   dir: packages/http-server
   intents:

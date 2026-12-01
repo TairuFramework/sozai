@@ -23,6 +23,10 @@
   intents:
     - async-proportional-jitter
     - async-token-bucket
+"@sozai/async@0.4.6":
+  dir: packages/async
+  intents:
+    - async-mutex
 "@sozai/codec@0.4.0":
   dir: packages/codec
   intents:

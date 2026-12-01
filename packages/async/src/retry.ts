@@ -2,12 +2,21 @@ import { TimeoutInterruption } from './interruptions.js'
 import { onAbort } from './on-abort.js'
 import { sleep } from './utils.js'
 
+/**
+ * Jitter applied to a backoff delay.
+ * - `false` or absent: none.
+ * - `true`: full jitter. The delay, already capped at `maxMs`, is scaled by `random()`.
+ * - `{ ratio }`: proportional jitter. The uncapped growth is scaled by
+ *   `1 + ratio * (2 * random() - 1)`, then capped to [0, maxMs]. `ratio` is in [0, 1].
+ */
+export type RetryJitter = boolean | { ratio: number }
+
 /** Exponential delay settings for retries. */
 export type RetryBackoff = {
   initialMs: number
   multiplier?: number
   maxMs?: number
-  jitter?: boolean
+  jitter?: RetryJitter
 }
 
 /** Bounds for attempts and total execution time. */
@@ -92,23 +101,68 @@ export function assertRetryPolicy(policy: RetryPolicy): void {
   }
 
   if (policy.backoff !== undefined) {
-    assertIntegerInRange(policy.backoff.initialMs, 'initialMs')
+    assertRetryBackoff(policy.backoff)
+  }
+}
 
-    if (policy.backoff.maxMs !== undefined) {
-      assertIntegerInRange(policy.backoff.maxMs, 'maxMs')
-    }
+/** Assert that backoff settings are usable by timers. */
+export function assertRetryBackoff(backoff: RetryBackoff): void {
+  assertIntegerInRange(backoff.initialMs, 'initialMs')
 
-    if (
-      policy.backoff.multiplier !== undefined &&
-      (!Number.isFinite(policy.backoff.multiplier) || policy.backoff.multiplier < 1)
-    ) {
-      throw new RangeError('multiplier must be finite and at least 1')
-    }
+  if (backoff.maxMs !== undefined) {
+    assertIntegerInRange(backoff.maxMs, 'maxMs')
+  }
+
+  if (
+    backoff.multiplier !== undefined &&
+    (!Number.isFinite(backoff.multiplier) || backoff.multiplier < 1)
+  ) {
+    throw new RangeError('multiplier must be finite and at least 1')
+  }
+
+  const { jitter } = backoff
+  if (
+    typeof jitter === 'object' &&
+    jitter !== null &&
+    !(Number.isFinite(jitter.ratio) && jitter.ratio >= 0 && jitter.ratio <= 1)
+  ) {
+    throw new RangeError('jitter.ratio must be between 0 and 1')
   }
 }
 
 function clampDelay(value: number): number {
   return Math.min(MAX_DELAY_MS, Math.max(0, value))
+}
+
+function assertAttempt(attempt: number): void {
+  if (!Number.isInteger(attempt) || attempt < 1) {
+    throw new RangeError('attempt must be an integer at least 1')
+  }
+}
+
+function computeBackoffDelay(backoff: RetryBackoff, attempt: number, random: () => number): number {
+  const { initialMs, multiplier = 2, maxMs = MAX_DELAY_MS, jitter = false } = backoff
+  const grown = initialMs === 0 ? 0 : initialMs * multiplier ** (attempt - 1)
+  const growth = Number.isFinite(grown) ? grown : MAX_DELAY_MS
+
+  // Checked before truthiness so `{ ratio: 0 }` is never read as `true`.
+  if (typeof jitter === 'object' && jitter !== null) {
+    return clampDelay(Math.min(maxMs, growth * (1 + jitter.ratio * (2 * random() - 1))))
+  }
+
+  const delay = clampDelay(Math.min(maxMs, growth))
+  return jitter ? clampDelay(delay * random()) : delay
+}
+
+/** Delay for 1-based `attempt` under `backoff`, without a retry policy. Validates `backoff`. */
+export function getBackoffDelay(
+  backoff: RetryBackoff,
+  attempt: number,
+  params: { random?: () => number } = {},
+): number {
+  assertRetryBackoff(backoff)
+  assertAttempt(attempt)
+  return computeBackoffDelay(backoff, attempt, params.random ?? Math.random)
 }
 
 /** Calculate the delay before the next attempt. */
@@ -118,23 +172,12 @@ export function getRetryDelay(
   params: { afterMs?: number; random?: () => number } = {},
 ): number {
   assertRetryPolicy(policy)
+  assertAttempt(attempt)
 
-  if (!Number.isInteger(attempt) || attempt < 1) {
-    throw new RangeError('attempt must be an integer at least 1')
-  }
-
-  let delay = 0
-
-  if (policy.backoff !== undefined) {
-    const { initialMs, multiplier = 2, maxMs = MAX_DELAY_MS, jitter = false } = policy.backoff
-    const grown = initialMs === 0 ? 0 : initialMs * multiplier ** (attempt - 1)
-
-    delay = clampDelay(Math.min(maxMs, Number.isFinite(grown) ? grown : MAX_DELAY_MS))
-
-    if (jitter) {
-      delay = clampDelay(delay * (params.random ?? Math.random)())
-    }
-  }
+  let delay =
+    policy.backoff === undefined
+      ? 0
+      : computeBackoffDelay(policy.backoff, attempt, params.random ?? Math.random)
 
   if (params.afterMs !== undefined && Number.isFinite(params.afterMs)) {
     delay = Math.max(delay, clampDelay(params.afterMs))

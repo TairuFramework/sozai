@@ -41,10 +41,18 @@ Retry utilities include `RetryBackoff`, `RetryPolicy`, and `RetryDecision`, plus
 `getRetryDelay()` for policy delay calculations, `raceAttempt()` for enforcing attempt timeouts
 and deadlines, and `retry()` for running a retry loop. `assertRetryPolicy()` validates policy
 bounds, `MAX_DELAY_MS` is the maximum supported delay, and exhausted loops reject with
-`RetryExhaustedError`.
+`RetryExhaustedError`. `RetryBackoff.jitter` is `true` for full jitter after the `maxMs` cap, or
+`{ ratio }` (in [0, 1]) to scale the growth by `1 + ratio * (2 * random() - 1)` before the cap.
+`getBackoffDelay(backoff, attempt, { random? })` computes a backoff delay without a retry policy,
+and `assertRetryBackoff()` validates backoff settings on their own.
 
 Cooperative scheduling: `createYielder({ budgetMs?, now? })` returns a `Yielder` whose
 `maybeYield()` long async loops call between units of work. It resolves immediately while a
 macrotask turn happened within the budget (default `DEFAULT_YIELD_BUDGET_MS`, 8 ms), otherwise
 waits for a `setTimeout(…, 0)` turn; queued waiters resume one per turn in FIFO order. The shared
 `defaultYielder` (and its `maybeYield()`) lets independent libraries cooperate on one clock.
+
+Rate limiting: `createTokenBucket({ rate, burst, now?, sleep? })` returns a `TokenBucket` that
+serves `burst` tokens at once, then `rate` per second. `acquire(cost?, signal?)` waiters are served
+in call order, and tokens are taken only when a waiter is served, so an aborted acquire takes
+nothing. Inject a monotonic `now` (default `performance.now()`) and `sleep` to fake time in tests.

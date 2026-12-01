@@ -55,26 +55,31 @@ describe('token bucket', () => {
     expect(delays).toEqual([])
   })
 
-  test('staggers concurrent waiters', async () => {
+  test('serves concurrent waiters one after another', async () => {
     const { limiter, delays } = fakeClock({ requests: 1, perMS: 1000 })
-    await Promise.all(Array.from({ length: 3 }, () => limiter.acquire('a.example')))
-    expect(delays).toEqual([1000, 2000])
+    const order: Array<number> = []
+    await Promise.all(
+      Array.from({ length: 3 }, (_, index) =>
+        limiter.acquire('a.example').then(() => {
+          order.push(index)
+        }),
+      ),
+    )
+    expect(order).toEqual([0, 1, 2])
+    expect(delays).toEqual([1000, 1000])
   })
 
-  test('refunds an aborted wait', async () => {
+  test('takes no token for an aborted wait', async () => {
     let t = 0
-    const delays: Array<number> = []
+    const sleeps: Array<{ ms: number; resolve: () => void }> = []
     const limiter = createRateLimiter({
       rateLimit: { requests: 1, perMS: 1000 },
       now: () => t,
-      sleep: async (ms, signal) => {
-        delays.push(ms)
-        if (signal) {
-          await new Promise<void>((_resolve, reject) => {
-            signal.addEventListener('abort', () => reject(signal.reason), { once: true })
-          })
-        } else t += ms
-      },
+      sleep: (ms, signal) =>
+        new Promise<void>((resolve, reject) => {
+          sleeps.push({ ms, resolve })
+          signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
+        }),
     })
     await limiter.acquire('a.example')
     const parent = new AbortController()
@@ -84,8 +89,22 @@ describe('token bucket', () => {
     await Promise.resolve()
     parent.abort(cause)
     await rejected
-    await limiter.acquire('a.example')
-    expect(delays).toEqual([1000, 1000])
+    const next = limiter.acquire('a.example')
+    await Promise.resolve()
+    expect(sleeps.map((sleep) => sleep.ms)).toEqual([1000, 1000])
+    t += 1000
+    sleeps[1]?.resolve()
+    await next
+  })
+
+  test('waits ceil(perMS / requests) for one token', async () => {
+    for (const requests of Array.from({ length: 49 }, (_, index) => index + 1)) {
+      for (const perMS of [1, 7, 100, 333, 1000, 1500, 60_000]) {
+        const { limiter, delays } = fakeClock({ requests, perMS })
+        await Promise.all(Array.from({ length: requests + 1 }, () => limiter.acquire('a.example')))
+        expect(delays).toEqual([Math.ceil(1 / (requests / perMS))])
+      }
+    }
   })
 
   test('refills continuously and caps idle buckets at capacity', async () => {

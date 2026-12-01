@@ -51,3 +51,8 @@ Cooperative scheduling: `createYielder({ budgetMs?, now? })` returns a `Yielder`
 macrotask turn happened within the budget (default `DEFAULT_YIELD_BUDGET_MS`, 8 ms), otherwise
 waits for a `setTimeout(…, 0)` turn; queued waiters resume one per turn in FIFO order. The shared
 `defaultYielder` (and its `maybeYield()`) lets independent libraries cooperate on one clock.
+
+Rate limiting: `createTokenBucket({ rate, burst, now?, sleep? })` returns a `TokenBucket` that
+serves `burst` tokens at once, then `rate` per second. `acquire(cost?, signal?)` waiters are served
+in call order, and tokens are taken only when a waiter is served, so an aborted acquire takes
+nothing. Inject a monotonic `now` (default `performance.now()`) and `sleep` to fake time in tests.

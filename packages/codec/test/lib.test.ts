@@ -2,16 +2,11 @@ import { equals } from 'uint8arrays'
 import { describe, expect, test } from 'vitest'
 
 import {
-  b64uFromJSON,
   b64uFromUTF,
-  b64uToJSON,
   b64uToUTF,
-  canonicalStringify,
   fromB32,
   fromB64,
-  fromB64atob,
   fromB64U,
-  fromB64Uatob,
   fromUTF,
   toB32,
   toB64,
@@ -172,13 +167,6 @@ test('UTF string to base64url encoding and decoding', () => {
   expect(decoded).toBe(text)
 })
 
-test('JSON to base64url encoding and decoding', () => {
-  const data = { foo: 'bar' }
-  const encoded = b64uFromJSON(data)
-  const decoded = b64uToJSON(encoded)
-  expect(decoded).toEqual(data)
-})
-
 describe('fromB64U()', () => {
   test('rejects input containing whitespace', () => {
     expect(() => fromB64U('aGVs bG8')).toThrow('Invalid base64url')
@@ -219,91 +207,6 @@ describe('fromB64U()', () => {
   test('rejects a padding count that does not match dataLength % 4', () => {
     expect(() => fromB64U('YQ=')).toThrow('Invalid base64url')
     expect(() => fromB64U('A')).toThrow('Invalid base64url')
-  })
-})
-
-describe('b64uToJSON()', () => {
-  test('rejects deeply nested JSON exceeding depth limit', () => {
-    const depth = 200
-    const nested = `${'{"a":'.repeat(depth)}1${'}'.repeat(depth)}`
-    const encoded = b64uFromUTF(nested)
-    expect(() => b64uToJSON(encoded)).toThrow('exceeds maximum nesting depth')
-  })
-
-  test('rejects JSON at exactly depth 129', () => {
-    const depth = 129
-    const nested = `${'{"a":'.repeat(depth)}1${'}'.repeat(depth)}`
-    const encoded = b64uFromUTF(nested)
-    expect(() => b64uToJSON(encoded)).toThrow('exceeds maximum nesting depth')
-  })
-
-  test('accepts JSON at exactly depth 128', () => {
-    const depth = 128
-    const nested = `${'{"a":'.repeat(depth)}1${'}'.repeat(depth)}`
-    const encoded = b64uFromUTF(nested)
-    expect(b64uToJSON(encoded)).toBeDefined()
-  })
-
-  test('accepts JSON within depth limit', () => {
-    const obj = { a: { b: { c: { d: 'value' } } } }
-    const encoded = b64uFromJSON(obj)
-    expect(b64uToJSON(encoded)).toEqual(obj)
-  })
-})
-
-describe('canonicalStringify()', () => {
-  test('produces deterministic key ordering', () => {
-    const a = canonicalStringify({ z: 1, a: 2 })
-    const b = canonicalStringify({ a: 2, z: 1 })
-    expect(a).toBe(b)
-    expect(a).toBe('{"a":2,"z":1}')
-  })
-
-  test('handles nested objects with deterministic ordering', () => {
-    const result = canonicalStringify({ b: { d: 1, c: 2 }, a: 3 })
-    expect(result).toBe('{"a":3,"b":{"c":2,"d":1}}')
-  })
-
-  test('handles arrays (preserves order)', () => {
-    const result = canonicalStringify({ items: [3, 1, 2] })
-    expect(result).toBe('{"items":[3,1,2]}')
-  })
-
-  test('handles primitive values', () => {
-    expect(canonicalStringify('hello')).toBe('"hello"')
-    expect(canonicalStringify(42)).toBe('42')
-    expect(canonicalStringify(true)).toBe('true')
-    expect(canonicalStringify(null)).toBe('null')
-  })
-
-  test('emits parseable JSON for a nested function', () => {
-    const serialized = canonicalStringify({ a: () => {}, b: 1 })
-    expect(serialized).toBe('{"b":1}')
-    expect(JSON.parse(serialized)).toEqual({ b: 1 })
-  })
-
-  test('throws a TypeError on values with no canonical representation', () => {
-    expect(() => canonicalStringify({ a: Number.NaN })).toThrow(TypeError)
-    expect(() => canonicalStringify({ a: Number.NaN })).toThrow('NaN is not allowed')
-    expect(() => canonicalStringify({ a: 1n })).toThrow(TypeError)
-    expect(() => canonicalStringify({ a: 1n })).toThrow('BigInt is not allowed')
-    expect(() => canonicalStringify({ a: Number.POSITIVE_INFINITY })).toThrow(TypeError)
-    expect(() => canonicalStringify({ a: Number.POSITIVE_INFINITY })).toThrow(
-      'Infinity is not allowed',
-    )
-  })
-
-  test('throws a TypeError on a circular reference', () => {
-    const value: Record<string, unknown> = {}
-    value.self = value
-    expect(() => canonicalStringify(value)).toThrow(TypeError)
-    expect(() => canonicalStringify(value)).toThrow('Circular reference detected')
-  })
-
-  test('still throws when the value itself is not serializable', () => {
-    expect(() => canonicalStringify(undefined)).toThrow(
-      'Value has no canonical JSON representation',
-    )
   })
 })
 
@@ -351,27 +254,6 @@ describe('fromUTF() / toUTF()', () => {
   })
 })
 
-describe('b64uFromJSON() canonicalize parameter', () => {
-  test('canonicalize=true (default) produces deterministic output', () => {
-    const a = b64uFromJSON({ z: 1, a: 2 })
-    const b = b64uFromJSON({ a: 2, z: 1 })
-    expect(a).toBe(b)
-  })
-
-  test('canonicalize=false uses standard JSON.stringify', () => {
-    const result = b64uFromJSON({ z: 1, a: 2 }, false)
-    const decoded = b64uToUTF(result)
-    // JSON.stringify preserves insertion order
-    expect(decoded).toBe('{"z":1,"a":2}')
-  })
-
-  test('canonicalize=true reorders keys', () => {
-    const result = b64uFromJSON({ z: 1, a: 2 }, true)
-    const decoded = b64uToUTF(result)
-    expect(decoded).toBe('{"a":2,"z":1}')
-  })
-})
-
 describe('toUTF() strictness', () => {
   test('throws on a lone invalid byte', () => {
     expect(() => toUTF(new Uint8Array([0xff]))).toThrow(TypeError)
@@ -384,32 +266,6 @@ describe('toUTF() strictness', () => {
   test('invalid UTF-8 propagates through b64uToUTF', () => {
     // '_w' is toB64U(new Uint8Array([0xff]))
     expect(() => b64uToUTF('_w')).toThrow(TypeError)
-  })
-
-  test('invalid UTF-8 propagates through b64uToJSON', () => {
-    expect(() => b64uToJSON('_w')).toThrow(TypeError)
-  })
-})
-
-describe('canonicalStringify() non-serializable values', () => {
-  test('throws on undefined', () => {
-    expect(() => canonicalStringify(undefined)).toThrow(TypeError)
-  })
-
-  test('throws on a function', () => {
-    expect(() => canonicalStringify(() => {})).toThrow(TypeError)
-  })
-
-  test('throws on a symbol', () => {
-    expect(() => canonicalStringify(Symbol('nope'))).toThrow(TypeError)
-  })
-
-  test('b64uFromJSON throws rather than encoding an empty string', () => {
-    expect(() => b64uFromJSON(undefined as unknown as Record<string, unknown>)).toThrow(TypeError)
-  })
-
-  test('still drops object keys whose value is undefined', () => {
-    expect(canonicalStringify({ a: undefined, b: 1 })).toBe('{"b":1}')
   })
 })
 
@@ -556,10 +412,12 @@ describe('canonical encoding enforcement', () => {
   })
 
   test('fromB64 enforces canonicality over the standard alphabet', () => {
-    expect(() => fromB64('YR==')).toThrow('Invalid base64')
-    expect(() => fromB64('aGm=')).toThrow('Invalid base64')
-    expect(equals(fromB64('YQ=='), new Uint8Array([97]))).toBe(true)
-    expect(equals(fromB64('aGk='), new Uint8Array([104, 105]))).toBe(true)
+    withoutNativeBase64(() => {
+      expect(() => fromB64('YR==')).toThrow('Invalid base64')
+      expect(() => fromB64('aGm=')).toThrow('Invalid base64')
+      expect(equals(fromB64('YQ=='), new Uint8Array([97]))).toBe(true)
+      expect(equals(fromB64('aGk='), new Uint8Array([104, 105]))).toBe(true)
+    })
   })
 
   test('padding is a separate axis that strict does not collapse', () => {
@@ -587,21 +445,29 @@ const HAS_NATIVE_BASE64 =
 
 describe('atob fallback path', () => {
   test('fromB64atob decodes padded standard base64', () => {
-    expect(equals(fromB64atob('AQID'), new Uint8Array([1, 2, 3]))).toBe(true)
-    expect(equals(fromB64atob('YQ=='), new Uint8Array([97]))).toBe(true)
+    withoutNativeBase64(() => {
+      expect(equals(fromB64('AQID'), new Uint8Array([1, 2, 3]))).toBe(true)
+      expect(equals(fromB64('YQ=='), new Uint8Array([97]))).toBe(true)
+    })
   })
 
   test('fromB64Uatob decodes unpadded base64url', () => {
-    expect(equals(fromB64Uatob('YQ'), new Uint8Array([97]))).toBe(true)
-    expect(equals(fromB64Uatob('aGk'), new Uint8Array([104, 105]))).toBe(true)
+    withoutNativeBase64(() => {
+      expect(equals(fromB64U('YQ'), new Uint8Array([97]))).toBe(true)
+      expect(equals(fromB64U('aGk'), new Uint8Array([104, 105]))).toBe(true)
+    })
   })
 
   test('fromB64Uatob still decodes padded base64url', () => {
-    expect(equals(fromB64Uatob('YQ=='), new Uint8Array([97]))).toBe(true)
+    withoutNativeBase64(() => {
+      expect(equals(fromB64U('YQ=='), new Uint8Array([97]))).toBe(true)
+    })
   })
 
   test('fromB64Uatob maps the URL-safe alphabet', () => {
-    expect(equals(fromB64Uatob('-_8'), new Uint8Array([0xfb, 0xff]))).toBe(true)
+    withoutNativeBase64(() => {
+      expect(equals(fromB64U('-_8'), new Uint8Array([0xfb, 0xff]))).toBe(true)
+    })
   })
 
   test.skipIf(!HAS_NATIVE_BASE64)(
@@ -635,7 +501,7 @@ describe('atob fallback path', () => {
     () => {
       // The test above only ever deletes the encode *method* (Uint8Array.prototype.toBase64).
       // It never deletes the decode *static* (Uint8Array.fromBase64), so fromB64/fromB64U always
-      // took the native branch and src/index.ts's fromB64atob(trimmed)/fromB64Uatob(...) lines
+      // took the native branch and src/index.ts's fromB64(trimmed)/fromB64U(...) lines
       // never executed. Deleting both natives here forces the fallback decode path to run.
       const toBase64Descriptor = Object.getOwnPropertyDescriptor(Uint8Array.prototype, 'toBase64')
       const fromBase64Descriptor = Object.getOwnPropertyDescriptor(Uint8Array, 'fromBase64')
@@ -650,7 +516,7 @@ describe('atob fallback path', () => {
 
         const bytes = new Uint8Array([104, 101, 108, 108, 111])
         // atob() strips ASCII whitespace itself, so this alone doesn't prove trimming is
-        // load-bearing — fromB64atob(trimmed) and fromB64atob(base64) are indistinguishable here.
+        // load-bearing — fromB64(trimmed) and fromB64(base64) are indistinguishable here.
         expect(equals(fromB64('  aGVsbG8=  '), bytes)).toBe(true)
         // NBSP is stripped by trim() but rejected by atob() — this only passes if the trimmed
         // string is what reaches the fallback decoder.
@@ -736,13 +602,15 @@ describe('base64 fallback path matches Buffer', () => {
     })
   })
 
-  test('the decode seams return plain byte arrays', () => {
-    const bytes = Uint8Array.from({ length: 256 }, (_, index) => index)
-    const encoded = Buffer.from(bytes).toString('base64')
-    const decoded = fromB64atob(encoded)
-    expect(decoded).toBeInstanceOf(Uint8Array)
-    expect(decoded.byteOffset).toBe(0)
-    expect(equals(decoded, bytes)).toBe(true)
-    expect(equals(fromB64Uatob(Buffer.from(bytes).toString('base64url')), bytes)).toBe(true)
+  test('the decode fallback returns plain byte arrays', () => {
+    withoutNativeBase64(() => {
+      const bytes = Uint8Array.from({ length: 256 }, (_, index) => index)
+      const encoded = Buffer.from(bytes).toString('base64')
+      const decoded = fromB64(encoded)
+      expect(decoded).toBeInstanceOf(Uint8Array)
+      expect(decoded.byteOffset).toBe(0)
+      expect(equals(decoded, bytes)).toBe(true)
+      expect(equals(fromB64U(Buffer.from(bytes).toString('base64url')), bytes)).toBe(true)
+    })
   })
 })

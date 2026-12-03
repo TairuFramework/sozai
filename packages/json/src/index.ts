@@ -10,6 +10,8 @@
  * @module json
  */
 
+import { b64uFromUTF, b64uToUTF } from '@sozai/codec'
+
 /**
  * Serialize a value to canonical JSON, per RFC 8785 (JSON Canonicalization Scheme).
  *
@@ -463,4 +465,50 @@ function checkDepth(json: string, maxDepth: number): void {
       depth--
     }
   }
+}
+
+/**
+ * Serialize a value to canonical JSON, with deterministic key ordering.
+ *
+ * Throws a `TypeError` if the value has no JSON representation at all — `undefined`, a
+ * function or a symbol. Returning a non-string here would silently encode to `""` downstream
+ * in {@link b64uFromJSON}.
+ *
+ * Also throws (propagated from `@sozai/json`) on values a plain `JSON.stringify` would reject or
+ * silently mangle, all as `TypeError`: `'NaN is not allowed'`, `'Infinity is not allowed'`,
+ * `'BigInt is not allowed'`, and `'Circular reference detected'`. These are stricter than
+ * `JSON.stringify`, which turns `NaN`/`Infinity` into `null` rather than throwing — so
+ * `b64uFromJSON({a: NaN})` throws while `b64uFromJSON({a: NaN}, false)` succeeds with
+ * `{"a":null}`. The two modes differ on more than key order.
+ */
+export function canonicalStringify(value: unknown): string {
+  const serialized = canonicalize(value)
+  if (serialized === undefined) {
+    throw new TypeError('Value has no canonical JSON representation')
+  }
+  return serialized
+}
+
+/**
+ * Convert a JSON object to a base64url-encoded string.
+ *
+ * @param canonicalize - When `true` (the default), serializes via {@link canonicalStringify}
+ * (RFC 8785 deterministic key ordering), which also throws on `NaN`, `Infinity`, circular
+ * references, and `BigInt` values. When `false`, serializes via plain `JSON.stringify`, which
+ * instead silently converts `NaN`/`Infinity` to `null` and throws only on circular references
+ * or `BigInt`. The two modes can therefore diverge on more than key order — for example,
+ * `b64uFromJSON({a: NaN})` throws while `b64uFromJSON({a: NaN}, false)` succeeds and encodes
+ * `{"a":null}`.
+ */
+export function b64uFromJSON(value: Record<string, unknown>, canonicalize = true): string {
+  return b64uFromUTF(canonicalize ? canonicalStringify(value) : JSON.stringify(value))
+}
+
+/**
+ * Convert a base64url-encoded string to a JSON object.
+ *
+ * Parsing is depth-limited (128 levels) via `@sozai/json`, checked before `JSON.parse` runs.
+ */
+export function b64uToJSON<T = Record<string, unknown>>(base64url: string): T {
+  return parse<T>(b64uToUTF(base64url))
 }

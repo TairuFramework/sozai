@@ -14,9 +14,9 @@
 | `toUTF`              | function | Decode `Uint8Array` to UTF-8 string                                   |
 | `b64uFromUTF`        | function | Encode UTF-8 string directly to Base64URL                             |
 | `b64uToUTF`          | function | Decode Base64URL directly to UTF-8 string                             |
-| `b64uFromJSON`       | function | Encode object to Base64URL (optionally canonical)                     |
-| `b64uToJSON`         | function | Decode Base64URL string to typed object (depth-limited)               |
-| `canonicalStringify` | function | Deterministic JSON stringify (RFC 8785)                               |
+
+`canonicalStringify`, `b64uFromJSON` and `b64uToJSON` are provided by `@sozai/json`.
+Unsigned varints are provided by `@sozai/bytes`.
 
 ## Example
 
@@ -32,10 +32,8 @@ import {
   toUTF,
   b64uFromUTF,
   b64uToUTF,
-  b64uFromJSON,
-  b64uToJSON,
-  canonicalStringify,
 } from '@sozai/codec'
+import { b64uFromJSON, b64uToJSON, canonicalStringify } from '@sozai/json'
 
 // --- Base64 round-trips ---
 const bytes = new Uint8Array([104, 101, 108, 108, 111]) // "hello"
@@ -58,18 +56,18 @@ b64uFromUTF('Hello!') // 'SGVsbG8h'
 b64uToUTF('SGVsbG8h') // 'Hello!'
 
 // --- JSON ↔ Base64URL ---
-type Entry = { id: string; value: number }
-const obj: Entry = { id: 'abc', value: 42 }
+type Entry = { ID: string; value: number }
+const obj: Entry = { ID: 'abc', value: 42 }
 
 const fast = b64uFromJSON(obj, false) // fast, insertion order
 const canonical = b64uFromJSON(obj, true) // deterministic (RFC 8785)
 
-b64uToJSON<Entry>(canonical) // { id: 'abc', value: 42 }
+b64uToJSON<Entry>(canonical) // { ID: 'abc', value: 42 }
 
 // --- Canonical stringify for deterministic JSON ---
 const a = { z: 1, a: 2 }
 const b = { a: 2, z: 1 }
-canonicalStringify(a) === canonicalStringify(b) // true — keys sorted
+canonicalStringify(a) === canonicalStringify(b) // true -- keys sorted
 ```
 
 ## Example: decode error paths
@@ -81,18 +79,18 @@ For example, `fromB32('mz', { strict: false })` decodes to the bytes of `f`, who
 
 `fromB64` trims surrounding whitespace before validating (base64 routinely arrives from files or env vars with a
 trailing newline), but throws on embedded whitespace or an invalid alphabet/padding. `fromB64U` does **not**
-trim — its input is JWT segments off the wire, where whitespace is always corruption — but it accepts padded
+trim -- its input is JWT segments off the wire, where whitespace is always corruption -- but it accepts padded
 input for lenient decoding of older tokens. `toUTF` uses a fatal `TextDecoder` and throws a `TypeError` on
 invalid UTF-8, so corrupted bytes never silently decode to a plausible string; `fromUTF` has no such encode-side
 guard and replaces lone surrogates with U+FFFD per the `TextEncoder` contract. A leading BOM (U+FEFF)
-round-trips intact through `fromUTF`/`toUTF` — it is not stripped. `b64uToJSON` rejects payloads nested deeper
+round-trips intact through `fromUTF`/`toUTF` -- it is not stripped. `b64uToJSON` rejects payloads nested deeper
 than 128 levels with `Error('JSON exceeds maximum nesting depth of 128')`, checked before parsing.
 
 ```typescript
 import { fromB64, fromB64U, toUTF } from '@sozai/codec'
 
-fromB64('aGVsbG8=\n') // OK — trailing newline trimmed before validation
-fromB64U('aGVsbG8=') // OK — fromB64U tolerates padding for older tokens
+fromB64('aGVsbG8=\n') // OK -- trailing newline trimmed before validation
+fromB64U('aGVsbG8=') // OK -- fromB64U tolerates padding for older tokens
 
 // Each call below throws independently:
 fromB64('aGVs bG8=') // Error('Invalid base64 encoding'): embedded whitespace
@@ -102,15 +100,15 @@ toUTF(new Uint8Array([0xff])) // TypeError: invalid UTF-8
 
 ## Example: canonicalStringify error paths
 
-`canonicalStringify` delegates to `@sozai/json` and throws a `TypeError` on values
+`canonicalStringify` in `@sozai/json` uses canonical serialisation and throws a `TypeError` on values
 `JSON.stringify` would silently mangle or reject: `'NaN is not allowed'`,
 `'Infinity is not allowed'`, `'BigInt is not allowed'`, `'Circular reference detected'`.
 Plain `JSON.stringify` (used by `b64uFromJSON` when `canonicalize` is `false`) instead silently
 turns `NaN`/`Infinity` into `null`, so the two `b64uFromJSON` modes diverge on more than key order.
 
 ```typescript
-import { canonicalStringify, b64uFromJSON } from '@sozai/codec'
+import { canonicalStringify, b64uFromJSON } from '@sozai/json'
 
 canonicalStringify({ a: Number.NaN }) // throws TypeError('NaN is not allowed')
-b64uFromJSON({ a: Number.NaN }, false) // succeeds — decodes back to { a: null }
+b64uFromJSON({ a: Number.NaN }, false) // succeeds -- decodes back to { a: null }
 ```

@@ -10,30 +10,6 @@
  * @module codec
  */
 
-import { canonicalize as canonicalizeJSON, parse as parseJSON } from '@sozai/json'
-
-/**
- * Serialize a value to canonical JSON, with deterministic key ordering.
- *
- * Throws a `TypeError` if the value has no JSON representation at all — `undefined`, a
- * function or a symbol. Returning a non-string here would silently encode to `""` downstream
- * in {@link b64uFromJSON}.
- *
- * Also throws (propagated from `@sozai/json`) on values a plain `JSON.stringify` would reject or
- * silently mangle, all as `TypeError`: `'NaN is not allowed'`, `'Infinity is not allowed'`,
- * `'BigInt is not allowed'`, and `'Circular reference detected'`. These are stricter than
- * `JSON.stringify`, which turns `NaN`/`Infinity` into `null` rather than throwing — so
- * `b64uFromJSON({a: NaN})` throws while `b64uFromJSON({a: NaN}, false)` succeeds with
- * `{"a":null}`. The two modes differ on more than key order.
- */
-export function canonicalStringify(value: unknown): string {
-  const serialized = canonicalizeJSON(value)
-  if (serialized === undefined) {
-    throw new TypeError('Value has no canonical JSON representation')
-  }
-  return serialized
-}
-
 // Adapted from https://developer.mozilla.org/en-US/docs/Glossary/Base64#the_unicode_problem
 
 /**
@@ -44,7 +20,7 @@ export function canonicalStringify(value: unknown): string {
  * decode path on runtimes without `Uint8Array.fromBase64`, and as a seam for testing that
  * path. Callers should use {@link fromB64} instead.
  */
-export function fromB64atob(base64: string): Uint8Array {
+function fromB64atob(base64: string): Uint8Array {
   // Index loop, not `Uint8Array.from` with a mapper: Hermes runs the iterator and callback per
   // byte, which made this fallback a visible share of sync CPU on React Native.
   const binary = atob(base64)
@@ -119,7 +95,7 @@ const B64U_STRICT_RE =
  * `Uint8Array.fromBase64`, and as a seam for testing that path. Callers should use
  * {@link fromB64U} instead.
  */
-export function fromB64Uatob(base64url: string): Uint8Array {
+function fromB64Uatob(base64url: string): Uint8Array {
   return fromB64atob(base64url.replace(/-/g, '+').replace(/_/g, '/'))
 }
 
@@ -275,7 +251,7 @@ export function fromUTF(value: string): Uint8Array {
  * corrupted bytes decode to a plausible string.
  *
  * A leading BOM (U+FEFF) is preserved rather than stripped, so `toUTF(fromUTF(x)) === x` holds
- * even when `x` starts with one. Consequently {@link b64uToJSON} on a payload whose decoded
+ * even when `x` starts with one. Consequently JSON parsing on a payload whose decoded
  * bytes begin with the UTF-8 BOM (`EF BB BF`) will have that BOM reach `JSON.parse`, which
  * rejects it and throws a `SyntaxError` — this codec does not strip it on the caller's behalf.
  */
@@ -291,78 +267,8 @@ export function b64uFromUTF(value: string): string {
 }
 
 /**
- * Convert a JSON object to a base64url-encoded string.
- *
- * @param canonicalize - When `true` (the default), serializes via {@link canonicalStringify}
- * (RFC 8785 deterministic key ordering), which also throws on `NaN`, `Infinity`, circular
- * references, and `BigInt` values. When `false`, serializes via plain `JSON.stringify`, which
- * instead silently converts `NaN`/`Infinity` to `null` and throws only on circular references
- * or `BigInt`. The two modes can therefore diverge on more than key order — for example,
- * `b64uFromJSON({a: NaN})` throws while `b64uFromJSON({a: NaN}, false)` succeeds and encodes
- * `{"a":null}`.
- */
-export function b64uFromJSON(value: Record<string, unknown>, canonicalize = true): string {
-  return b64uFromUTF(canonicalize ? canonicalStringify(value) : JSON.stringify(value))
-}
-
-/**
  * Convert a base64url-encoded string to a UTF string.
  */
 export function b64uToUTF(base64url: string): string {
   return toUTF(fromB64U(base64url))
-}
-
-/**
- * Convert a base64url-encoded string to a JSON object.
- *
- * Parsing is depth-limited (128 levels) via `@sozai/json`, checked before `JSON.parse` runs.
- */
-export function b64uToJSON<T = Record<string, unknown>>(base64url: string): T {
-  return parseJSON<T>(b64uToUTF(base64url))
-}
-
-/**
- * Encode a non-negative safe integer as an unsigned LEB128 varint (multiformats `unsigned-varint`).
- *
- * Throws a `RangeError` for negative, fractional or unsafe integers.
- */
-export function encodeVarint(value: number): Uint8Array {
-  if (!Number.isSafeInteger(value) || value < 0) {
-    throw new RangeError(`Invalid varint value: ${value}`)
-  }
-  const out: Array<number> = []
-  let rest = value
-  while (rest >= 0x80) {
-    out.push((rest % 0x80) | 0x80)
-    rest = Math.floor(rest / 0x80)
-  }
-  out.push(rest)
-  return Uint8Array.from(out)
-}
-
-/** Decoded varint value and the number of bytes it occupied. */
-export type DecodedVarint = { value: number; length: number }
-
-/**
- * Decode an unsigned LEB128 varint starting at `offset`.
- *
- * Non-minimal encodings (e.g. `[0x81, 0x00]` for 1) decode; callers needing a canonical form
- * re-encode and compare. Truncated input or a value beyond the safe integer range throws a
- * `RangeError`.
- */
-export function decodeVarint(bytes: Uint8Array, offset = 0): DecodedVarint {
-  let value = 0
-  let multiplier = 1
-  for (let index = offset; index < bytes.length; index++) {
-    const byte = bytes[index] as number
-    value += (byte & 0x7f) * multiplier
-    if (!Number.isSafeInteger(value)) {
-      throw new RangeError('Varint exceeds safe integer range')
-    }
-    if ((byte & 0x80) === 0) {
-      return { value, length: index - offset + 1 }
-    }
-    multiplier *= 0x80
-  }
-  throw new RangeError('Truncated varint')
 }

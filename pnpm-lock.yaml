@@ -242,11 +242,9 @@ importers:
 
   packages/async: {}
 
+  packages/bytes: {}
+
   packages/codec:
-    dependencies:
-      '@sozai/json':
-        specifier: workspace:^
-        version: link:../json
     devDependencies:
       uint8arrays:
         specifier: 'catalog:'
@@ -377,7 +375,11 @@ importers:
 
   packages/http-util: {}
 
-  packages/json: {}
+  packages/json:
+    dependencies:
+      '@sozai/codec':
+        specifier: workspace:^
+        version: link:../codec
 
   packages/lock:
     dependencies:

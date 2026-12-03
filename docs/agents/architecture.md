@@ -6,7 +6,7 @@ packages with no upward dependencies.
 ## Packages
 
 async, bytes, codec, event, execution, flow, flow-graph, generator, hlc, http-client, http-server, http-util, json, lock, log, otel, patch,
-result, runtime, schema, stream -- the stable group. Every package versions independently, via pnpm's native
+result, runtime, schema, stream - the stable group. Every package versions independently, via pnpm's native
 versioning (`pnpm change` / `pnpm version -r`); `versioning.fixed` in `pnpm-workspace.yaml` is
 unset, so there is no lock between them and versions legitimately diverge. `runtime-expo` is bound
 to the Expo SDK but is not otherwise a special case.
@@ -29,5 +29,5 @@ It does not depend on `flow`, which provides a separate code-defined state machi
 
 ## Position in the stack
 
-Bottom of the dependency graph -- everything else depends downward on sozai; sozai depends on
+Bottom of the dependency graph - everything else depends downward on sozai; sozai depends on
 nothing in the stack. See the stack overview: https://github.com/TairuFramework/kigu/blob/main/docs/stack.md

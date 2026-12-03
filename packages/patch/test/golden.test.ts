@@ -1,9 +1,9 @@
 import { statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { checkGolden, type GoldenCase } from '@sozai/golden-testing'
 import { expect, test } from 'vitest'
 
-import { checkGolden, type GoldenCase } from '../../../scripts/golden.ts'
 import { applyPatches, PatchError, type PatchOperation } from '../src/index.js'
 
 const file = join(dirname(fileURLToPath(import.meta.url)), 'golden/patch.json')

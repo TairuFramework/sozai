@@ -29,7 +29,7 @@ decodeVarint(new Uint8Array([0xac, 0x02])) // { value: 300, length: 2 }
 
 `concatBytes` always allocates a fresh array, including for zero or one part.
 Both equality helpers return `false` for different lengths. `constantTimeEqual` compares
-secrets or MACs without exiting on the first differing byte -- best effort only;
+secrets or MACs without exiting on the first differing byte - best effort only;
 JavaScript engines give no timing guarantee.
 
 Varints use unsigned LEB128. `encodeVarint` accepts non-negative safe integers only.

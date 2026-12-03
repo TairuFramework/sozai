@@ -12,12 +12,12 @@ JSON patches.
 
 ## Packages
 
-- **@sozai/bytes** -- byte-array comparison, concatenation and unsigned varints. → `reference/bytes.md`
+- **@sozai/bytes** - byte-array comparison, concatenation and unsigned varints. → `reference/bytes.md`
 
-- **@sozai/result** -- `Result` for explicit success/failure. → `reference/result.md`
+- **@sozai/result** - `Result` for explicit success/failure. → `reference/result.md`
   - `Option` for present/absent. → `reference/result-option.md`
   - `AsyncResult` for promise-returning chains. → `reference/result-async.md`
-- **@sozai/patch** -- JSON patch: `createPatches`, `applyPatches`. → `reference/patch.md`
+- **@sozai/patch** - JSON patch: `createPatches`, `applyPatches`. → `reference/patch.md`
 
 ## Pick this when
 
@@ -29,9 +29,9 @@ Use `@sozai/result` when:
 - Wrapping an async operation that should stay awaitable and auto-catch promise rejections → `AsyncResult`, `reference/result-async.md`
 
 Use `@sozai/patch` when diffing two JSON-serialisable objects or replaying a stored set of
-operations onto one -- optimistic state updates, event-sourcing deltas, syncing state across
+operations onto one - optimistic state updates, event-sourcing deltas, syncing state across
 process boundaries. → `reference/patch.md`
 
 ## Related
 
-`/sozai:dataflow` -- `@sozai/execution` returns `Result`, and `@sozai/result` builds on `@sozai/async`.
+`/sozai:dataflow` - `@sozai/execution` returns `Result`, and `@sozai/result` builds on `@sozai/async`.

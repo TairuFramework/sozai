@@ -1,18 +1,12 @@
-//! Byte helpers matching `@sozai/bytes`.
-
-/// Compare byte slices for equality.
 pub fn equal_bytes(a: &[u8], b: &[u8]) -> bool {
     a == b
 }
 
-/// Concatenate byte slices into an owned copy.
 pub fn concat_bytes(parts: &[&[u8]]) -> Vec<u8> {
     parts.concat()
 }
 
-/// Best-effort constant-time equality for equal-length slices.
-///
-/// Length mismatches return immediately. Compiler optimisations may affect timing.
+/// Length mismatches return immediately; compiler optimisations may affect timing.
 pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;

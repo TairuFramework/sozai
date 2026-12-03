@@ -1,4 +1,3 @@
-/** Compare byte arrays by length and content. */
 export function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false
   for (let index = 0; index < a.length; index++) {
@@ -7,7 +6,6 @@ export function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   return true
 }
 
-/** Concatenate parts into a fresh byte array. */
 export function concatBytes(parts: Array<Uint8Array>): Uint8Array {
   let length = 0
   for (const part of parts) length += part.length
@@ -20,10 +18,7 @@ export function concatBytes(parts: Array<Uint8Array>): Uint8Array {
   return bytes
 }
 
-/**
- * Compare secrets or MACs without exiting on the first differing byte.
- * Best effort only: JavaScript engines give no timing guarantee.
- */
+/** JavaScript engines give no timing guarantee. */
 export function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false
   let difference = 0
@@ -33,11 +28,6 @@ export function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
   return difference === 0
 }
 
-/**
- * Encode a non-negative safe integer as an unsigned LEB128 varint (multiformats `unsigned-varint`).
- *
- * Throws a `RangeError` for negative, fractional or unsafe integers.
- */
 export function encodeVarint(value: number): Uint8Array {
   if (!Number.isSafeInteger(value) || value < 0) {
     throw new RangeError(`Invalid varint value: ${value}`)
@@ -52,16 +42,9 @@ export function encodeVarint(value: number): Uint8Array {
   return Uint8Array.from(out)
 }
 
-/** Decoded varint value and the number of bytes it occupied. */
 export type DecodedVarint = { value: number; length: number }
 
-/**
- * Decode an unsigned LEB128 varint starting at `offset`.
- *
- * Non-minimal encodings (e.g. `[0x81, 0x00]` for 1) decode; callers needing a canonical form
- * re-encode and compare. Truncated input or a value beyond the safe integer range throws a
- * `RangeError`.
- */
+/** Non-minimal encodings decode; re-encode and compare when canonicality matters. */
 export function decodeVarint(bytes: Uint8Array, offset = 0): DecodedVarint {
   let value = 0
   let multiplier = 1

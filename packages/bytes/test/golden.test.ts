@@ -1,8 +1,8 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { checkGolden, type GoldenCase } from '@sozai/golden-testing'
 import { test } from 'vitest'
 
-import { checkGolden, type GoldenCase } from '../../../scripts/golden.js'
 import {
   concatBytes,
   constantTimeEqual,

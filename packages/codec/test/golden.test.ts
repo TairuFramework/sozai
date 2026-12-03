@@ -1,9 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { checkGolden, type GoldenCase } from '@sozai/golden-testing'
 import { expect, test, vi } from 'vitest'
 
-import { checkGolden, type GoldenCase } from '../../../scripts/golden.ts'
 import { fromB32, fromB64, fromB64U, toB32, toB64, toB64U } from '../src/index.js'
 
 const dir = dirname(fileURLToPath(import.meta.url))

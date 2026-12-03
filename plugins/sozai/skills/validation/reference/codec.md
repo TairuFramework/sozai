@@ -65,11 +65,11 @@ For example, `fromB32('mz', { strict: false })` decodes to the bytes of `f`, who
 
 `fromB64` trims surrounding whitespace before validating (base64 routinely arrives from files or env vars with a
 trailing newline), but throws on embedded whitespace or an invalid alphabet/padding. `fromB64U` does **not**
-trim -- its input is JWT segments off the wire, where whitespace is always corruption -- but it accepts padded
+trim - its input is JWT segments off the wire, where whitespace is always corruption - but it accepts padded
 input for lenient decoding of older tokens. `toUTF` uses a fatal `TextDecoder` and throws a `TypeError` on
 invalid UTF-8, so corrupted bytes never silently decode to a plausible string.
 `fromUTF` replaces lone surrogates with U+FFFD per the `TextEncoder` contract. A leading BOM (U+FEFF)
-round-trips intact through `fromUTF`/`toUTF` -- it is not stripped. `@sozai/json` owns `b64uToJSON` and its nesting limit.
+round-trips intact through `fromUTF`/`toUTF` - it is not stripped. `@sozai/json` owns `b64uToJSON` and its nesting limit.
 See [the JSON reference](json-encoding.md) for decoding guards.
 
 ```typescript

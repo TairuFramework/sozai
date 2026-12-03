@@ -28,4 +28,4 @@ fromB64U(url) // Uint8Array([104, 101, 108, 108, 111])
 Unused bits must be zero by default. Pass `{ strict: false }` to ignore them.
 Callers wanting case-insensitive input must lowercase it first.
 
-Also provides `toB64`/`fromB64`, `fromUTF`/`toUTF`, and `b64uFromUTF`/`b64uToUTF` -- see [the codec reference](../../plugins/sozai/skills/validation/reference/codec.md) (part of the `sozai:validation` skill) for the full API.
+Also provides `toB64`/`fromB64`, `fromUTF`/`toUTF`, and `b64uFromUTF`/`b64uToUTF` - see [the codec reference](../../plugins/sozai/skills/validation/reference/codec.md) (part of the `sozai:validation` skill) for the full API.

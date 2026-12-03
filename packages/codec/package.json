@@ -33,6 +33,7 @@
     "test:unit": "vitest run"
   },
   "devDependencies": {
+    "@sozai/golden-testing": "workspace:^",
     "uint8arrays": "catalog:"
   },
   "publishConfig": {

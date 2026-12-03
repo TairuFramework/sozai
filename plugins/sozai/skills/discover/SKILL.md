@@ -6,60 +6,60 @@ description: Use when exploring sozai capabilities - progressive discovery of th
 
 # Sozai capability discovery
 
-Sozai (素材 -- "raw material") is the core-utilities layer of the stack: stable,
+Sozai (素材 - "raw material") is the core-utilities layer of the stack: stable,
 environment-agnostic packages that everything else depends on downward. One exception,
 `@sozai/lock`, is filesystem-based. 22 packages across 5 domains.
 
 ## By domain
 
-- **Dataflow** -- streaming, async, events, generators, stateful flow. Web Streams creation and
+- **Dataflow** - streaming, async, events, generators, stateful flow. Web Streams creation and
   transformation, deferred promises and disposers, typed event emitters, async-generator state
   machines, persistent JSON flow graphs, emitter and stream adapters, chainable cancellable execution. → `/sozai:dataflow`
-- **Validation** -- JSON Schema with compile-time type generation (`FromSchema`), message encoding
+- **Validation** - JSON Schema with compile-time type generation (`FromSchema`), message encoding
   and decoding, plus canonical JSON and hardened parsing. → `/sozai:validation`
-- **Runtime** -- environment-agnostic `fetch` and randomness via `createRuntime`, the Expo /
+- **Runtime** - environment-agnostic `fetch` and randomness via `createRuntime`, the Expo /
   React Native binding, policy-checked outbound HTTP, and a filesystem-based cross-process mutex. → `/sozai:runtime`
-- **Observability** -- LogTape-based namespaced loggers, and OpenTelemetry tracing with W3C
+- **Observability** - LogTape-based namespaced loggers, and OpenTelemetry tracing with W3C
   context propagation and baggage. → `/sozai:observability`
-- **Primitives** -- `Option`, `Result`, and `AsyncResult` for explicit success and failure, plus
+- **Primitives** - `Option`, `Result`, and `AsyncResult` for explicit success and failure, plus
   JSON-patch diff and apply, byte-array helpers, unsigned varints and hybrid logical clocks.
   → `/sozai:primitives`
 
 ## By use case
 
-- **Moving framed data over a transport** -- `@sozai/stream` for JSON Lines framing, `@sozai/codec`
+- **Moving framed data over a transport** - `@sozai/stream` for JSON Lines framing, `@sozai/codec`
   for the payload. `@sozai/bytes` provides byte-array helpers and unsigned varints.
   `/sozai:dataflow` + `/sozai:validation` + `/sozai:primitives`.
-- **Making failure explicit instead of thrown** -- `Result` from `@sozai/result`, produced by
+- **Making failure explicit instead of thrown** - `Result` from `@sozai/result`, produced by
   `@sozai/execution` chains. `/sozai:primitives` + `/sozai:dataflow`.
-- **Instrumenting a request path** -- `@sozai/otel` for the span, `@sozai/log` for the record,
+- **Instrumenting a request path** - `@sozai/otel` for the span, `@sozai/log` for the record,
   the bridge to correlate them. `/sozai:observability`.
-- **Writing library code portable across Node, browsers, and workers** -- `@sozai/runtime`'s
+- **Writing library code portable across Node, browsers, and workers** - `@sozai/runtime`'s
   `createRuntime` for `fetch` and randomness. `/sozai:runtime`.
-- **Targeting Expo or React Native specifically** -- `@sozai/runtime-expo`'s `polyfill()` for the
+- **Targeting Expo or React Native specifically** - `@sozai/runtime-expo`'s `polyfill()` for the
   `crypto` shim, layered on `@sozai/runtime`'s `Runtime` shape. `/sozai:runtime`.
-- **Serialising work across processes** -- `@sozai/lock`, semantics file first. `/sozai:runtime`.
-- **Signing or content-addressing a payload** -- `@sozai/json` for byte-identical serialisation,
+- **Serialising work across processes** - `@sozai/lock`, semantics file first. `/sozai:runtime`.
+- **Signing or content-addressing a payload** - `@sozai/json` for byte-identical serialisation,
   `@sozai/codec` for the base64url envelope. `/sozai:validation`.
 
 ## Packages
 
-**Dataflow** -- `@sozai/stream`, `@sozai/async`, `@sozai/event`, `@sozai/flow`, `@sozai/flow-graph`,
+**Dataflow** - `@sozai/stream`, `@sozai/async`, `@sozai/event`, `@sozai/flow`, `@sozai/flow-graph`,
 `@sozai/generator`, `@sozai/execution`. `flow-graph` executes JSON node kinds directly and does not
 depend on `flow`.
 
-**Validation** -- `@sozai/schema`, `@sozai/codec`, `@sozai/json`
+**Validation** - `@sozai/schema`, `@sozai/codec`, `@sozai/json`
 
-**Runtime** -- `@sozai/runtime`, `@sozai/runtime-expo`, `@sozai/http-client`,
+**Runtime** - `@sozai/runtime`, `@sozai/runtime-expo`, `@sozai/http-client`,
 `@sozai/http-server`, `@sozai/http-util`, `@sozai/lock`
 
-**Observability** -- `@sozai/log`, `@sozai/otel`
+**Observability** - `@sozai/log`, `@sozai/otel`
 
-**Primitives** -- `@sozai/bytes`, `@sozai/hlc`, `@sozai/result`, `@sozai/patch`
+**Primitives** - `@sozai/bytes`, `@sozai/hlc`, `@sozai/result`, `@sozai/patch`
 
 ## Conventions
 
-This repo follows the shared stack conventions -- see the `kigu:conventions` skill. Packages here
+This repo follows the shared stack conventions - see the `kigu:conventions` skill. Packages here
 ossify: consumers depend on published `^` ranges, never `workspace:`, and versions move
 per-package via changesets.
 

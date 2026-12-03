@@ -1,14 +1,13 @@
 import { readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { checkGolden, type GoldenCase } from '@sozai/golden-testing'
 import { expect, test } from 'vitest'
 
-import { checkGolden, type GoldenCase } from '../../../scripts/golden.js'
 import { canonicalStringify } from '../src/index.js'
 
 const dir = dirname(fileURLToPath(import.meta.url))
 
-// All rows from https://www.rfc-editor.org/rfc/rfc8785.html#appendix-B.
 // IEEE 754 hex preserves negative zero and non-finite inputs across JSON readers.
 const appendixB: Array<[string, string | null]> = [
   ['0000000000000000', '0'],

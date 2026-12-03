@@ -37,6 +37,9 @@
   "dependencies": {
     "@sozai/codec": "workspace:^"
   },
+  "devDependencies": {
+    "@sozai/golden-testing": "workspace:^"
+  },
   "publishConfig": {
     "access": "public"
   }

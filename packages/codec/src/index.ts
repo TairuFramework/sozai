@@ -1,28 +1,6 @@
-/**
- * Sozai codecs.
- *
- * ## Installation
- *
- * ```sh
- * npm install @sozai/codec
- * ```
- *
- * @module codec
- */
-
-// Adapted from https://developer.mozilla.org/en-US/docs/Glossary/Base64#the_unicode_problem
-
-/**
- * Convert a base64-encoded string to a Uint8Array using the `atob` fallback decoder.
- *
- * @internal Performs no validation — it decodes whatever `atob` accepts, including malformed
- * shapes (e.g. embedded whitespace) that {@link fromB64} rejects. It exists as the fallback
- * decode path on runtimes without `Uint8Array.fromBase64`, and as a seam for testing that
- * path. Callers should use {@link fromB64} instead.
- */
+/** Unvalidated fallback; callers must use the public decoder. */
 function fromB64atob(base64: string): Uint8Array {
-  // Index loop, not `Uint8Array.from` with a mapper: Hermes runs the iterator and callback per
-  // byte, which made this fallback a visible share of sync CPU on React Native.
+  // Iterator callbacks make this fallback slow on Hermes.
   const binary = atob(base64)
   const bytes = new Uint8Array(binary.length)
   for (let index = 0; index < binary.length; index++) {
@@ -32,44 +10,15 @@ function fromB64atob(base64: string): Uint8Array {
 }
 
 const B64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}(?:==)?|[A-Za-z0-9+/]{3}=?)?$/
-// The final chunk of a base64 string carries spare bits that encode nothing: a 2-character
-// chunk holds one byte in its first 8 bits, leaving 4 unused, and a 3-character chunk holds
-// two bytes, leaving 2. Decoders ignore those bits, so 16 distinct 2-character chunks and 4
-// distinct 3-character chunks decode to the same bytes. The strict patterns pin the unused
-// bits to zero by restricting the last character: `[AQgw]` are the alphabet indices whose low
-// 4 bits are clear, `[AEIMQUYcgkosw048]` those whose low 2 bits are. Both classes are
-// alphanumeric, so the same two serve base64 and base64url.
+// Non-zero unused bits permit multiple spellings of the same bytes.
 const B64_STRICT_RE =
   /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw](?:==)?|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=?)?$/
 
-/**
- * Options for the base64, base64url and base32 decoders.
- */
 export type DecodeOptions = {
-  /**
-   * Reject non-zero unused bits in base64, base64url and base32 decoders. Defaults to `true`.
-   *
-   * Set to `false` to accept lenient decoding, where up to 16 distinct strings
-   * decode to the same bytes. Only do so for input whose exact encoding is already immaterial
-   * — never where the encoded string itself is treated as an identity.
-   */
+  /** Disabling strictness permits aliases; never use lenient strings as identities. */
   strict?: boolean
 }
 
-/**
- * Convert a base64-encoded string to a Uint8Array.
- *
- * Surrounding whitespace is tolerated and trimmed before validation — base64 commonly arrives
- * from files, environment variables, and CLI flags with a trailing newline. Embedded
- * whitespace and any character outside the standard alphabet throw
- * `Error('Invalid base64 encoding')`. A whitespace-only string is rejected too: it is distinct
- * from the empty string, which is accepted and decodes to an empty `Uint8Array`. This is the
- * mirror image of {@link fromB64U}, which does not trim.
- *
- * Non-canonical encodings — a final chunk whose unused bits are not zero — throw the same
- * error unless `strict` is disabled. Canonicality is decided from the string before either
- * decoder runs, so the native and `atob` paths accept exactly the same inputs.
- */
 export function fromB64(base64: string, options: DecodeOptions = {}): Uint8Array {
   const trimmed = base64.trim()
   const pattern = options.strict === false ? B64_RE : B64_STRICT_RE
@@ -82,40 +31,16 @@ export function fromB64(base64: string, options: DecodeOptions = {}): Uint8Array
 }
 
 const B64U_RE = /^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-]{2}(?:==)?|[A-Za-z0-9_-]{3}=?)?$/
-// Same canonical-tail constraint as B64_STRICT_RE, over the URL-safe alphabet.
+
 const B64U_STRICT_RE =
   /^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-][AQgw](?:==)?|[A-Za-z0-9_-]{2}[AEIMQUYcgkosw048]=?)?$/
 
-/**
- * Convert a base64url-encoded string to a Uint8Array using the `atob` fallback decoder.
- *
- * @internal Performs no validation — it decodes whatever `atob` accepts once the URL-safe
- * characters have been remapped, including malformed shapes (e.g. embedded whitespace) that
- * {@link fromB64U} rejects. It exists as the fallback decode path on runtimes without
- * `Uint8Array.fromBase64`, and as a seam for testing that path. Callers should use
- * {@link fromB64U} instead.
- */
+/** Unvalidated fallback; callers must use the public decoder. */
 function fromB64Uatob(base64url: string): Uint8Array {
   return fromB64atob(base64url.replace(/-/g, '+').replace(/_/g, '/'))
 }
 
-/**
- * Convert a base64url-encoded string to a Uint8Array.
- *
- * Accepts padded input (lenient decode) — this is why tokens issued before `toB64U` started
- * emitting unpadded output still verify. Unlike {@link fromB64}, this does *not* trim
- * surrounding whitespace: its input is JWT segments off the wire, where whitespace is always
- * corruption rather than incidental formatting. Any character outside the URL-safe alphabet,
- * embedded or surrounding whitespace, or padding in an invalid position throws
- * `Error('Invalid base64url encoding')`.
- *
- * Non-canonical encodings — a final chunk whose unused bits are not zero — throw the same
- * error unless `strict` is disabled. Canonicality is decided from the string before either
- * decoder runs, so the native and `atob` paths accept exactly the same inputs. Padding is a
- * separate axis and remains accepted either way, so a padded and an unpadded spelling of the
- * same bytes both decode: callers that need one spelling per value must re-encode rather than
- * rely on `strict`.
- */
+/** Strict decoding still accepts padding; re-encode when one spelling per value matters. */
 export function fromB64U(base64url: string, options: DecodeOptions = {}): Uint8Array {
   const pattern = options.strict === false ? B64U_RE : B64U_STRICT_RE
   if (!pattern.test(base64url)) {
@@ -126,13 +51,9 @@ export function fromB64U(base64url: string, options: DecodeOptions = {}): Uint8A
     : fromB64Uatob(base64url)
 }
 
-// Bytes per String.fromCharCode call in the fallback encoder: keeps the argument count well
-// under engine limits while avoiding a per-byte array and join.
+// Bound argument count to avoid engine limits.
 const ENCODE_CHUNK = 0x1000
 
-/**
- * Convert a Uint8Array to a base64-encoded string.
- */
 export function toB64(bytes: Uint8Array): string {
   if (typeof Uint8Array.prototype.toBase64 === 'function') {
     return bytes.toBase64({ alphabet: 'base64' })
@@ -148,12 +69,6 @@ export function toB64(bytes: Uint8Array): string {
   return btoa(binary)
 }
 
-/**
- * Convert a Uint8Array to an unpadded base64url-encoded string.
- *
- * Output carries no `=` padding, as required by RFC 7515 (JWS) and RFC 4648 §5. Note that
- * `toB64` (standard base64) *is* padded, per RFC 4648 §4.
- */
 export function toB64U(bytes: Uint8Array): string {
   if (typeof Uint8Array.prototype.toBase64 === 'function') {
     return bytes.toBase64({ alphabet: 'base64url', omitPadding: true })
@@ -165,11 +80,6 @@ export function toB64U(bytes: Uint8Array): string {
 
 const B32_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567'
 
-/**
- * Convert a Uint8Array to a lowercase, unpadded base32-encoded string (RFC 4648 §6).
- *
- * Output uses the alphabet `abcdefghijklmnopqrstuvwxyz234567` and carries no `=` padding.
- */
 export function toB32(bytes: Uint8Array): string {
   let buffer = 0
   let bits = 0
@@ -189,16 +99,6 @@ export function toB32(bytes: Uint8Array): string {
   return encoded
 }
 
-/**
- * Convert a lowercase, unpadded base32-encoded string (RFC 4648 §6) to a Uint8Array.
- *
- * Uppercase, padding, whitespace and characters outside `abcdefghijklmnopqrstuvwxyz234567`
- * throw `Error('Invalid base32 encoding')`. Input is not trimmed.
- * Callers wanting case-insensitive input must lowercase it first.
- *
- * Impossible unpadded lengths throw the same error in both modes.
- * Non-zero unused bits throw unless `strict` is disabled. Empty input decodes to empty bytes.
- */
 export function fromB32(base32: string, options: DecodeOptions = {}): Uint8Array {
   const remainder = base32.length % 8
   if (remainder === 1 || remainder === 3 || remainder === 6) {
@@ -230,44 +130,20 @@ export function fromB32(base32: string, options: DecodeOptions = {}): Uint8Array
 const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 
-/**
- * Convert a UTF string to a Uint8Array.
- *
- * Lone surrogates (unpaired UTF-16 code units) are replaced with U+FFFD, per the WHATWG
- * `TextEncoder` contract — `TextEncoder` has no `fatal` option, and this cannot be overridden.
- * Consequently two distinct input strings can encode to identical bytes (e.g. `'\uD800'` and
- * `'�'` both produce `[239, 191, 189]`), which the fatal {@link toUTF} decoder cannot
- * detect on the way back — unlike `toUTF`, this direction is not strict.
- */
+/** Lone surrogates become U+FFFD, so distinct strings can encode to identical bytes. */
 export function fromUTF(value: string): Uint8Array {
   return encoder.encode(value)
 }
 
-/**
- * Convert a Uint8Array to a UTF string.
- *
- * Throws a `TypeError` if the bytes are not valid UTF-8. Decoding is deliberately strict:
- * this codec sits under signature verification, where silently substituting U+FFFD would let
- * corrupted bytes decode to a plausible string.
- *
- * A leading BOM (U+FEFF) is preserved rather than stripped, so `toUTF(fromUTF(x)) === x` holds
- * even when `x` starts with one. In `@sozai/json`, `b64uToJSON` passes a leading UTF-8 BOM
- * (`EF BB BF`) to `JSON.parse`, which rejects it with a `SyntaxError`.
- */
+/** Reject invalid UTF-8 to prevent silent substitution under signature verification. */
 export function toUTF(bytes: Uint8Array): string {
   return decoder.decode(bytes)
 }
 
-/**
- * Convert a UTF string to a base64url-encoded string.
- */
 export function b64uFromUTF(value: string): string {
   return toB64U(fromUTF(value))
 }
 
-/**
- * Convert a base64url-encoded string to a UTF string.
- */
 export function b64uToUTF(base64url: string): string {
   return toUTF(fromB64U(base64url))
 }

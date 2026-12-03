@@ -264,28 +264,22 @@ describe('toUTF() strictness', () => {
   })
 
   test('invalid UTF-8 propagates through b64uToUTF', () => {
-    // '_w' is toB64U(new Uint8Array([0xff]))
     expect(() => b64uToUTF('_w')).toThrow(TypeError)
   })
 })
 
 describe('fromB64()', () => {
   test('rejects input containing embedded whitespace', () => {
-    // Both paths silently strip the space and decode anyway without the guard.
-    // Embedded whitespace is a corruption signal, unlike surrounding whitespace, which is
-    // trimmed before validation.
     expect(() => fromB64('aGVs bG8=')).toThrow('Invalid base64')
   })
 
   test('tolerates surrounding whitespace', () => {
-    // Real-world shapes: a trailing newline from a file/env var, and leading+trailing spaces.
     const bytes = new Uint8Array([104, 101, 108, 108, 111])
     expect(equals(fromB64('aGVsbG8=\n'), bytes)).toBe(true)
     expect(equals(fromB64('  aGVsbG8=  '), bytes)).toBe(true)
   })
 
   test('rejects input containing an embedded newline', () => {
-    // Line-wrapped/PEM-style base64. Rejecting it is intentional.
     expect(() => fromB64('aGVs\nbG8=')).toThrow('Invalid base64')
   })
 
@@ -319,17 +313,13 @@ describe('fromB64()', () => {
   })
 
   test('rejects whitespace-only input', () => {
-    // Distinct from the empty string: trimming must not turn a non-empty, meaningless input
-    // into a silently accepted empty result.
+    // Trimming must not silently accept whitespace-only input as empty bytes.
     expect(() => fromB64('   ')).toThrow('Invalid base64')
     expect(() => fromB64('\n')).toThrow('Invalid base64')
     expect(() => fromB64('\t')).toThrow('Invalid base64')
   })
 
   test('rejects a padding count that does not match dataLength % 4', () => {
-    // The old regex checked alphabet and padding *shape* but not that the padding count
-    // matched the data length, so these leaked past the guard and threw the decoder's own
-    // error (SyntaxError / DOMException) instead of the documented Error.
     expect(() => fromB64('AB=')).toThrow('Invalid base64')
     expect(() => fromB64('A')).toThrow('Invalid base64')
     expect(() => fromB64('A==')).toThrow('Invalid base64')
@@ -341,9 +331,6 @@ describe('fromB64()', () => {
 describe('canonical encoding enforcement', () => {
   const urlAlphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 
-  // Replace the last character of `encoded` with every alphabet character in turn, keeping the
-  // ones that still decode to `bytes` under a lenient decode. That set is the malleability
-  // class: distinct strings a decoder cannot tell apart.
   function variantsOf(encoded: string, bytes: Uint8Array): Array<string> {
     return Array.from(urlAlphabet, (char) => encoded.slice(0, -1) + char).filter((variant) => {
       try {
@@ -393,8 +380,6 @@ describe('canonical encoding enforcement', () => {
   })
 
   test('an Ed25519-shaped signature is malleable 16 ways without strict', () => {
-    // 64 bytes leaves a one-byte tail, which is what made a base64url signature string unsafe
-    // to use as an identity: all 16 spellings verify, but each is a distinct string.
     const signature = new Uint8Array(64).fill(7)
     const encoded = toB64U(signature)
     const variants = variantsOf(encoded, signature)
@@ -419,8 +404,7 @@ describe('canonical encoding enforcement', () => {
   })
 
   test('padding is a separate axis that strict does not collapse', () => {
-    // Both spellings are canonical in their unused bits, so both decode under strict. A caller
-    // needing one spelling per value has to re-encode; `strict` alone will not give it that.
+    // Strict decoding accepts padding aliases; re-encode when one spelling per value matters.
     const bytes = new Uint8Array([97])
     expect(equals(fromB64U('YQ'), bytes)).toBe(true)
     expect(equals(fromB64U('YQ=='), bytes)).toBe(true)
@@ -433,11 +417,6 @@ describe('canonical encoding enforcement', () => {
   })
 })
 
-// Node 24 ships no `Uint8Array` base64 methods, so the codec runs the `atob` fallback there for
-// real — every other test in this file exercises that path end to end on Node 24, and the native
-// path on Node 26. The two tests below instead *delete* the natives to force the fallback on a
-// runtime that has them; there is nothing to delete on Node 24, so they are skipped there rather
-// than failing (or, worse, silently no-opping into a test that asserts nothing).
 const HAS_NATIVE_BASE64 =
   typeof Uint8Array.prototype.toBase64 === 'function' && typeof Uint8Array.fromBase64 === 'function'
 
@@ -497,10 +476,6 @@ describe('atob fallback path', () => {
   test.skipIf(!HAS_NATIVE_BASE64)(
     'the fromB64 and fromB64U decode fallback runs and is correct',
     () => {
-      // The test above only ever deletes the encode *method* (Uint8Array.prototype.toBase64).
-      // It never deletes the decode *static* (Uint8Array.fromBase64), so fromB64/fromB64U always
-      // took the native branch and src/index.ts's fromB64(trimmed)/fromB64U(...) lines
-      // never executed. Deleting both natives here forces the fallback decode path to run.
       const toBase64Descriptor = Object.getOwnPropertyDescriptor(Uint8Array.prototype, 'toBase64')
       const fromBase64Descriptor = Object.getOwnPropertyDescriptor(Uint8Array, 'fromBase64')
       if (toBase64Descriptor == null || fromBase64Descriptor == null) {
@@ -513,11 +488,9 @@ describe('atob fallback path', () => {
         expect(typeof Uint8Array.fromBase64).not.toBe('function')
 
         const bytes = new Uint8Array([104, 101, 108, 108, 111])
-        // atob() strips ASCII whitespace itself, so this alone doesn't prove trimming is
-        // load-bearing — fromB64(trimmed) and fromB64(base64) are indistinguishable here.
+
         expect(equals(fromB64('  aGVsbG8=  '), bytes)).toBe(true)
-        // NBSP is stripped by trim() but rejected by atob() — this only passes if the trimmed
-        // string is what reaches the fallback decoder.
+        // NBSP passes trim() but fails atob(), exposing a missing trim in the fallback.
         expect(equals(fromB64(' aGVsbG8= '), bytes)).toBe(true)
         expect(equals(fromB64U('aGVsbG8='), bytes)).toBe(true)
         expect(equals(fromB64U('aGVsbG8'), bytes)).toBe(true)
@@ -532,8 +505,6 @@ describe('atob fallback path', () => {
   )
 })
 
-// The fallback path runs on React Native's Hermes, which ships no `Uint8Array` base64 methods.
-// Node's `Buffer` is an independent oracle on every Node version.
 function withoutNativeBase64(run: () => void): void {
   const toBase64Descriptor = Object.getOwnPropertyDescriptor(Uint8Array.prototype, 'toBase64')
   const fromBase64Descriptor = Object.getOwnPropertyDescriptor(Uint8Array, 'fromBase64')
@@ -571,7 +542,7 @@ function fallbackCases(): Array<Uint8Array> {
   }
   cases.push(Uint8Array.from({ length: 256 }, (_, index) => index))
   cases.push(Uint8Array.from({ length: 256 }, (_, index) => 255 - index))
-  // A view into a larger buffer: only its own bytes may be encoded.
+
   cases.push(patternBytes(6000, 3).subarray(5, 4106))
   return cases
 }

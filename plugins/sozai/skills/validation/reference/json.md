@@ -42,7 +42,7 @@ parse(untrusted, { protoKeys: 'strip' }) // drop __proto__ and constructor
 `'Circular reference detected'`. This is stricter than `JSON.stringify`, which turns `NaN` and
 `Infinity` into `null`.
 
-It returns `undefined` -- it does not throw -- when the value _itself_ is `undefined`, a function
+It returns `undefined` - it does not throw - when the value _itself_ is `undefined`, a function
 or a symbol, mirroring `JSON.stringify`.
 `@sozai/json`'s own `canonicalStringify` wraps it to guarantee a string or throw.
 
@@ -64,7 +64,7 @@ the parser. The default limit is 128. Exceeding it throws
 
 `protoKeys` defaults to `'allow'`. `'reject'` throws `TypeError('Forbidden key: <key>')`, a
 `TypeError` so a rejected hostile payload is distinguishable from malformed JSON. `JSON.parse`
-does not pollute prototypes by itself -- it
+does not pollute prototypes by itself - it
 creates an ordinary own property. The risk appears when the parsed value is merged into another
 object: `__proto__` is reached by any `[[Set]]`-based copy (`Object.assign`, `target[key] =
 value`), and `constructor` is the deep-merge path via `constructor.prototype`, which is the

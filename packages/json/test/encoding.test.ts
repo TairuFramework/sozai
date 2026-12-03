@@ -105,7 +105,7 @@ describe('b64uFromJSON() canonicalize parameter', () => {
   test('canonicalize=false uses standard JSON.stringify', () => {
     const result = b64uFromJSON({ z: 1, a: 2 }, false)
     const decoded = b64uToUTF(result)
-    // JSON.stringify preserves insertion order
+
     expect(decoded).toBe('{"z":1,"a":2}')
   })
 

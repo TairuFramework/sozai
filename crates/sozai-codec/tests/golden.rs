@@ -1,8 +1,3 @@
-//! Golden vector parity with the TypeScript packages.
-//!
-//! Each vector file is the one the TS golden tests check (`packages/*/test/golden/*.json`). Every
-//! case is checked on its own, and a failing run lists the failing cases by name.
-
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
@@ -18,8 +13,7 @@ const BYTES: &str = include_str!("../../../packages/bytes/test/golden/bytes.json
 const HLC: &str = include_str!("../../../packages/hlc/test/golden/hlc.json");
 const PATCH: &str = include_str!("../../../packages/patch/test/golden/patch.json");
 
-/// One golden case. `input` stays raw JSON text, because some canonical JSON inputs hold lone
-/// surrogate escapes that no Rust string can represent.
+/// Keep input as raw JSON: lone surrogate escapes cannot inhabit Rust strings.
 struct Case {
     name: String,
     input: Box<RawValue>,
@@ -50,7 +44,6 @@ fn input_value(case: &Case) -> Value {
     serde_json::from_str(case.input.get()).expect("input is JSON")
 }
 
-/// Run every case, collect the failures by name, and fail once with all of them.
 fn check(text: &str, count: usize, run: impl Fn(&Case) -> Result<(), String>) {
     let cases = load(text);
     assert_eq!(cases.len(), count, "case count");
@@ -73,8 +66,6 @@ fn same<T: PartialEq + std::fmt::Debug>(actual: T, expected: T, what: &str) -> R
     }
 }
 
-/// The TS harness records a thrown `TypeError` as `{"error":"TypeError"}`. Every
-/// [`canonical::CanonicalError`] other than invalid JSON text is that category.
 fn canonical_outcome(result: Result<String, canonical::CanonicalError>) -> Value {
     match result {
         Ok(text) => Value::String(text),
@@ -294,7 +285,7 @@ fn golden_patch() {
     check(PATCH, 64, |case| {
         let input = input_value(case);
         let document = &input["document"];
-        // Omitted means strict, the `applyPatches` default.
+
         let strict = input["strict"].as_bool().unwrap_or(true);
         let operations = input["patches"]
             .as_array()
@@ -305,7 +296,7 @@ fn golden_patch() {
             .map_err(|e| format!("operation: {e}"))?;
         let outcome = match patch::apply_with(document, &operations, strict) {
             Ok(result) => json!({ "document": result }),
-            // The TS harness records a plain `TypeError` as `{"error":"TypeError"}`.
+
             Err(error) if error.kind == patch::PatchErrorCode::InvalidTarget => {
                 json!({ "error": "TypeError", "document": document })
             }

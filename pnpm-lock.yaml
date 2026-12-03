@@ -242,10 +242,17 @@ importers:
 
   packages/async: {}
 
-  packages/bytes: {}
+  packages/bytes:
+    devDependencies:
+      '@sozai/golden-testing':
+        specifier: workspace:^
+        version: link:../golden-testing
 
   packages/codec:
     devDependencies:
+      '@sozai/golden-testing':
+        specifier: workspace:^
+        version: link:../golden-testing
       uint8arrays:
         specifier: 'catalog:'
         version: 6.1.1
@@ -331,7 +338,13 @@ importers:
         specifier: workspace:^
         version: link:../stream
 
-  packages/hlc: {}
+  packages/golden-testing: {}
+
+  packages/hlc:
+    devDependencies:
+      '@sozai/golden-testing':
+        specifier: workspace:^
+        version: link:../golden-testing
 
   packages/http-client:
     dependencies:
@@ -380,6 +393,10 @@ importers:
       '@sozai/codec':
         specifier: workspace:^
         version: link:../codec
+    devDependencies:
+      '@sozai/golden-testing':
+        specifier: workspace:^
+        version: link:../golden-testing
 
   packages/lock:
     dependencies:
@@ -407,6 +424,9 @@ importers:
 
   packages/patch:
     devDependencies:
+      '@sozai/golden-testing':
+        specifier: workspace:^
+        version: link:../golden-testing
       '@sozai/schema':
         specifier: workspace:^
         version: link:../schema

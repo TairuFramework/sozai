@@ -412,12 +412,10 @@ describe('canonical encoding enforcement', () => {
   })
 
   test('fromB64 enforces canonicality over the standard alphabet', () => {
-    withoutNativeBase64(() => {
-      expect(() => fromB64('YR==')).toThrow('Invalid base64')
-      expect(() => fromB64('aGm=')).toThrow('Invalid base64')
-      expect(equals(fromB64('YQ=='), new Uint8Array([97]))).toBe(true)
-      expect(equals(fromB64('aGk='), new Uint8Array([104, 105]))).toBe(true)
-    })
+    expect(() => fromB64('YR==')).toThrow('Invalid base64')
+    expect(() => fromB64('aGm=')).toThrow('Invalid base64')
+    expect(equals(fromB64('YQ=='), new Uint8Array([97]))).toBe(true)
+    expect(equals(fromB64('aGk='), new Uint8Array([104, 105]))).toBe(true)
   })
 
   test('padding is a separate axis that strict does not collapse', () => {
@@ -444,27 +442,27 @@ const HAS_NATIVE_BASE64 =
   typeof Uint8Array.prototype.toBase64 === 'function' && typeof Uint8Array.fromBase64 === 'function'
 
 describe('atob fallback path', () => {
-  test('fromB64atob decodes padded standard base64', () => {
+  test('fromB64 fallback decodes padded standard base64', () => {
     withoutNativeBase64(() => {
       expect(equals(fromB64('AQID'), new Uint8Array([1, 2, 3]))).toBe(true)
       expect(equals(fromB64('YQ=='), new Uint8Array([97]))).toBe(true)
     })
   })
 
-  test('fromB64Uatob decodes unpadded base64url', () => {
+  test('fromB64U fallback decodes unpadded base64url', () => {
     withoutNativeBase64(() => {
       expect(equals(fromB64U('YQ'), new Uint8Array([97]))).toBe(true)
       expect(equals(fromB64U('aGk'), new Uint8Array([104, 105]))).toBe(true)
     })
   })
 
-  test('fromB64Uatob still decodes padded base64url', () => {
+  test('fromB64U fallback still decodes padded base64url', () => {
     withoutNativeBase64(() => {
       expect(equals(fromB64U('YQ=='), new Uint8Array([97]))).toBe(true)
     })
   })
 
-  test('fromB64Uatob maps the URL-safe alphabet', () => {
+  test('fromB64U fallback maps the URL-safe alphabet', () => {
     withoutNativeBase64(() => {
       expect(equals(fromB64U('-_8'), new Uint8Array([0xfb, 0xff]))).toBe(true)
     })
@@ -497,7 +495,7 @@ describe('atob fallback path', () => {
   )
 
   test.skipIf(!HAS_NATIVE_BASE64)(
-    'the decode fallback (fromB64atob / fromB64Uatob) actually runs and is correct',
+    'the fromB64 and fromB64U decode fallback runs and is correct',
     () => {
       // The test above only ever deletes the encode *method* (Uint8Array.prototype.toBase64).
       // It never deletes the decode *static* (Uint8Array.fromBase64), so fromB64/fromB64U always

@@ -468,16 +468,16 @@ function checkDepth(json: string, maxDepth: number): void {
 }
 
 /**
- * Serialize a value to canonical JSON, with deterministic key ordering.
+ * Serialise a value to canonical JSON, with deterministic key ordering.
  *
- * Throws a `TypeError` if the value has no JSON representation at all — `undefined`, a
+ * Throws a `TypeError` if the value has no JSON representation at all -- `undefined`, a
  * function or a symbol. Returning a non-string here would silently encode to `""` downstream
  * in {@link b64uFromJSON}.
  *
- * Also throws (propagated from `@sozai/json`) on values a plain `JSON.stringify` would reject or
+ * Also throws on values a plain `JSON.stringify` would reject or
  * silently mangle, all as `TypeError`: `'NaN is not allowed'`, `'Infinity is not allowed'`,
  * `'BigInt is not allowed'`, and `'Circular reference detected'`. These are stricter than
- * `JSON.stringify`, which turns `NaN`/`Infinity` into `null` rather than throwing — so
+ * `JSON.stringify`, which turns `NaN`/`Infinity` into `null` rather than throwing -- so
  * `b64uFromJSON({a: NaN})` throws while `b64uFromJSON({a: NaN}, false)` succeeds with
  * `{"a":null}`. The two modes differ on more than key order.
  */

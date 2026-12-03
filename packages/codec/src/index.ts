@@ -251,9 +251,8 @@ export function fromUTF(value: string): Uint8Array {
  * corrupted bytes decode to a plausible string.
  *
  * A leading BOM (U+FEFF) is preserved rather than stripped, so `toUTF(fromUTF(x)) === x` holds
- * even when `x` starts with one. Consequently JSON parsing on a payload whose decoded
- * bytes begin with the UTF-8 BOM (`EF BB BF`) will have that BOM reach `JSON.parse`, which
- * rejects it and throws a `SyntaxError` — this codec does not strip it on the caller's behalf.
+ * even when `x` starts with one. In `@sozai/json`, `b64uToJSON` passes a leading UTF-8 BOM
+ * (`EF BB BF`) to `JSON.parse`, which rejects it with a `SyntaxError`.
  */
 export function toUTF(bytes: Uint8Array): string {
   return decoder.decode(bytes)

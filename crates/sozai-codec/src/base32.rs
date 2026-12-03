@@ -4,7 +4,6 @@ pub use crate::base64_core::{DecodeError, DecodeOptions};
 
 const ALPHABET: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
 
-/// Encode bytes as lowercase, unpadded base32.
 pub fn encode(bytes: &[u8]) -> String {
     let mut buffer: u32 = 0;
     let mut bits: u32 = 0;
@@ -24,18 +23,11 @@ pub fn encode(bytes: &[u8]) -> String {
     out
 }
 
-/// Decode strict base32. See [`decode_with`].
 pub fn decode(text: &str) -> Result<Vec<u8>, DecodeError> {
     decode_with(text, DecodeOptions::default())
 }
 
-/// Decode lowercase, unpadded base32.
-///
-/// Uppercase, padding, whitespace, characters outside the alphabet and impossible lengths fail
-/// with [`DecodeError::Base32`], as do non-zero unused bits when `strict`. Input is not trimmed.
 pub fn decode_with(text: &str, options: DecodeOptions) -> Result<Vec<u8>, DecodeError> {
-    // Any non-ASCII character fails the alphabet check below, so byte length stands in for the
-    // UTF-16 length the TS checks without changing which inputs fail.
     if matches!(text.len() % 8, 1 | 3 | 6) {
         return Err(DecodeError::Base32);
     }

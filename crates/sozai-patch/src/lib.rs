@@ -1,57 +1,33 @@
-//! JSON Patch (RFC 6902 plus a `set` operation), as `applyPatches` in `@sozai/patch`.
-//!
-//! [`apply`] works on a copy and returns it, so a failing patch leaves the input untouched, as
-//! the TS function leaves `data` untouched.
-//!
-//! Paths read own JSON members only, as the TS `getMember`: an object member, or an in-bounds
-//! array element at a canonical index. Inherited members (`/toString`), `length` and string
-//! indices (`/name/0`) are absent, and walking through `null` or another primitive finds nothing.
-//! A numeric segment stays an exact member name on objects and is an index only on arrays.
+//! JSON Patch with the `set` operation from `@sozai/patch`.
+
+#![forbid(unsafe_code)]
 
 use std::fmt;
 
 use serde_json::{Map, Value};
 
-/// One JSON Patch operation.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Operation {
-    /// Insert into an array (or `-` to append), or add or overwrite an object member.
     Add { path: String, value: Value },
-    /// Overwrite an array element (or append at the length, or `-`), or set an object member.
     Set { path: String, value: Value },
-    /// Remove an array element or object member.
     Remove { path: String },
-    /// Replace an existing array element or object member.
     Replace { path: String, value: Value },
-    /// Remove the value at `from` and add it at `path`.
     Move { from: String, path: String },
-    /// Add a copy of the value at `from` at `path`.
     Copy { from: String, path: String },
-    /// Fail unless the value at `path` deep-equals `value`.
     Test { path: String, value: Value },
 }
 
-/// The error codes `PatchError#code` carries in TS.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PatchErrorCode {
-    /// `INVALID_PATH`
     InvalidPath,
-    /// `PATH_NOT_FOUND`
     PathNotFound,
-    /// `INVALID_INDEX`
     InvalidIndex,
-    /// `TEST_FAILED`
     TestFailed,
-    /// `INVALID_OPERATION`
     InvalidOperation,
-    /// `INVALID_TARGET`: Rust only. Writing a member of `null`, a number, a string or a boolean,
-    /// removing a member of `null`, or removing a string's own `length` or index, where the TS
-    /// code throws a plain `TypeError` rather than a `PatchError`. Kubun classifies both as transient.
     InvalidTarget,
 }
 
 impl PatchErrorCode {
-    /// The TS code string.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::InvalidPath => "INVALID_PATH",
@@ -64,12 +40,9 @@ impl PatchErrorCode {
     }
 }
 
-/// A failed patch, as the TS `PatchError`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PatchError {
-    /// What failed.
     pub kind: PatchErrorCode,
-    /// A human-readable message, the TS one where TS has one.
     pub message: String,
 }
 
@@ -88,7 +61,6 @@ impl PatchError {
         )
     }
 
-    /// The TS error code string, such as `PATH_NOT_FOUND`.
     pub fn code(&self) -> &'static str {
         self.kind.as_str()
     }
@@ -122,10 +94,6 @@ fn value_field(object: &Map<String, Value>) -> Result<Value, PatchError> {
 }
 
 impl Operation {
-    /// Read an operation from its JSON form, `{"op": "add", "path": "/a", "value": 1}`.
-    ///
-    /// An unknown `op`, or a missing or mistyped field, fails with `INVALID_OPERATION`. Extra
-    /// fields are ignored here; the TS schemas reject them, but `applyPatches` itself does not.
     pub fn from_value(value: &Value) -> Result<Self, PatchError> {
         let invalid = |message: String| PatchError::new(PatchErrorCode::InvalidOperation, message);
         let object = value
@@ -165,22 +133,12 @@ impl Operation {
     }
 }
 
-/// Apply operations in order to a copy of `document`, in strict mode (the TS default): a
-/// missing path fails with `PATH_NOT_FOUND`.
-///
-/// `document` and operation values must be within [`crate::json::MAX_DEPTH`] opened containers.
-/// Callers bound them with [`crate::json::check_value_depth`] before this recursive operation.
+/// Bound document and operation values with [`sozai_json::json::check_value_depth`] before recursive patching.
 pub fn apply(document: &Value, operations: &[Operation]) -> Result<Value, PatchError> {
     apply_with(document, operations, true)
 }
 
-/// Apply operations in order to a copy of `document`.
-///
-/// With `strict` off, `remove`, `replace`, `copy` and `move` skip missing paths instead of
-/// failing, as `applyPatches(data, patches, false)`. `test` always requires its path.
-///
-/// `document` and operation values must be within [`crate::json::MAX_DEPTH`] opened containers.
-/// Callers bound them with [`crate::json::check_value_depth`] before this recursive operation.
+/// Bound document and operation values with [`sozai_json::json::check_value_depth`] before recursive patching.
 pub fn apply_with(
     document: &Value,
     operations: &[Operation],
@@ -271,12 +229,9 @@ fn source_not_found(from: &str) -> PatchError {
     )
 }
 
-/// One parsed JSON Pointer segment.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Key {
-    /// A canonical array index (`0` or no leading zero). Also an object member name.
     Index(String),
-    /// Anything else, including `""` and the `-` append sentinel.
     Name(String),
 }
 
@@ -287,7 +242,6 @@ impl Key {
         }
     }
 
-    /// The array position, `None` for a name or an index too large for memory anyway.
     fn index(&self) -> Option<usize> {
         match self {
             Self::Index(text) => text.parse().ok(),
@@ -305,7 +259,6 @@ fn is_array_index(text: &str) -> bool {
             && text.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
-/// Parse a JSON Pointer, as `parsePath`. `""` is the whole document.
 fn parse_path(path: &str) -> Result<Vec<Key>, PatchError> {
     if path.is_empty() {
         return Ok(Vec::new());
@@ -350,7 +303,6 @@ fn child_mut<'a>(value: &'a mut Value, key: &Key) -> Option<&'a mut Value> {
     }
 }
 
-/// The value at `path`, as `getPath`. `Some(Value::Null)` is a present `null`.
 fn get_path<'a>(document: &'a Value, path: &str) -> Result<Option<&'a Value>, PatchError> {
     let keys = parse_path(path)?;
     Ok(keys
@@ -365,7 +317,6 @@ fn assert_path_exists(document: &Value, path: &str) -> Result<(), PatchError> {
     }
 }
 
-/// Split `path` into the parent container and the last key. Fails for the root path.
 fn split_last(path: &str) -> Result<(Vec<Key>, Key), PatchError> {
     let mut keys = parse_path(path)?;
     match keys.pop() {
@@ -377,9 +328,6 @@ fn split_last(path: &str) -> Result<(Vec<Key>, Key), PatchError> {
     }
 }
 
-/// Whether `Object.hasOwn(text, key)` holds for a string primitive: `length`, or an index below
-/// its UTF-16 length. Those members are read-only, so TS throws a `TypeError` writing or deleting
-/// them.
 fn string_has_own(text: &str, key: &Key) -> bool {
     key.name() == "length"
         || key
@@ -417,7 +365,6 @@ impl SetMode {
     };
 }
 
-/// Write `value` at `path`, as `setPath`.
 fn set_path(
     document: &mut Value,
     path: &str,
@@ -474,9 +421,7 @@ fn set_path(
             Ok(())
         }
         _ => {
-            // TS: `Object.hasOwn(null, key)` throws a TypeError; on another primitive it finds no
-            // member (PATH_NOT_FOUND) except a string's own `length` and indices. Assigning to a
-            // primitive's member throws a TypeError in strict-mode code.
+            // TS throws on null targets, including non-strict removal.
             let has_own = match target {
                 Value::Null => true,
                 Value::String(text) => string_has_own(text, &last),
@@ -493,7 +438,6 @@ fn set_path(
     }
 }
 
-/// Remove the value at `path`, as `deletePath`, and return it. Non-strict misses return `None`.
 fn delete_path(
     document: &mut Value,
     path: &str,
@@ -528,13 +472,11 @@ fn delete_path(
             None if strict => Err(PatchError::not_found(path)),
             None => Ok(None),
         },
-        // TS: `Object.hasOwn(null, key)` throws a TypeError, strict or not.
+        // TS throws on null targets, including non-strict removal.
         Value::Null => Err(PatchError::new(
             PatchErrorCode::InvalidTarget,
             format!("Cannot remove {path}: parent is null"),
         )),
-        // TS: a string's own `length` and indices pass `Object.hasOwn`, then `delete` throws a
-        // TypeError because they are read-only.
         Value::String(text) if string_has_own(text, &last) => Err(PatchError::new(
             PatchErrorCode::InvalidTarget,
             format!("Cannot remove {path}: member is read-only"),
@@ -544,12 +486,10 @@ fn delete_path(
     }
 }
 
-/// Structural equality with numbers compared as the doubles they denote, so `1`, `1.0` and
-/// `1e0` are equal and `-0` equals `0` (SameValueZero leaves, as the TS `deepEqual`).
 fn deep_equal(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Number(a), Value::Number(b)) => {
-            crate::canonical::number_as_f64(a) == crate::canonical::number_as_f64(b)
+            sozai_json::canonical::number_as_f64(a) == sozai_json::canonical::number_as_f64(b)
         }
         (Value::Array(a), Value::Array(b)) => {
             a.len() == b.len() && a.iter().zip(b).all(|(a, b)| deep_equal(a, b))
@@ -729,12 +669,10 @@ mod tests {
     fn non_strict_null_and_primitive_targets() {
         let doc = json!({"n": null, "s": "ab", "x": 1, "o": {}});
         let lenient = |operations: Value| apply_with(&doc, &ops(operations), false);
-        // A missing parent behind `null` is a no-op.
         assert_eq!(
             lenient(json!([{"op": "remove", "path": "/n/b/c"}])),
             Ok(doc.clone())
         );
-        // Members of a number, and a string's non-members, are absent.
         assert_eq!(
             lenient(json!([
                 {"op": "remove", "path": "/x/b"},
@@ -746,7 +684,7 @@ mod tests {
             Ok(doc.clone())
         );
         let invalid_target = |operations: Value| lenient(operations).expect_err("fails").code();
-        // TS `Object.hasOwn(null, key)` throws.
+        // TS throws on null targets, including non-strict removal.
         assert_eq!(
             invalid_target(json!([{"op": "remove", "path": "/n/b"}])),
             "INVALID_TARGET"
@@ -755,7 +693,7 @@ mod tests {
             invalid_target(json!([{"op": "replace", "path": "/n/b", "value": 1}])),
             "INVALID_TARGET"
         );
-        // TS deletes a read-only own member of a string.
+        // Deleting a string's own members throws in TS.
         assert_eq!(
             invalid_target(json!([{"op": "remove", "path": "/s/1"}])),
             "INVALID_TARGET"
@@ -764,12 +702,11 @@ mod tests {
             invalid_target(json!([{"op": "remove", "path": "/s/length"}])),
             "INVALID_TARGET"
         );
-        // TS assigns to a primitive's member.
+        // Writing a primitive's member throws in TS.
         assert_eq!(
             invalid_target(json!([{"op": "replace", "path": "/x/b", "value": 1}])),
             "INVALID_TARGET"
         );
-        // Numeric segments stay exact member names on objects.
         assert_eq!(
             apply(
                 &doc,

@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "compare-equal",
+      "input": {
+        "a": "010203",
+        "b": "010203"
+      },
+      "expected": {
+        "equalBytes": true,
+        "constantTimeEqual": true
+      }
+    },
+    {
+      "name": "compare-unequal-first",
+      "input": {
+        "a": "010203",
+        "b": "000203"
+      },
+      "expected": {
+        "equalBytes": false,
+        "constantTimeEqual": false
+      }
+    },
+    {
+      "name": "compare-unequal-middle",
+      "input": {
+        "a": "010203",
+        "b": "010003"
+      },
+      "expected": {
+        "equalBytes": false,
+        "constantTimeEqual": false
+      }
+    },
+    {
+      "name": "compare-unequal-last",
+      "input": {
+        "a": "010203",
+        "b": "010200"
+      },
+      "expected": {
+        "equalBytes": false,
+        "constantTimeEqual": false
+      }
+    },
+    {
+      "name": "compare-different-lengths",
+      "input": {
+        "a": "01",
+        "b": "0100"
+      },
+      "expected": {
+        "equalBytes": false,
+        "constantTimeEqual": false
+      }
+    },
+    {
+      "name": "compare-empty-right",
+      "input": {
+        "a": "01",
+        "b": ""
+      },
+      "expected": {
+        "equalBytes": false,
+        "constantTimeEqual": false
+      }
+    },
+    {
+      "name": "compare-empty-left",
+      "input": {
+        "a": "",
+        "b": "01"
+      },
+      "expected": {
+        "equalBytes": false,
+        "constantTimeEqual": false
+      }
+    },
+    {
+      "name": "compare-empty-both",
+      "input": {
+        "a": "",
+        "b": ""
+      },
+      "expected": {
+        "equalBytes": true,
+        "constantTimeEqual": true
+      }
+    },
+    {
+      "name": "compare-high-bits",
+      "input": {
+        "a": "0080ff",
+        "b": "0080ff"
+      },
+      "expected": {
+        "equalBytes": true,
+        "constantTimeEqual": true
+      }
+    },
+    {
+      "name": "compare-repeated-differences",
+      "input": {
+        "a": "0000",
+        "b": "ffff"
+      },
+      "expected": {
+        "equalBytes": false,
+        "constantTimeEqual": false
+      }
+    },
+    {
+      "name": "concat-zero",
+      "input": {
+        "parts": []
+      },
+      "expected": {
+        "hex": ""
+      }
+    },
+    {
+      "name": "concat-one",
+      "input": {
+        "parts": ["0102"]
+      },
+      "expected": {
+        "hex": "0102"
+      }
+    },
+    {
+      "name": "concat-several-with-empty",
+      "input": {
+        "parts": ["0102", "", "0304"]
+      },
+      "expected": {
+        "hex": "01020304"
+      }
+    },
+    {
+      "name": "concat-all-empty",
+      "input": {
+        "parts": ["", ""]
+      },
+      "expected": {
+        "hex": ""
+      }
+    },
+    {
+      "name": "concat-high-bits",
+      "input": {
+        "parts": ["00", "80ff"]
+      },
+      "expected": {
+        "hex": "0080ff"
+      }
+    }
+  ]
+}

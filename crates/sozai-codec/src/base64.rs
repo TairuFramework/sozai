@@ -3,22 +3,14 @@
 use crate::base64_core::{self, STANDARD};
 pub use crate::base64_core::{DecodeError, DecodeOptions};
 
-/// Encode bytes as padded standard base64.
 pub fn encode(bytes: &[u8]) -> String {
     base64_core::encode(bytes, STANDARD, true)
 }
 
-/// Decode strict standard base64. See [`decode_with`].
 pub fn decode(text: &str) -> Result<Vec<u8>, DecodeError> {
     decode_with(text, DecodeOptions::default())
 }
 
-/// Decode standard base64.
-///
-/// Surrounding whitespace (ECMAScript `String#trim` whitespace) is trimmed first; a non-empty,
-/// whitespace-only string is rejected while the empty string decodes to no bytes. Padding is
-/// optional. Embedded whitespace, characters outside the alphabet, misplaced padding and (when
-/// `strict`) non-zero unused bits fail with [`DecodeError::Base64`].
 pub fn decode_with(text: &str, options: DecodeOptions) -> Result<Vec<u8>, DecodeError> {
     let trimmed = js_trim(text);
     if !text.is_empty() && trimmed.is_empty() {
@@ -27,8 +19,7 @@ pub fn decode_with(text: &str, options: DecodeOptions) -> Result<Vec<u8>, Decode
     base64_core::decode(trimmed, STANDARD, options.strict, DecodeError::Base64)
 }
 
-/// ECMAScript `WhiteSpace` and `LineTerminator`, the set `String#trim` removes. It differs from
-/// Rust's `char::is_whitespace`: it includes U+FEFF and excludes U+0085.
+/// JS trim includes U+FEFF and excludes U+0085, unlike Rust whitespace.
 fn is_js_whitespace(c: char) -> bool {
     matches!(
         c,

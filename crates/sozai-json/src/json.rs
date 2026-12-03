@@ -4,15 +4,11 @@ use std::fmt;
 
 use serde_json::Value;
 
-/// Maximum opened containers, with a top-level array or object counted as one.
 pub const MAX_DEPTH: usize = 128;
 
-/// A depth limit violation or malformed JSON text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum JSONError {
-    /// The text contains more opened containers than the given limit.
     MaximumDepth(usize),
-    /// The text is not JSON that `serde_json::Value` can represent.
     InvalidJSON(String),
 }
 
@@ -27,10 +23,8 @@ impl fmt::Display for JSONError {
 
 impl std::error::Error for JSONError {}
 
-/// Scan opened containers outside strings, skipping escapes exactly as TS `checkDepth` does.
-/// This checks depth only, not syntax; unmatched closing brackets decrement the count too.
+/// Depth scanning skips syntax validation and counts unmatched closing brackets.
 pub fn check_depth(text: &str, max: usize) -> Result<(), JSONError> {
-    // A string's byte length bounds either sign of the count, including malformed text.
     let mut depth: i128 = 0;
     let mut in_string = false;
     let mut escaped = false;
@@ -62,16 +56,11 @@ pub fn check_depth(text: &str, max: usize) -> Result<(), JSONError> {
     Ok(())
 }
 
-/// Check [`MAX_DEPTH`] before parsing, then lift serde's recursion limit so depth 128 passes.
-/// Duplicate keys keep the last value and prototype-related keys are retained, as in TS.
-///
-/// Unlike JavaScript, Rust strings cannot represent lone UTF-16 surrogates, so such escapes
-/// fail to parse. Only JSON whitespace may follow the single value.
+/// Lone surrogate escapes cannot inhabit Rust strings and fail parsing.
 pub fn parse(text: &str) -> Result<Value, JSONError> {
     check_depth(text, MAX_DEPTH)?;
     let mut deserializer = serde_json::Deserializer::from_str(text);
     deserializer.disable_recursion_limit();
-    // The stream API deserializes Value without an additional serde trait dependency.
     let mut stream = deserializer.into_iter::<Value>();
     let value = stream
         .next()
@@ -86,9 +75,7 @@ pub fn parse(text: &str) -> Result<Value, JSONError> {
     Ok(value)
 }
 
-/// Whether a value fits `max` opened containers, counted as [`check_depth`] counts them.
-/// Iterative even for arbitrarily deep caller-provided values. A scalar has depth zero.
-/// Refused owned values should be passed to [`dismantle`] rather than dropped recursively.
+/// Pass refused owned values to [`dismantle`] to avoid recursive drop.
 pub fn check_value_depth(value: &Value, max: usize) -> bool {
     let mut stack = vec![(value, 0usize)];
     while let Some((value, depth)) = stack.pop() {
@@ -102,7 +89,7 @@ pub fn check_value_depth(value: &Value, max: usize) -> bool {
     true
 }
 
-/// Tear down an owned value iteratively, avoiding the recursive default `Value` drop.
+/// Drop owned values iteratively to avoid stack overflow.
 pub fn dismantle(value: Value) {
     let mut stack = vec![value];
     while let Some(value) = stack.pop() {
@@ -169,7 +156,7 @@ mod tests {
         let text = format!(r#"["\"{}{{}}\\\"",{{"key[":"]"}}]"#, "[".repeat(200));
         assert!(check_depth(&text, 2).is_ok());
         assert!(parse(&text).is_ok());
-        // Like TS, the scan does not validate syntax and counts unmatched closing brackets.
+        // Depth scanning skips syntax validation and counts unmatched closing brackets.
         assert!(check_depth("][", 0).is_ok());
         assert!(check_depth(&"[".repeat(129), MAX_DEPTH).is_err());
     }

@@ -5,11 +5,16 @@ packages with no upward dependencies.
 
 ## Packages
 
-async, codec, event, execution, flow, flow-graph, generator, hlc, http-client, http-server, http-util, json, lock, log, otel, patch,
-result, runtime, schema, stream -- the stable group. Every package versions independently, via pnpm's native
+async, bytes, codec, event, execution, flow, flow-graph, generator, hlc, http-client, http-server, http-util, json, lock, log, otel, patch,
+result, runtime, schema, stream - the stable group. Every package versions independently, via pnpm's native
 versioning (`pnpm change` / `pnpm version -r`); `versioning.fixed` in `pnpm-workspace.yaml` is
 unset, so there is no lock between them and versions legitimately diverge. `runtime-expo` is bound
 to the Expo SDK but is not otherwise a special case.
+
+`bytes` provides dependency-free byte equality, concatenation and unsigned LEB128 varints.
+`codec` provides dependency-free base64, base64url, base32 and UTF-8 encodings.
+`json` provides canonical JSON and hardened parsing, including `canonicalStringify`,
+`b64uFromJSON` and `b64uToJSON`; it depends downward on `codec` for base64url and UTF-8.
 
 `http-client` provides environment-agnostic, policy-checked outbound HTTP for Node, Electron and React Native/Hermes.
 `http-util` holds its dependency-free helpers for other consumers: IP address parsing and classification, loopback hostnames and `Retry-After`.
@@ -24,5 +29,24 @@ It does not depend on `flow`, which provides a separate code-defined state machi
 
 ## Position in the stack
 
-Bottom of the dependency graph -- everything else depends downward on sozai; sozai depends on
+Bottom of the dependency graph - everything else depends downward on sozai; sozai depends on
 nothing in the stack. See the stack overview: https://github.com/TairuFramework/kigu/blob/main/docs/stack.md
+
+## Rust crates
+
+The Rust workspace mirrors the ported TypeScript packages one to one.
+All crates inherit edition 2024, the MIT licence and disabled publishing from the workspace.
+Each forbids unsafe code.
+
+| TypeScript package | Rust crate | Public paths | Production dependencies |
+| --- | --- | --- | --- |
+| `@sozai/json` | `sozai-json` | `json`, `canonical`, `compare_utf16` | `ryu-js`, `serde_json` |
+| `@sozai/codec` | `sozai-codec` | `base64`, `base64url`, `base32` | None |
+| `@sozai/bytes` | `sozai-bytes` | Byte functions at root and `bytes`, plus `varint` | None |
+| `@sozai/hlc` | `sozai-hlc` | Clock types and functions at root | None |
+| `@sozai/patch` | `sozai-patch` | Patch types and functions at root | `sozai-json`, `serde_json` |
+
+Patch uses JSON's number conversion and documents its depth-checking precondition.
+HLC keeps a private UTF-16 comparator to preserve its dependency-free boundary.
+Each crate's golden tests consume only its corresponding package's vectors.
+Workspace-wide CI checks formatting, tests and Clippy.

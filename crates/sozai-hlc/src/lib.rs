@@ -1,44 +1,28 @@
-//! Hybrid logical clocks, as the `HLC` class in `@sozai/hlc`.
-//!
-//! A stamp serializes as `<ISO 8601 wall time>:<8-digit counter>:<node ID>`, for example
-//! `2025-02-14T13:30:00.000Z:00000000:did:key:aaa`. The fixed-width counter keeps string order
-//! equal to [`compare`] order. The clock is pure: callers pass the physical time in
-//! milliseconds since the epoch instead of it reading `Date.now()`.
+//! Hybrid logical clocks from `@sozai/hlc`; callers supply physical time in milliseconds.
+
+#![forbid(unsafe_code)]
 
 use std::cmp::Ordering;
 use std::fmt;
 use std::fmt::Write as _;
 
-/// The counter ceiling: a candidate counter reaching it advances the wall time by 1 ms instead,
-/// so the serialized counter never grows a 9th digit.
 pub const COUNTER_CEILING: u32 = 100_000_000;
 
 const COUNTER_PAD: usize = 8;
 
-/// The largest absolute wall time JavaScript `Date` represents: 8.64e15 ms.
 pub const MAX_WALL_TIME: i64 = 8_640_000_000_000_000;
 
-/// A hybrid logical clock timestamp.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Timestamp {
-    /// Milliseconds since the Unix epoch.
     pub wall_time: i64,
-    /// Logical counter within one wall time.
     pub counter: u32,
-    /// The node that minted the stamp.
     pub node_id: String,
 }
 
-/// A stamp that cannot be serialized or parsed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HLCError {
-    /// The wall time is outside the JavaScript `Date` range, where `toISOString` throws a
-    /// `RangeError`.
     WallTimeOutOfRange,
-    /// The text is not `<ISO time>Z:<counter>:<node ID>`, the date is invalid, or the node ID
-    /// is empty. TS `tryParse` answers `null` for the cases it detects.
     Malformed,
-    /// The counter does not fit in a `u32`.
     CounterOverflow,
 }
 
@@ -54,7 +38,6 @@ impl fmt::Display for HLCError {
 
 impl std::error::Error for HLCError {}
 
-/// A hybrid logical clock for one node.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HLC {
     node_id: String,
@@ -63,7 +46,6 @@ pub struct HLC {
 }
 
 impl HLC {
-    /// A fresh clock for `node_id`, as `new HLC({ nodeID })`.
     pub fn new(node_id: impl Into<String>) -> Self {
         Self {
             node_id: node_id.into(),
@@ -72,8 +54,6 @@ impl HLC {
         }
     }
 
-    /// A clock that continues after `last`, the newest stamp it minted. The next stamp is
-    /// strictly greater than `last`.
     pub fn resume(last: Timestamp) -> Self {
         Self {
             node_id: last.node_id,
@@ -82,7 +62,6 @@ impl HLC {
         }
     }
 
-    /// The node this clock mints for.
     pub fn node_id(&self) -> &str {
         &self.node_id
     }
@@ -100,12 +79,10 @@ impl HLC {
             self.last_wall_time = self.last_wall_time.saturating_add(1);
             self.last_counter = 0;
         } else {
-            // Below the ceiling, so it fits.
             self.last_counter = candidate as u32;
         }
     }
 
-    /// Mint a local stamp at `physical_time` (ms since the epoch), as `HLC#now`.
     pub fn now(&mut self, physical_time: i64) -> Timestamp {
         if physical_time > self.last_wall_time {
             self.last_wall_time = physical_time;
@@ -116,7 +93,6 @@ impl HLC {
         self.stamp()
     }
 
-    /// Advance past a remote stamp at `physical_time`, as `HLC#receive`.
     pub fn receive(&mut self, remote: &Timestamp, physical_time: i64) -> Timestamp {
         if physical_time > self.last_wall_time && physical_time > remote.wall_time {
             self.last_wall_time = physical_time;
@@ -133,15 +109,13 @@ impl HLC {
     }
 }
 
-/// Order stamps by wall time, then counter, then node ID by UTF-16 code unit, as `HLC.compare`.
 pub fn compare(a: &Timestamp, b: &Timestamp) -> Ordering {
     a.wall_time
         .cmp(&b.wall_time)
         .then(a.counter.cmp(&b.counter))
-        .then_with(|| crate::compare_utf16(&a.node_id, &b.node_id))
+        .then_with(|| compare_utf16(&a.node_id, &b.node_id))
 }
 
-/// Serialize a stamp, as `HLC.serialize`. Fails only for a wall time outside the `Date` range.
 pub fn format(ts: &Timestamp) -> Result<String, HLCError> {
     let mut out = format_iso(ts.wall_time)?;
     let _ = write!(
@@ -154,12 +128,6 @@ pub fn format(ts: &Timestamp) -> Result<String, HLCError> {
     Ok(out)
 }
 
-/// Parse a stamp from a peer, as `HLC.tryParse`: every error here is a TS `null`.
-///
-/// Accepts what [`format`] emits: a `Date#toISOString` time (`YYYY-MM-DDTHH:mm:ss.sssZ`, or a
-/// `±YYYYYY` year, also a padded positive one such as `+002026`), `:`, at least 8 ASCII digits
-/// within `u32`, `:`, and a non-empty node ID (which may itself hold `:`). An invalid calendar
-/// date or `24:00` fails. The permissive TS `HLC.parse` has no counterpart.
 pub fn parse(text: &str) -> Result<Timestamp, HLCError> {
     let z_index = text.find('Z').ok_or(HLCError::Malformed)?;
     let wall_time = parse_iso(&text[..z_index])?;
@@ -196,7 +164,6 @@ fn days_in_month(year: i64, month: i64) -> i64 {
     }
 }
 
-/// Days since 1970-01-01 for a proleptic Gregorian date (Hinnant's `days_from_civil`).
 fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let year = if month <= 2 { year - 1 } else { year };
     let era = year.div_euclid(400);
@@ -207,7 +174,6 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + day_of_era - 719_468
 }
 
-/// The proleptic Gregorian date for days since 1970-01-01 (Hinnant's `civil_from_days`).
 fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let days = days + 719_468;
     let era = days.div_euclid(146_097);
@@ -226,7 +192,6 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
-/// `Date#toISOString`, trailing `Z` included.
 fn format_iso(wall_time: i64) -> Result<String, HLCError> {
     if !(-MAX_WALL_TIME..=MAX_WALL_TIME).contains(&wall_time) {
         return Err(HLCError::WallTimeOutOfRange);
@@ -259,7 +224,6 @@ fn digits(text: &str) -> Option<i64> {
     text.parse().ok()
 }
 
-/// Parse the part of a `toISOString` result before its `Z`.
 fn parse_iso(text: &str) -> Result<i64, HLCError> {
     let malformed = HLCError::Malformed;
     let (year, rest) = match text.as_bytes().first() {
@@ -282,7 +246,6 @@ fn parse_iso(text: &str) -> Result<i64, HLCError> {
             (digits(year).ok_or(malformed)?, rest)
         }
     };
-    // `-MM-DDTHH:mm:ss.sss`
     let rest = rest.as_bytes();
     if rest.len() != 19
         || rest[0] != b'-'
@@ -321,6 +284,11 @@ fn parse_iso(text: &str) -> Result<i64, HLCError> {
         return Err(malformed);
     }
     Ok(wall_time)
+}
+
+// Rust byte ordering differs from JavaScript UTF-16 ordering above U+FFFF.
+fn compare_utf16(a: &str, b: &str) -> Ordering {
+    a.encode_utf16().cmp(b.encode_utf16())
 }
 
 #[cfg(test)]

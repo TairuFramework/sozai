@@ -87,13 +87,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "sozai-bytes"
+version = "0.0.0"
+dependencies = [
+ "hex",
+ "serde_json",
+]
+
+[[package]]
 name = "sozai-codec"
+version = "0.0.0"
+dependencies = [
+ "hex",
+ "serde_json",
+]
+
+[[package]]
+name = "sozai-hlc"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "sozai-json"
 version = "0.0.0"
 dependencies = [
  "ryu-js",
  "serde_json",
- "hex",
+]
+
+[[package]]
+name = "sozai-patch"
+version = "0.0.0"
+dependencies = [
  "serde_json",
+ "sozai-json",
 ]
 
 [[package]]

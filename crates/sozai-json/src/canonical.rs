@@ -1,27 +1,15 @@
-//! Canonical JSON per RFC 8785 (JCS), as `canonicalize` in `@sozai/json` and
-//! `canonicalStringify` in `@sozai/codec`.
-//!
-//! Object keys are ordered by UTF-16 code unit, strings are escaped as `JSON.stringify` escapes
-//! them, and numbers are formatted by the ECMAScript `Number::toString` algorithm.
+//! Canonical JSON per RFC 8785 (JCS), from `@sozai/json`.
 
 use std::fmt;
 use std::fmt::Write as _;
 
 use serde_json::Value;
 
-/// A value with no canonical JSON form. All but [`CanonicalError::InvalidJSON`] are the cases
-/// where the TS functions throw a `TypeError`, with the message [`fmt::Display`] gives.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CanonicalError {
-    /// `NaN is not allowed`
     NaN,
-    /// `Infinity is not allowed` (either sign)
     Infinity,
-    /// `Lone UTF-16 surrogate is not allowed`: a `\uD800`-`\uDFFF` escape in JSON text that is
-    /// not part of a high-low pair.
     LoneSurrogate,
-    /// The text given to [`stringify_text`] is not JSON. TS has no equivalent, since it
-    /// canonicalizes values rather than text.
     InvalidJSON(String),
 }
 
@@ -38,28 +26,13 @@ impl fmt::Display for CanonicalError {
 
 impl std::error::Error for CanonicalError {}
 
-/// Serialize a JSON value canonically.
-///
-/// The value must be within [`crate::json::MAX_DEPTH`] opened containers. Callers bound
-/// untrusted values with [`crate::json::check_value_depth`] before this recursive operation.
-///
-/// A `serde_json::Value` cannot hold `NaN`, `Infinity` or a lone surrogate, so this never fails
-/// today; the `Result` keeps the signature aligned with [`stringify_text`] and the TS function.
-/// Every number is formatted as the double it denotes, as `JSON.parse` would have read it:
-/// integers above 2^53 lose precision exactly as they do in JavaScript.
+/// Bound untrusted values with [`crate::json::check_value_depth`] before recursive serialisation.
 pub fn stringify(value: &Value) -> Result<String, CanonicalError> {
     let mut out = String::new();
     write_value(&mut out, value)?;
     Ok(out)
 }
 
-/// Parse JSON text and serialize it canonically.
-///
-/// This is the path for JSON that arrives as text: an escape that encodes a lone UTF-16
-/// surrogate (`"\ud800"`, in a string or a key) fails with [`CanonicalError::LoneSurrogate`],
-/// where `JSON.parse` would keep it and `canonicalize` would then throw. Other malformed text
-/// fails with [`CanonicalError::InvalidJSON`]. Duplicate keys keep the last value, as in
-/// `JSON.parse`.
 pub fn stringify_text(json: &str) -> Result<String, CanonicalError> {
     check_surrogate_escapes(json)?;
     let value =
@@ -67,8 +40,6 @@ pub fn stringify_text(json: &str) -> Result<String, CanonicalError> {
     stringify(&value)
 }
 
-/// Format a number as `JSON.stringify` does (ECMAScript `Number::toString`), rejecting the
-/// non-finite values RFC 8785 excludes. Negative zero formats as `0`.
 pub fn format_number(number: f64) -> Result<String, CanonicalError> {
     if number.is_nan() {
         return Err(CanonicalError::NaN);
@@ -115,9 +86,8 @@ fn write_value(out: &mut String, value: &Value) -> Result<(), CanonicalError> {
     Ok(())
 }
 
-/// The double a JSON number denotes. `u64`/`i64` to `f64` rounds to nearest, ties to even, as
-/// `JSON.parse` rounds the same decimal digits.
-pub(crate) fn number_as_f64(number: &serde_json::Number) -> f64 {
+/// Integer conversion rounds to nearest, ties to even, matching JavaScript.
+pub fn number_as_f64(number: &serde_json::Number) -> f64 {
     if let Some(unsigned) = number.as_u64() {
         unsigned as f64
     } else if let Some(signed) = number.as_i64() {
@@ -127,8 +97,6 @@ pub(crate) fn number_as_f64(number: &serde_json::Number) -> f64 {
     }
 }
 
-/// `JSON.stringify` string escaping: the two-character escapes, `\u00xx` (lowercase hex) for the
-/// other control characters, everything else literal (including `/`, DEL, U+2028 and U+2029).
 fn write_string(out: &mut String, text: &str) {
     out.push('"');
     for c in text.chars() {
@@ -149,11 +117,6 @@ fn write_string(out: &mut String, text: &str) {
     out.push('"');
 }
 
-/// Reject `\uXXXX` escapes that encode an unpaired surrogate, anywhere in the strings of `json`.
-///
-/// Raw surrogates cannot occur in a `&str`, so escapes are the only way one reaches us. A high
-/// surrogate must be followed directly by an escaped low surrogate. Text outside strings and
-/// malformed escapes are left for the JSON parser to judge.
 fn check_surrogate_escapes(json: &str) -> Result<(), CanonicalError> {
     let bytes = json.as_bytes();
     let mut index = 0;
@@ -190,7 +153,7 @@ fn check_surrogate_escapes(json: &str) -> Result<(), CanonicalError> {
                     }
                 }
             }
-            // Any other escape is two bytes; skipping both keeps `\"` and `\\` from confusing us.
+            // Skip both escape bytes so escaped quotes cannot end the string.
             b'\\' => index += 2,
             _ => index += 1,
         }
@@ -273,7 +236,7 @@ mod tests {
                 "{lone}"
             );
         }
-        // An escaped backslash before `u` is not an escape.
+        // An escaped backslash before `u` is not a Unicode escape.
         assert_eq!(
             stringify_text(r#""\\ud800""#).as_deref(),
             Ok(r#""\\ud800""#)

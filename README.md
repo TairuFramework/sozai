@@ -1,4 +1,8 @@
 # sozai
 
-素材 — core utilities for the stack (async, codec, event, execution, flow,
-generator, http-client, http-util, json, lock, log, otel, patch, result, runtime, schema, stream, runtime-expo).
+素材 - core utilities for the stack (async, bytes, codec, event, execution, flow,
+flow-graph, generator, hlc, http-client, http-server, http-util, json, lock, log, otel,
+patch, result, runtime, runtime-expo, schema, stream).
+
+Rust ports mirror five TypeScript packages: `sozai-json`, `sozai-codec`, `sozai-bytes`,
+`sozai-hlc` and `sozai-patch`, under `crates/`. See [architecture](docs/agents/architecture.md).

@@ -33,6 +33,7 @@
     "test:unit": "vitest run"
   },
   "devDependencies": {
+    "@sozai/golden-testing": "workspace:^",
     "@sozai/schema": "workspace:^"
   },
   "publishConfig": {

@@ -32,10 +32,8 @@
     "test:types": "tsc --noEmit --skipLibCheck -p tsconfig.test.json",
     "test:unit": "vitest run"
   },
-  "dependencies": {
-    "@sozai/json": "workspace:^"
-  },
   "devDependencies": {
+    "@sozai/golden-testing": "workspace:^",
     "uint8arrays": "catalog:"
   },
   "publishConfig": {

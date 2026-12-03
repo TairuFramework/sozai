@@ -1,5 +1,12 @@
 # @sozai/schema
 
+## 0.1.7
+
+### Patch Changes
+
+- Updated dependencies:
+  - @sozai/json@0.4.0
+
 ## 0.1.6
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @sozai/codec
 
+## 0.5.0
+
+### Minor Changes
+
+- Remove encodeVarint, decodeVarint and DecodedVarint; use @sozai/bytes. Remove canonicalStringify, b64uFromJSON and b64uToJSON; use @sozai/json. Make fromB64atob and fromB64Uatob private. Keep encoding utilities dependency-free.
+
 ## 0.4.5
 
 ### Patch Changes

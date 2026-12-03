@@ -1,6 +1,6 @@
 {
   "name": "@sozai/codec",
-  "version": "0.4.5",
+  "version": "0.5.0",
   "description": "Codecs and encoding utilities",
   "keywords": [
     "base64",

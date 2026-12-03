@@ -1,5 +1,16 @@
 # @sozai/json
 
+## 0.4.0
+
+### Minor Changes
+
+- Add canonicalStringify, b64uFromJSON and b64uToJSON from @sozai/codec. Use @sozai/codec for base64url and UTF-8 encoding.
+
+### Patch Changes
+
+- Updated dependencies:
+  - @sozai/codec@0.5.0
+
 ## 0.3.0
 
 ### Minor Changes

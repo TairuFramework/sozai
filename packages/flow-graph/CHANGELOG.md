@@ -1,5 +1,12 @@
 # @sozai/flow-graph
 
+## 0.3.1
+
+### Patch Changes
+
+- Updated dependencies:
+  - @sozai/json@0.4.0
+
 ## 0.3.0
 
 ### Minor Changes

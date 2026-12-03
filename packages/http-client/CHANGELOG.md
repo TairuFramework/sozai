@@ -1,5 +1,12 @@
 # @sozai/http-client
 
+## 0.1.3
+
+### Patch Changes
+
+- Updated dependencies:
+  - @sozai/codec@0.5.0
+
 ## 0.1.2
 
 ### Patch Changes

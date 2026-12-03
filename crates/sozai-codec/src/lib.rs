@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 //! Rust ports of canonical JSON (`@sozai/json`), base64, base64url and base32 (`@sozai/codec`),
-//! varints (`@sozai/bytes`), hybrid logical clocks (`@sozai/hlc`) and JSON Patch (`@sozai/patch`).
+//! bytes and varints (`@sozai/bytes`), hybrid logical clocks (`@sozai/hlc`) and JSON Patch (`@sozai/patch`).
 //!
 //! Each module matches its TypeScript package byte for byte on the golden vectors the TS tests
 //! record under `packages/*/test/golden/`.
@@ -8,6 +8,7 @@
 pub mod base32;
 pub mod base64;
 pub mod base64url;
+pub mod bytes;
 pub mod canonical;
 pub mod hlc;
 pub mod json;

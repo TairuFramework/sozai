@@ -3,21 +3,15 @@
 use crate::base64_core::{self, URL_SAFE};
 pub use crate::base64_core::{DecodeError, DecodeOptions};
 
-/// Encode bytes as unpadded base64url, as RFC 7515 (JWS) requires.
 pub fn encode(bytes: &[u8]) -> String {
     base64_core::encode(bytes, URL_SAFE, false)
 }
 
-/// Decode strict base64url. See [`decode_with`].
 pub fn decode(text: &str) -> Result<Vec<u8>, DecodeError> {
     decode_with(text, DecodeOptions::default())
 }
 
-/// Decode base64url.
-///
-/// Padded input is accepted either way. Unlike [`crate::base64::decode`], nothing is trimmed:
-/// whitespace anywhere, characters outside the URL-safe alphabet, misplaced padding and (when
-/// `strict`) non-zero unused bits fail with [`DecodeError::Base64Url`].
+/// Padding is accepted, but whitespace is never trimmed.
 pub fn decode_with(text: &str, options: DecodeOptions) -> Result<Vec<u8>, DecodeError> {
     base64_core::decode(text, URL_SAFE, options.strict, DecodeError::Base64Url)
 }

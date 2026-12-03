@@ -1,0 +1,13 @@
+[package]
+name = "sozai-json"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ryu-js.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip", "unbounded_depth"] }
+
+[dev-dependencies]
+serde_json = { workspace = true, features = ["raw_value"] }

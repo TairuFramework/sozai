@@ -2,13 +2,9 @@
 
 use std::fmt;
 
-/// Options for the base64, base64url and base32 decoders, as in `@sozai/codec`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DecodeOptions {
-    /// Reject non-zero unused bits in the final chunk. Defaults to `true`.
-    ///
-    /// Only turn this off for input whose exact encoding is immaterial: lenient decoding lets up
-    /// to 16 distinct strings decode to the same bytes.
+    /// Disabling strict validation permits up to 16 distinct encodings of the same bytes.
     pub strict: bool,
 }
 
@@ -18,15 +14,10 @@ impl Default for DecodeOptions {
     }
 }
 
-/// A string that is not a valid encoding. The TS codecs throw `Error` with the message
-/// [`fmt::Display`] gives here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DecodeError {
-    /// `Invalid base64 encoding`
     Base64,
-    /// `Invalid base64url encoding`
     Base64Url,
-    /// `Invalid base32 encoding`
     Base32,
 }
 
@@ -74,9 +65,6 @@ fn value_of(byte: u8, alphabet: &[u8; 64]) -> Option<u8> {
         .and_then(|index| u8::try_from(index).ok())
 }
 
-/// Validate and decode, accepting exactly the strings the TS patterns accept:
-/// `^(?:X{4})*(?:X{2}(?:==)?|X{3}=?)?$`, with the last symbol of a 2- or 3-symbol tail limited
-/// to unused bits of zero when `strict` is on.
 pub(crate) fn decode(
     text: &str,
     alphabet: &[u8; 64],

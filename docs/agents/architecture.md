@@ -31,3 +31,22 @@ It does not depend on `flow`, which provides a separate code-defined state machi
 
 Bottom of the dependency graph - everything else depends downward on sozai; sozai depends on
 nothing in the stack. See the stack overview: https://github.com/TairuFramework/kigu/blob/main/docs/stack.md
+
+## Rust crates
+
+The Rust workspace mirrors the ported TypeScript packages one to one.
+All crates inherit edition 2024, the MIT licence and disabled publishing from the workspace.
+Each forbids unsafe code.
+
+| TypeScript package | Rust crate | Public paths | Production dependencies |
+| --- | --- | --- | --- |
+| `@sozai/json` | `sozai-json` | `json`, `canonical`, `compare_utf16` | `ryu-js`, `serde_json` |
+| `@sozai/codec` | `sozai-codec` | `base64`, `base64url`, `base32` | None |
+| `@sozai/bytes` | `sozai-bytes` | Byte functions at root and `bytes`, plus `varint` | None |
+| `@sozai/hlc` | `sozai-hlc` | Clock types and functions at root | None |
+| `@sozai/patch` | `sozai-patch` | Patch types and functions at root | `sozai-json`, `serde_json` |
+
+Patch uses JSON's number conversion and documents its depth-checking precondition.
+HLC keeps a private UTF-16 comparator to preserve its dependency-free boundary.
+Each crate's golden tests consume only its corresponding package's vectors.
+Workspace-wide CI checks formatting, tests and Clippy.

@@ -1,4 +1,3 @@
-
 pub use crate::base64_core::{DecodeError, DecodeOptions};
 
 const ALPHABET: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";

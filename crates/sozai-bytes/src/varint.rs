@@ -1,4 +1,3 @@
-
 use std::fmt;
 
 pub const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;

@@ -1,4 +1,3 @@
-
 use crate::base64_core::{self, STANDARD};
 pub use crate::base64_core::{DecodeError, DecodeOptions};
 

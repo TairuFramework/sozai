@@ -34,8 +34,6 @@ export async function* driveRunner(runner: FlowRunner): AsyncGenerator<RunState,
       const attempts = Object.hasOwn(frame.attempts, nodeID) ? frame.attempts[nodeID] : undefined
 
       if (runner.state.status === 'suspended' && pending?.reason === 'suspend') {
-        // The suspended node drew the latest ID: push and pop draw none, so nothing else can
-        // have drawn one between the suspension and this resume.
         const invocationID =
           attempts?.invocationID ?? `${runner.state.runID}:${runner.state.invocation}`
 
@@ -89,7 +87,6 @@ export async function* driveRunner(runner: FlowRunner): AsyncGenerator<RunState,
             kind,
             reason: 'total_timeout',
             meta: attempts.lastFailure ?? { type: 'TimeoutInterruption' },
-            // A `call` only holds a retryAt scheduled by a callee failure.
             calleeRetry: true,
           })
 
@@ -187,7 +184,6 @@ export async function* driveRunner(runner: FlowRunner): AsyncGenerator<RunState,
             kind,
             reason: 'total_timeout',
             meta: current.lastFailure ?? { type: 'TimeoutInterruption' },
-            // Still holding retryAt: the deadline passed while waiting for a scheduled retry.
             calleeRetry: current.retryAt !== undefined,
           })
 

@@ -4,9 +4,6 @@ import type { ErrorObject } from 'ajv'
 import type { Schema } from './types.js'
 import { unescapePointer } from './utils.js'
 
-/**
- * JSON schema validation error for a specified input.
- */
 export class ValidationErrorObject extends Error implements StandardSchemaV1.Issue {
   #details: ErrorObject
   #path: Array<string>
@@ -29,9 +26,6 @@ export class ValidationErrorObject extends Error implements StandardSchemaV1.Iss
   }
 }
 
-/**
- * Aggregate of errors raised when validating a `data` input against a JSON `schema`.
- */
 export class ValidationError extends AggregateError implements StandardSchemaV1.FailureResult {
   #schema: Schema
   #value: unknown
@@ -41,8 +35,6 @@ export class ValidationError extends AggregateError implements StandardSchemaV1.
     const base = schemaInfo
       ? `Validation failed for schema ${schemaInfo}`
       : 'Schema validation failed'
-    // Surface the first issue's locator in the message so transports that
-    // serialize only `message` (dropping `.issues`) keep field-level detail.
     const first = errorObjects?.[0]
     const detail = first != null ? ` (${first.instancePath || '/'} ${first.keyword})` : ''
     super(

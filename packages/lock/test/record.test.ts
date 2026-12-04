@@ -40,11 +40,6 @@ describe('getUptimeAt()', () => {
     expect(Math.abs(getUptimeAt() - uptime() * 1000)).toBeLessThan(1_000)
   })
 
-  // A regression guard on the IMPLEMENTATION, not on the platform: it pins that this helper is
-  // derived from `os.uptime()` and never from `Date.now()`, so nobody rewrites it in terms of the
-  // wall clock and reopens the reap-a-live-holder hole. It cannot test that the host's uptime
-  // itself is monotonic — on darwin it is not (`kern.boottime` is adjustable), which is why
-  // `isStale` corroborates a negative age instead of trusting it.
   test('is derived from os.uptime(), never from the wall clock', () => {
     const before = getUptimeAt()
     const realNow = Date.now
@@ -64,10 +59,6 @@ describe('getBootID()', () => {
     expect(getBootID()).toBe(read.status === 'ok' ? read.bootID : null)
   })
 
-  // The two ways of having no boot ID are different facts: a platform that publishes none is
-  // settled forever, while a read that FAILED is transient and must not silently downgrade this
-  // process to the clock-step-vulnerable `bootAt` fallback for its whole life. On the platforms we
-  // ship on, the read succeeds — pinned here against the REAL source, not a mock.
   test.runIf(process.platform === 'linux' || process.platform === 'darwin')(
     'reads a real boot ID from the real source on this host',
     () => {
@@ -82,11 +73,6 @@ describe('getBootID()', () => {
     },
   )
 
-  // The two platforms this package targets both publish a boot identity that is regenerated on
-  // every boot and is immune to the wall clock. Where one is readable, `checkLiveness` never has
-  // to fall back to comparing wall-clock-derived boot TIMES — which is what makes a live holder
-  // unreapable by a clock step there. Pinned, so nobody silently drops the source for a platform
-  // we ship on.
   test.runIf(process.platform === 'linux' || process.platform === 'darwin')(
     'is a non-empty string on linux and darwin',
     () => {
@@ -115,8 +101,6 @@ describe('isLockRecord()', () => {
     expect(isLockRecord(validRecord())).toBe(true)
   })
 
-  // A platform with no boot-ID source writes `null` — a record `checkLiveness` must still accept,
-  // and decide by the `bootAt` fallback instead of discarding as corrupt.
   test('accepts a null bootID', () => {
     expect(isLockRecord({ ...validRecord(), bootID: null })).toBe(true)
   })
@@ -129,9 +113,6 @@ describe('isLockRecord()', () => {
     expect(isLockRecord(value)).toBe(false)
   })
 
-  // A non-positive pid is not a holder, it is a weapon: process.kill(0, sig) signals the
-  // whole process group — the reader included — and kill(-1, sig) everything the user may
-  // signal. Refuse it here, where every reader passes.
   test.each([0, -1, -123, 1.5, Number.NaN])('rejects pid %p', (pid) => {
     expect(isLockRecord({ ...validRecord(), pid })).toBe(false)
   })
@@ -140,17 +121,11 @@ describe('isLockRecord()', () => {
     ['missing hostname', { pid: 1, bootAt: 1, startedAt: 1 }],
     ['empty hostname', { ...validRecord(), hostname: '' }],
     ['non-string hostname', { ...validRecord(), hostname: 42 }],
-    // The nonce is what tells a fresh lock from the reaped one whose inode it inherited. A record
-    // without one cannot be reaped safely, and an empty one would match another empty one.
     ['missing nonce', { ...validRecord(), nonce: undefined }],
     ['empty nonce', { ...validRecord(), nonce: '' }],
     ['non-string nonce', { ...validRecord(), nonce: 42 }],
-    // `undefined` is not `null`: a record with no bootID FIELD is not one this package wrote, and
-    // guessing which boot it came from is exactly what must not be guessed.
     ['missing bootID', { ...validRecord(), bootID: undefined }],
     ['non-string, non-null bootID', { ...validRecord(), bootID: 42 }],
-    // An empty boot ID would compare EQUAL to another empty one, manufacturing a "same boot" proof
-    // out of two failed reads. Both sides write null instead; refuse the empty string here.
     ['empty bootID', { ...validRecord(), bootID: '' }],
     ['non-finite bootAt', { ...validRecord(), bootAt: Number.POSITIVE_INFINITY }],
     ['missing startedAt', { ...validRecord(), startedAt: undefined }],
@@ -158,7 +133,6 @@ describe('isLockRecord()', () => {
     ['missing uptimeAt', { ...validRecord(), uptimeAt: undefined }],
     ['non-finite uptimeAt', { ...validRecord(), uptimeAt: Number.POSITIVE_INFINITY }],
     ['non-number uptimeAt', { ...validRecord(), uptimeAt: '3000' }],
-    // Uptime cannot run backwards from the boot: a negative one is not a record we wrote.
     ['negative uptimeAt', { ...validRecord(), uptimeAt: -1 }],
   ])('rejects %s', (_label, value) => {
     expect(isLockRecord(value)).toBe(false)

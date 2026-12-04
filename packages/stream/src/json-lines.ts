@@ -6,25 +6,12 @@ export class JSONLinesError extends Error {}
 
 export type DecodeJSON<T = unknown> = (value: string) => T
 
-/**
- * Size limits for the JSON-lines framer, measured in characters (UTF-16 code
- * units), not bytes.
- *
- * - `maxBufferSize` bounds total live framer memory (the un-terminated input
- *   buffer plus the partially-accumulated message). A stream that exceeds it
- *   errors, preventing unbounded growth from malformed or malicious input.
- * - `maxMessageSize` is an optional tighter cap on a single decoded message.
- */
 export type FramingLimits = {
   maxBufferSize?: number
   maxMessageSize?: number
 }
 
 export type FromJSONLinesOptions<T = unknown> = FramingLimits & {
-  /**
-   * Decode one framed message. A custom implementation asserts the result is `T`; the framer
-   * performs no validation of its own.
-   */
   decode?: DecodeJSON<T>
   onInvalidJSON?: (value: string, controller: TransformStreamDefaultController<T>) => void
 }
@@ -50,8 +37,6 @@ export function fromJSONLines<T = unknown>(
   let nestingDepth = 0
   let isInString = false
   let isEscapingChar = false
-  // Whether `output` holds any non-whitespace character. Replaces `output.length > 0` as the
-  // emit condition now that whitespace is retained, so blank lines stay silently ignored.
   let hasContent = false
 
   function resetFramer(): void {
@@ -62,7 +47,6 @@ export function fromJSONLines<T = unknown>(
     hasContent = false
   }
 
-  /** Returns false when the character unbalances the framer beyond recovery. */
   function processChar(char: string): boolean {
     if (isInString) {
       if (char === '\\') {
@@ -92,15 +76,12 @@ export function fromJSONLines<T = unknown>(
       case ']':
         output.push(char)
         if (nestingDepth === 0) {
-          // A closing bracket with nothing open. Everything accumulated is garbage.
           return false
         }
         nestingDepth--
         return true
       default:
         output.push(char)
-        // Whitespace is retained but does not make a message worth emitting.
-        // charCode comparison instead of a regex.
         if (char.charCodeAt(0) > 32) {
           hasContent = true
         }
@@ -124,13 +105,6 @@ export function fromJSONLines<T = unknown>(
     onInvalidJSON(value, controller)
   }
 
-  /**
-   * Feed one framed line through the state machine.
-   *
-   * Returns false when the line corrupted the framer, in which case the accumulated message
-   * has already been reported to `onInvalidJSON` and the state reset. The remainder of a
-   * corrupt line is captured verbatim so the report shows what actually arrived.
-   */
   function feedLine(line: string, controller: TransformStreamDefaultController<T>): boolean {
     let corrupt = false
     for (const char of line) {
@@ -175,14 +149,11 @@ export function fromJSONLines<T = unknown>(
           if (feedLine(line, controller)) {
             checkBufferSize()
             if (isInString) {
-              // A raw newline inside a string literal is invalid JSON. Report it rather than
-              // fabricating escape content that never arrived on the wire.
               invalidate(controller)
             } else if (nestingDepth === 0 && hasContent) {
               checkOutputSize()
               emit(controller)
             } else if (nestingDepth === 0) {
-              // Whitespace-only line: clear it so it cannot carry into the next message
               resetFramer()
             }
           }
@@ -196,9 +167,6 @@ export function fromJSONLines<T = unknown>(
       }
     },
     (controller) => {
-      // No checkBufferSize() here: every chunk already passed the cap in the
-      // transform callback, and flush only appends the decoder's pending
-      // multibyte remainder (bounded) before emitting the final buffered value.
       input += decoder.decode()
       if (!feedLine(input, controller)) {
         return

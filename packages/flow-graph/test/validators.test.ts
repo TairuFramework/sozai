@@ -21,7 +21,6 @@ const stepSchema = {
   properties: { kind: { const: 'step' }, next: { type: 'string' } },
 } as const
 
-/** A `step` kind whose `execute` is supplied by the test; resuming moves on to `next`. */
 function stepKind(execute: (node: Step) => NodeResult) {
   return defineNodeKind<Step>({
     kind: 'step',
@@ -48,7 +47,6 @@ const objectInput = { type: 'object', properties: { n: { type: 'number' } } }
 
 async function drain(run: AsyncIterable<RunState>): Promise<void> {
   for await (const _state of run) {
-    /* drain */
   }
 }
 

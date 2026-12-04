@@ -10,7 +10,6 @@ import { logger } from './log.js'
 export type BaggageProperty = { key: string; value?: string }
 export type BaggageEntry = { key: string; value: string; properties?: Array<BaggageProperty> }
 
-// RFC 7230 token characters.
 const TOKEN_REGEX = /^[a-zA-Z0-9!#$%&'*+\-.^_`|~]+$/
 
 function isToken(key: string): boolean {
@@ -33,11 +32,6 @@ function safeEncode(value: string): string | undefined {
   }
 }
 
-/**
- * Format a W3C baggage header value. Percent-encodes values, drops members and
- * properties with invalid (non-token) keys, preserves order. No entry cap.
- * Never throws.
- */
 export function formatBaggage(entries: Array<BaggageEntry>): string {
   const out: Array<string> = []
   for (const entry of entries) {
@@ -72,8 +66,6 @@ export function formatBaggage(entries: Array<BaggageEntry>): string {
   return out.join(',')
 }
 
-// Parse `;`-separated W3C property segments into structured properties. Shared by
-// parseBaggage (member tail) and baggageToEntries (OTel opaque metadata string).
 function parseProperties(segments: Array<string>): Array<BaggageProperty> {
   const properties: Array<BaggageProperty> = []
   for (const raw of segments) {
@@ -99,20 +91,11 @@ function parseProperties(segments: Array<string>): Array<BaggageProperty> {
   return properties
 }
 
-/**
- * Parse a W3C baggage header value. Percent-decodes values, drops malformed
- * members and properties (including un-decodable percent sequences), and drops
- * duplicate keys keeping the first *valid* occurrence (a malformed earlier
- * member is dropped and does not reserve its key). Never throws. This function
- * assumes the percent-encoding contract produced by `formatBaggage` — a
- * literal `%` not part of a valid escape causes that member to be dropped.
- */
 export function parseBaggage(header: string): Array<BaggageEntry> {
   const entries: Array<BaggageEntry> = []
   const seen = new Set<string>()
   for (const member of header.split(',')) {
     const parts = member.split(';')
-    // split always yields at least one element.
     const kv = (parts[0] as string).trim()
     if (kv === '') {
       continue
@@ -144,14 +127,6 @@ export function parseBaggage(header: string): Array<BaggageEntry> {
   return entries
 }
 
-/**
- * Convert an OpenTelemetry `Baggage` into sozai `BaggageEntry` records. OTel
- * collapses the W3C property tail into one opaque per-entry metadata string; we
- * parse it back into structured `properties` with the same grammar as
- * `parseBaggage`, so the result round-trips losslessly through `formatBaggage`
- * for W3C-conformant baggage. Malformed metadata segments are dropped (same
- * tolerance as `parseBaggage`).
- */
 export function baggageToEntries(baggage: Baggage): Array<BaggageEntry> {
   return baggage.getAllEntries().map(([key, e]) => {
     const entry: BaggageEntry = { key, value: e.value }
@@ -165,10 +140,6 @@ export function baggageToEntries(baggage: Baggage): Array<BaggageEntry> {
   })
 }
 
-// Serialize structured properties into a W3C metadata tail (`k=v;k2;k3=v3`),
-// percent-encoding values — the inverse of the `parseProperties` step in
-// `baggageToEntries`. Drops properties with non-token keys or un-encodable
-// values, same tolerance as `formatBaggage`.
 function propertiesToMetadata(properties: Array<BaggageProperty>): string {
   const out: Array<string> = []
   for (const prop of properties) {
@@ -190,13 +161,6 @@ function propertiesToMetadata(properties: Array<BaggageProperty>): string {
   return out.join(';')
 }
 
-/**
- * Convert sozai `BaggageEntry` records into an OpenTelemetry `Baggage`. The
- * inverse of `baggageToEntries`: structured `properties` are folded back into
- * OTel's opaque per-entry metadata string, so the result round-trips losslessly.
- * Drops members with non-token keys and keeps the first occurrence of a
- * duplicate key. Never throws.
- */
 export function entriesToBaggage(entries: Array<BaggageEntry>): Baggage {
   const record = Object.create(null) as Record<
     string,

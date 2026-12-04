@@ -41,10 +41,6 @@ export class LimitsTable {
   }
 }
 
-/**
- * Create a middleware applying the body size limit and response deadline resolved
- * for each request path.
- */
 export function createLimitsMiddleware(table: LimitsTable): MiddlewareHandler {
   const bodyLimits = new Map<number, MiddlewareHandler>()
   const timeouts = new Map<number, MiddlewareHandler>()

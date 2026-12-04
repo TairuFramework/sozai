@@ -145,9 +145,7 @@ describe('EventEmitter', () => {
       { filter: (value) => value > 0 },
     )
 
-    // Should not throw when filter rejects
     await emitter.emit('test', -1)
-    // Should throw when filter matches and listener throws
     await expect(emitter.emit('test', 1)).rejects.toThrow('filtered error')
   })
 
@@ -164,7 +162,6 @@ describe('EventEmitter', () => {
     })
 
     await emitter.emit('test', 'hello')
-    // If parallel, 'fast' finishes before 'slow'
     expect(order).toEqual(['fast', 'slow'])
   })
 
@@ -439,16 +436,13 @@ describe('EventEmitter', () => {
 
       const readable = emitter2.readable('bar', { signal: controller2.signal })
       readable.pipeTo(sink)
-      // Pipe events from emitter1 to emitter2
       emitter1.readable('foo', { signal: controller1.signal }).pipeTo(emitter2.writable('bar'))
 
       const writer = emitter1.writable('foo').getWriter()
       await writer.write(1)
       await writer.write(2)
-      // Abort the first listener before writing a third value, it shouldn't be present in the sink
       controller1.abort()
       await writer.write(3)
-      // Abort the second listener to close the stream
       controller2.abort()
       await writer.write(4)
       await expect(items).resolves.toEqual([1, 2])
@@ -466,7 +460,6 @@ describe('EventEmitter', () => {
     const result = emitter.fire('ping', 'hello')
     expect(result).toBeUndefined()
 
-    // Listener runs on the microtask queue, not synchronously.
     await Promise.resolve()
     expect(received).toEqual(['hello'])
   })
@@ -498,7 +491,6 @@ describe('EventEmitter', () => {
     process.on('unhandledRejection', onUnhandled)
     try {
       expect(() => emitter.fire('boom', 'x')).not.toThrow()
-      // Flush microtasks and a macrotask so any unhandled rejection would surface.
       await new Promise((resolve) => setTimeout(resolve, 0))
       expect(unhandled).toEqual([])
     } finally {
@@ -542,11 +534,9 @@ describe('EventEmitter', () => {
     type Events = { ping: undefined; msg: string }
     const emitter = new EventEmitter<Events>()
 
-    // Positive: the class satisfies both views.
     const source: EventsSource<Events> = emitter
     const sink: EventsSink<Events> = emitter
 
-    // Source can listen but not emit.
     source.on('msg', () => {})
     void source.once('msg')
     source.readable('msg')
@@ -559,7 +549,6 @@ describe('EventEmitter', () => {
     // @ts-expect-error - writable is not on EventsSource
     source.writable('msg')
 
-    // Sink can emit but not listen.
     void sink.emit('msg', 'x')
     void sink.emit('ping')
     sink.fire('msg', 'x')

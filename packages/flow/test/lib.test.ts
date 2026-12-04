@@ -216,9 +216,6 @@ describe('createGenerator()', () => {
   })
 
   test('the canonical action object drives in both input and return positions', async () => {
-    // Input position: `.next({ action: { name, params } })`.
-    // Return position: the `add` handler returns `action: { name, params }`,
-    // which is what the flow emits and then chains into.
     const generator = createGenerator({ handlers, stateValidator, state: { value: 1 } })
     await expect(
       generator.next({ action: { name: 'add', params: { amount: 2 } } }),
@@ -328,7 +325,7 @@ describe('createGenerator()', () => {
   test('getState returns a frozen snapshot without freezing internal state', async () => {
     const handlers: HandlersRecord<State> = {
       bump: ({ state }) => {
-        state.value += 1 // in-place mutation of internal state
+        state.value += 1
         return { status: 'state', state }
       },
     }
@@ -341,7 +338,7 @@ describe('createGenerator()', () => {
     const snapshot = gen.getState()
     expect(Object.isFrozen(snapshot)).toBe(true)
 
-    const result = await gen.next() // handler mutates state in place; must not throw
+    const result = await gen.next()
     expect(result).toEqual({
       value: { status: 'state', state: { value: 1 } },
       done: false,
@@ -355,7 +352,6 @@ describe('createGenerator()', () => {
       value,
       done: true,
     })
-    // Subsequent calls should return done
     await expect(generator.next()).resolves.toEqual({
       value,
       done: true,
@@ -370,7 +366,6 @@ describe('createGenerator()', () => {
       value,
       done: true,
     })
-    // Subsequent calls should return done
     await expect(generator.next()).resolves.toEqual({
       value,
       done: true,
@@ -446,7 +441,6 @@ describe('events support', () => {
       events.push({ type: 'subtract:completed', data })
     })
 
-    // Run the flow
     await generator.next()
     await generator.next()
 
@@ -473,7 +467,6 @@ describe('events support', () => {
       events.push({ type: 'add:completed', data })
     })
 
-    // Run first step
     const firstStep = await generator.next()
     expect(firstStep.value).toEqual({
       status: 'action',
@@ -485,7 +478,6 @@ describe('events support', () => {
       { type: 'add:completed', data: { result: 3 } },
     ])
 
-    // Clear events and listen for subtract events
     events.length = 0
     generator.events.on('subtract:started', (data) => {
       events.push({ type: 'subtract:started', data })
@@ -494,7 +486,6 @@ describe('events support', () => {
       events.push({ type: 'subtract:completed', data })
     })
 
-    // Run second step
     const secondStep = await generator.next()
     expect(secondStep.value).toEqual({ status: 'end', state: { value: 0 } })
     expect(events).toEqual([

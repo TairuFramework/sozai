@@ -46,15 +46,12 @@ import type {
   StartParams,
 } from './types.js'
 
-/** Maximum number of resolved callee check results a graph keeps. */
 const CALLEE_CHECK_CACHE_SIZE = 64
 
-/** Create a graph runtime with registered kinds and lifecycle operations. */
 export function createFlowGraph(options: FlowGraphOptions = {}): FlowGraph {
   const now = options.now ?? Date.now
   const runtime = options.runtime ?? createRuntime()
   const logger = options.logger ?? getSozaiLogger('flow-graph')
-  // Kinds hold the service; it only calls `check` at run time, after the registry exists.
   const references: ReferenceService = {
     prepare: (ref, input, resolveOptions) => prepareReference(ref, input, resolveOptions),
   }
@@ -78,10 +75,8 @@ export function createFlowGraph(options: FlowGraphOptions = {}): FlowGraph {
       validatorFor,
     })
 
-  // Least recently used entries come first; a hit moves its entry to the end.
   const checked = new Map<string, FlowCheckResult>()
 
-  // Local check results of resolved callees, cached by digest. Root drafts use plain `check`.
   const checkCallee: DefinitionCheck = (definition) => {
     if (!isJSONValue(definition)) {
       return check(definition)
@@ -152,7 +147,6 @@ export function createFlowGraph(options: FlowGraphOptions = {}): FlowGraph {
 
   const maxDepth = options.maxDepth ?? defaultMaxDepth
 
-  /** Snapshot and check a root definition; `local` is the check result of the snapshot. */
   const snapshot = (definition: FlowDefinition): PreparedFlow & { local: FlowCheckResult } => {
     let local: FlowCheckResult | undefined
 
@@ -270,7 +264,6 @@ export function createFlowGraph(options: FlowGraphOptions = {}): FlowGraph {
       warn,
     }).run()
 
-  // Without a resolver, every reference is reported as `missing_flow`.
   const flowResolver: FlowResolver = options.resolver ?? {
     resolve: (id, version) => {
       throw new FlowReferenceError({ id, version })
@@ -352,7 +345,6 @@ export function createFlowGraph(options: FlowGraphOptions = {}): FlowGraph {
 
     return makeRun({
       definitions: [definition],
-      // The cross-flow preflight runs lazily on the first `next()`; nothing is committed on failure.
       ...(referencing
         ? { prepare: () => preflight({ definition, local, signal: params.signal }) }
         : {}),
@@ -419,10 +411,8 @@ export function createFlowGraph(options: FlowGraphOptions = {}): FlowGraph {
 
     try {
       for await (const _state of flow) {
-        /* commit notifications are available from start() */
       }
     } catch (error) {
-      // A rejected `next()` (such as the lazy preflight) leaves the segment open; end it.
       await flow.return()
 
       throw error
@@ -466,10 +456,6 @@ export function createFlowGraph(options: FlowGraphOptions = {}): FlowGraph {
   }
 }
 
-/**
- * Route compiles when a host cache is injected: loose internal compiles (`strict: false`) go to a
- * private bounded cache, data schemas to the host cache.
- */
 function createValidatorRouter(
   validators: ValidatorCache,
 ): (schema: Schema, strict?: boolean) => Validator<unknown> {

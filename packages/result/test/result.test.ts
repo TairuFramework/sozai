@@ -200,7 +200,6 @@ describe('Result', () => {
       test('acts as type guard', () => {
         const result: Result<string, Error> = Result.ok('test')
         if (result.isOK()) {
-          // TypeScript should know this is safe
           expect(result.value).toBe('test')
         }
       })
@@ -220,7 +219,6 @@ describe('Result', () => {
       test('acts as type guard', () => {
         const result: Result<string, Error> = Result.error(new Error('test'))
         if (result.isError()) {
-          // TypeScript should know this is safe
           expect(() => result.value).toThrow('test')
         }
       })
@@ -561,7 +559,6 @@ describe('Result', () => {
     test('type safety with generic constraints', () => {
       const result: Result<string, Error> = Result.ok('test')
       if (result.isOK()) {
-        // Should be type-safe
         const value: string = result.value
         expect(value).toBe('test')
       }
@@ -646,8 +643,6 @@ describe('Result narrowing', () => {
     if (result.isOK()) {
       throw new Error('expected an error result')
     }
-    // Before the fix `result.error` is `TypeError | null` here, so this line does
-    // not compile — `test:types` is what guards it.
     const error: TypeError = result.error
     expect(error.message).toBe('boom')
     const errored: ErrorResult<number, TypeError> = result
@@ -687,7 +682,6 @@ describe('Result throw normalization', () => {
     const result = Result.error<number>(new Error('first')).mapError(() => {
       throw 'oops'
     })
-    // Regression: this used to route through Result.from and yield isOK() === true.
     expect(result.isOK()).toBe(false)
     expect(result.isError()).toBe(true)
     expect(result.error).toBeInstanceOf(Error)
@@ -732,7 +726,6 @@ describe('Result.toError factory', () => {
       cause,
       (received) => new DomainError('wrapped', { cause: received }),
     )
-    // Before the fix the factory was skipped entirely for Error causes.
     expect(result.error).toBeInstanceOf(DomainError)
     expect(result.error.cause).toBe(cause)
   })

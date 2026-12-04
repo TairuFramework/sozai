@@ -313,7 +313,6 @@ describe('fromB64()', () => {
   })
 
   test('rejects whitespace-only input', () => {
-    // Trimming must not silently accept whitespace-only input as empty bytes.
     expect(() => fromB64('   ')).toThrow('Invalid base64')
     expect(() => fromB64('\n')).toThrow('Invalid base64')
     expect(() => fromB64('\t')).toThrow('Invalid base64')
@@ -404,7 +403,6 @@ describe('canonical encoding enforcement', () => {
   })
 
   test('padding is a separate axis that strict does not collapse', () => {
-    // Strict decoding accepts padding aliases; re-encode when one spelling per value matters.
     const bytes = new Uint8Array([97])
     expect(equals(fromB64U('YQ'), bytes)).toBe(true)
     expect(equals(fromB64U('YQ=='), bytes)).toBe(true)
@@ -490,7 +488,6 @@ describe('atob fallback path', () => {
         const bytes = new Uint8Array([104, 101, 108, 108, 111])
 
         expect(equals(fromB64('  aGVsbG8=  '), bytes)).toBe(true)
-        // NBSP passes trim() but fails atob(), exposing a missing trim in the fallback.
         expect(equals(fromB64(' aGVsbG8= '), bytes)).toBe(true)
         expect(equals(fromB64U('aGVsbG8='), bytes)).toBe(true)
         expect(equals(fromB64U('aGVsbG8'), bytes)).toBe(true)

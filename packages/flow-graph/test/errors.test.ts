@@ -149,7 +149,6 @@ test('state errors retain schema paths and locate missing nodes', async () => {
   frame.node = 'missing'
 
   if (missingNode.pending) {
-    // Shape checks run first: keep pending on the active node so only the definition check fails.
     missingNode.pending.node = 'missing'
   }
 
@@ -222,7 +221,6 @@ test('retry count issues point to the active node attempt', async () => {
   }
 
   for await (const _commit of run) {
-    // Drain the original run to close its segment.
   }
 })
 
@@ -314,7 +312,6 @@ test('logs run failures to console.error when logging is not set up', async () =
   delete actions.send
 
   for await (const _commit of run) {
-    // Drain the run so the failure is recorded.
   }
 
   expect(vi.mocked(console.error)).toHaveBeenCalledWith(

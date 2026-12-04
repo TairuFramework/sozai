@@ -1,5 +1,3 @@
-//! Encoding primitives from `@sozai/codec`.
-
 #![forbid(unsafe_code)]
 
 pub mod base32;

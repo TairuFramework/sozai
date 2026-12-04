@@ -1,6 +1,3 @@
-/**
- * Create a tuple of [ReadableStream](https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream) and associated [ReadableStreamDefaultController](https://developer.mozilla.org/en-US/docs/Web/API/ReadableStreamDefaultController).
- */
 export function createReadable<T>(
   cancel?: (reason?: unknown) => void,
 ): [ReadableStream<T>, ReadableStreamDefaultController<T>] {

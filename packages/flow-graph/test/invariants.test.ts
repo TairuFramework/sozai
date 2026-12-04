@@ -76,7 +76,6 @@ test('input timeout follows the injected clock and late value wins', async () =>
   const late = graph.resume({ runState: first.runState, event: { type: 'value', value: 3 } })
 
   for await (const _state of late) {
-    /* drain */
   }
 
   expect(late.getState().status).toBe('ended')
@@ -84,7 +83,6 @@ test('input timeout follows the injected clock and late value wins', async () =>
   const timed = graph.resume({ runState: first.runState, event: { type: 'timeout' } })
 
   for await (const _state of timed) {
-    /* drain */
   }
 
   expect(timed.getState().outcome).toBe('timed-out')
@@ -223,7 +221,6 @@ test('invocation counter is run-level and IDs use runID:n', async () => {
 
   expect(result.status).toBe('ended')
   expect(seen).toEqual(['fixed:1', 'fixed:2'])
-  // Every node entry draws an invocation, so the closing `end` node takes the third one.
   expect(result.runState.invocation).toBe(3)
 
   for (const frame of result.runState.frames) {

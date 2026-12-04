@@ -1,9 +1,5 @@
 import type { Schema } from './types.js'
 
-/**
- * Decode a single JSON Pointer reference token (RFC 6901): `~1` -> `/`, `~0` -> `~`.
- * `~1` must be replaced before `~0`.
- */
 export function unescapePointer(segment: string): string {
   return segment.replace(/~1/g, '/').replace(/~0/g, '~')
 }
@@ -20,8 +16,6 @@ export function resolveReference(root: Schema, ref: string): Schema {
     try {
       key = unescapePointer(decodeURIComponent(segment))
     } catch (cause) {
-      // A malformed percent-escape (e.g. a lone `%`) makes decodeURIComponent
-      // throw a raw URIError; surface the traversal's own error shape instead.
       throw new Error(`Invalid reference segment: ${segment}`, { cause })
     }
     if (current == null || typeof current !== 'object') {
@@ -94,7 +88,6 @@ function rebaseReference(ref: string, scopes: Array<DefinitionScope>): string {
 }
 
 function rebaseSchema(schema: unknown, path: string, scopes: Array<DefinitionScope>): unknown {
-  // Schemas declaring an $id are their own resource: AJV resolves their references locally.
   if (!isSchemaObject(schema) || typeof schema.$id === 'string') {
     return schema
   }
@@ -121,21 +114,12 @@ function rebaseSchema(schema: unknown, path: string, scopes: Array<DefinitionSco
     } else if (SCHEMA_KEYWORDS.has(key)) {
       rebased[key] = rebaseSchema(value, valuePath, currentScopes)
     } else {
-      // Annotations, constants, defaults and extension values are data, not schema locations.
       rebased[key] = value
     }
   }
   return rebased
 }
 
-/**
- * Rebase root-local `#/definitions/...` and `#/$defs/...` references against their nearest
- * definition scope, so a schema's references keep resolving once it is embedded in another schema.
- * Call it on the composed schema: references are rewritten as pointers from its root.
- * Only schema locations are traversed, and subschemas declaring an `$id` are left unchanged.
- * Other root references such as `#` or `#/properties/...` are not rebased.
- * The source schema is not mutated.
- */
 export function rebaseDefinitionReferences(schema: Schema): Schema {
   return rebaseSchema(schema, '', []) as Schema
 }

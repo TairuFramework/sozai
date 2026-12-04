@@ -16,10 +16,6 @@ export class PluginGraphError extends Error {
   }
 }
 
-/**
- * Validate the plugin graph and return the plugins in dependency order.
- * Plugins keep their input order when the dependencies allow it.
- */
 export function sortPlugins(plugins: Array<AnyHTTPPlugin>): Array<AnyHTTPPlugin> {
   const names = new Set<string>()
   for (const plugin of plugins) {

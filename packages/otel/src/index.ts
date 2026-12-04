@@ -1,4 +1,3 @@
-// Re-export commonly used OTel types so consuming packages don't need @opentelemetry/api directly
 export {
   type Context,
   type Meter,

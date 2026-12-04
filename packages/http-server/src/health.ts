@@ -15,7 +15,6 @@ export type HealthRoutesParams = {
   isShuttingDown: () => boolean
 }
 
-/** Liveness and readiness routes, aggregating readiness checks per plugin. */
 export class HealthRoutes {
   #livePath: string
   #readyPath: string

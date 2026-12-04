@@ -25,7 +25,6 @@ describe('enterQueue()', () => {
 
     await Promise.all([run(1), run(2), run(3)])
 
-    // Never interleaved: each entry is immediately followed by its own exit.
     expect(order).toEqual([1, -1, 2, -2, 3, -3])
   })
 
@@ -58,7 +57,6 @@ describe('enterQueue()', () => {
     waiter.release()
   })
 
-  // A caller that gives up while queued must not strand everyone behind it.
   test('releasing a slot whose turn never came lets the successor through', async () => {
     const path = '/tmp/sozai-queue-f.lock'
     const held = enterQueue(path)
@@ -86,11 +84,6 @@ describe('enterQueue()', () => {
     next.release()
   })
 
-  // The try-lock's whole contract rests on this: "is this path free?" must be answerable at entry,
-  // with no await at all. Deciding it by racing `turn` against a resolved promise cannot work — a
-  // chain resolved with a thenable stays pending for two more microtask hops after the predecessor
-  // has fully released, so a free slot reads as busy for as long as the caller's microtask depth
-  // says it does.
   test('reports the slot free at entry when nobody holds the path', () => {
     const slot = enterQueue('/tmp/sozai-queue-i.lock')
     expect(slot.free).toBe(true)
@@ -103,7 +96,6 @@ describe('enterQueue()', () => {
     await held.turn
 
     expect(enterQueue(path).free).toBe(false)
-    // The probe itself queued: release it, and the holder, so the path is clean.
     held.release()
   })
 
@@ -113,7 +105,6 @@ describe('enterQueue()', () => {
     await held.turn
     held.release()
 
-    // No await between the release and the probe: not one microtask hop.
     const next = enterQueue(path)
     expect(next.free).toBe(true)
     await expect(next.turn).resolves.toBeUndefined()
@@ -137,7 +128,6 @@ describe('enterQueue()', () => {
     expect(getQueueSize()).toBe(before + 1)
 
     slot.release()
-    // The entry is dropped asynchronously, once the tail settles.
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(getQueueSize()).toBe(before)
   })

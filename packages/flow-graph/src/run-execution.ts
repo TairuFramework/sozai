@@ -24,13 +24,10 @@ export type RunOneParams = {
   timeoutMs?: number
 }
 
-/** Node result, staged scope and, for a push or replace, the prepared flow snapshot. */
 export type RunOneResult = { result: InternalNodeResult; staged: Scope; prepared?: PreparedFlow }
 
-/** Built-in kinds allowed to push a frame; custom kinds cannot register these names. */
 const pushingKinds = new Set(['call', 'loop'])
 
-/** Built-in kinds allowed to replace the top frame; custom kinds cannot register these names. */
 const replacingKinds = new Set(['goto'])
 
 type NodeExecutorParams = { runner: FlowRunner }
@@ -113,7 +110,6 @@ export class NodeExecutor {
             throw new FlowNodeFailure({ code: 'invalid_suspend' })
           }
 
-          // Built-in kinds may return internal stack transitions.
           const result = (
             resumeEvent
               ? await required(kind.resume, ['pending'])(node, context, resumeEvent)
@@ -135,7 +131,6 @@ export class NodeExecutor {
           } else if (result && 'replace' in result && replacingKinds.has(kind.kind)) {
             requireJSON(result)
 
-            // Replacing keeps the stack depth, so no depth check applies.
             prepared = await this.#runner.references.prepare(
               result.replace.ref,
               result.replace.input,
@@ -171,7 +166,6 @@ export class NodeExecutor {
       requireJSON(staged.loops)
 
       if ('push' in result || 'replace' in result) {
-        // Only the gated built-in kinds prepare a snapshot; any other stack transition is invalid.
         if (!prepared) {
           throw new FlowNodeFailure({ code: 'invalid_value' })
         }

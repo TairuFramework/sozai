@@ -12,8 +12,6 @@ function listen(server: Server, port: number, host?: string): Promise<void> {
   })
 }
 
-// Another process binding loopback explicitly between the get-port probe and the server bind.
-// macOS lets those binds coexist with a later wildcard bind on the same port.
 vi.mock('get-port', async (importOriginal) => {
   const actual = await importOriginal<typeof import('get-port')>()
   return {

@@ -1,5 +1,3 @@
-//! URL-safe base64 (RFC 4648 §5), as `toB64U` and `fromB64U` in `@sozai/codec`.
-
 use crate::base64_core::{self, URL_SAFE};
 pub use crate::base64_core::{DecodeError, DecodeOptions};
 
@@ -11,7 +9,6 @@ pub fn decode(text: &str) -> Result<Vec<u8>, DecodeError> {
     decode_with(text, DecodeOptions::default())
 }
 
-/// Padding is accepted, but whitespace is never trimmed.
 pub fn decode_with(text: &str, options: DecodeOptions) -> Result<Vec<u8>, DecodeError> {
     base64_core::decode(text, URL_SAFE, options.strict, DecodeError::Base64Url)
 }

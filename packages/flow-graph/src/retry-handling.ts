@@ -30,7 +30,6 @@ export type NodeFailParams = {
   kind: NodeKind
   reason: RunError['reason']
   meta: ErrorMetadata
-  /** The failure stops a retry scheduled by a callee failure; a `call` records `FlowCallError`. */
   calleeRetry?: boolean
 }
 
@@ -51,10 +50,8 @@ type RetryDecisionParams = {
   random?: () => number
 }
 
-/** Reference failures of a `call`, `goto` or flow-body loop node; never retried. */
 const referenceFailureCodes = ['missing_flow', 'invalid_flow', 'max_depth', 'invalid_input']
 
-/** Whether a node references another flow: a `call`, a `goto` or a loop with a flow body. */
 const isReferenceNode = (node: FlowNode): boolean =>
   node.kind === 'call' ||
   node.kind === 'goto' ||
@@ -64,7 +61,6 @@ export function failRun(runner: FlowRunner, params: FailureParams): RunState {
   const { code, nodeID, detail, meta } = params
 
   if (topIndex(runner.state) > 0) {
-    // A caller frame may handle the failure; otherwise the stack stays intact.
     const handled = unwindFailure({ runner, code, reason: detail?.reason, meta })
 
     if (handled) {
@@ -150,7 +146,6 @@ export function failNode(runner: FlowRunner, params: NodeFailParams): RunState {
       meta,
       count,
       target: node.onError,
-      // A call's own failures keep the default shape; a stopped callee retry is a FlowCallError.
       ...(calleeRetry && kind.kind === 'call'
         ? { handled: callError({ code: 'node_failed', reason, attempts: count }) }
         : {}),
@@ -217,7 +212,6 @@ export function handleNodeError(runner: FlowRunner, params: HandleNodeErrorParam
   const frame = top(runner.state)
   const attempt = Object.hasOwn(frame.attempts, nodeID) ? frame.attempts[nodeID] : undefined
 
-  // Only reference nodes raise reference failures; from any other kind they are ordinary failures.
   if (
     error instanceof FlowNodeFailure &&
     referenceFailureCodes.includes(error.code) &&

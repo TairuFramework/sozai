@@ -54,7 +54,6 @@ describe('createValidator()', () => {
   })
 
   test('a $id-less schema does not wipe the shared instance cache', () => {
-    // Schema A registers a $id and an internal $ref on the shared (draft, strict) instance.
     const validateA = createValidator({
       $id: 'https://sozai.test/a',
       type: 'object',
@@ -64,10 +63,8 @@ describe('createValidator()', () => {
       additionalProperties: false,
     } as const)
 
-    // Schema B has no $id — the buggy removeSchema(undefined) would clear A here.
     createValidator({ type: 'object', properties: { n: { type: 'number' } } } as const)
 
-    // A must still validate correctly after B was created.
     expect(validateA({ child: 'ok' })).toEqual({ value: { child: 'ok' } })
     expect(validateA({ child: 1 })).toBeInstanceOf(ValidationError)
   })
@@ -77,15 +74,14 @@ describe('createValidator()', () => {
 
     const a = createValidator(schema)
     const b = createValidator(schema)
-    expect(a).toBe(b) // same schema object + default options => same function reference
+    expect(a).toBe(b)
 
     const c = createValidator(schema, { draft: '2020-12' })
-    expect(c).not.toBe(a) // different options => distinct validator
+    expect(c).not.toBe(a)
 
     const d = createValidator(schema, { strict: undefined })
-    expect(d).toBe(a) // strict:undefined collapses to the default cache entry
+    expect(d).toBe(a)
 
-    // Distinct-but-equal schema objects do not share a cache entry.
     const other = { type: 'object', properties: { n: { type: 'number' } } } as const
     expect(createValidator(other)).not.toBe(a)
   })
@@ -166,8 +162,6 @@ describe('toStandardValidator()', () => {
 })
 
 describe('ValidatorOptions.strict', () => {
-  // A valid 2020-12 construct that AJV strict mode warns about: a prefixItems
-  // 2-tuple with no minItems/maxItems.
   const tupleSchema = {
     $id: 'https://example.com/strict-tuple',
     type: 'array',
@@ -188,8 +182,6 @@ describe('ValidatorOptions.strict', () => {
     return warnings
   }
 
-  // AJV's 2020-12 dialect defaults to strictTuples:'log', which logs a warning
-  // for prefixItems tuples that lack minItems/maxItems (regression guard).
   test('emits a strict-mode warning by default', () => {
     const warnings = captureWarnings(() => {
       createValidator(tupleSchema, { draft: '2020-12' })
@@ -212,9 +204,6 @@ describe('ValidatorOptions.strict', () => {
   })
 
   test('caches distinct AJV instances per strict value (no first-call-wins)', () => {
-    // Default (strict) first, then strict:false for the same draft. If the cache
-    // were keyed by draft only, the second call would reuse the strict instance
-    // and still warn.
     captureWarnings(() => {
       createValidator(tupleSchema, { draft: '2020-12' })
     })
@@ -304,7 +293,6 @@ describe('StandardJSONSchemaV1 converter', () => {
 
 describe('ValidationErrorObject path decoding', () => {
   test('decodes JSON Pointer escapes in instancePath', () => {
-    // Property name contains a slash and a tilde; Ajv encodes them as ~1 and ~0.
     const validator = createValidator({
       type: 'object',
       properties: { 'a/b~c': { type: 'number' } },
@@ -404,9 +392,7 @@ describe('ValidationError message', () => {
     if (!(error instanceof ValidationError)) throw error
     const message = error.message
     expect(message).toContain('test-schema')
-    // root-path normalization: instancePath '' is surfaced as '/' in the message
     expect(message).toMatch(/\(\/ required\)/)
-    // .issues must be preserved per spec
     expect(error.issues).toHaveLength(1)
   })
 })

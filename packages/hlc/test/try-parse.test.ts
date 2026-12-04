@@ -9,10 +9,6 @@ describe('HLC.tryParse', () => {
   })
 
   test('rejects a stamp whose wall time is unparseable while its counter is not', () => {
-    // The shape a one-field check misses. Without a `Z` the wall time is NaN,
-    // but the digits after it still parse to a finite counter — so a guard
-    // written on `counter` alone lets this through and `receive` carries the NaN
-    // wall time into the device clock.
     const partial = HLC.parse('1754825192341')
     expect(Number.isNaN(partial.wallTime)).toBe(true)
     expect(Number.isFinite(partial.counter)).toBe(true)
@@ -31,8 +27,6 @@ describe('HLC.tryParse', () => {
   })
 
   test('rejects an empty node id', () => {
-    // `nodeID` is the last tie-break in `compare`, so an empty one silently
-    // makes two distinct writers compare equal.
     expect(HLC.tryParse('2026-01-01T00:00:00.000Z:00000001:')).toBeNull()
   })
 

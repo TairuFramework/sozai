@@ -2,16 +2,8 @@ import { TimeoutInterruption } from './interruptions.js'
 import { onAbort } from './on-abort.js'
 import { sleep } from './utils.js'
 
-/**
- * Jitter applied to a backoff delay.
- * - `false` or absent: none.
- * - `true`: full jitter. The delay, already capped at `maxMs`, is scaled by `random()`.
- * - `{ ratio }`: proportional jitter. The uncapped growth is scaled by
- *   `1 + ratio * (2 * random() - 1)`, then capped to [0, maxMs]. `ratio` is in [0, 1].
- */
 export type RetryJitter = boolean | { ratio: number }
 
-/** Exponential delay settings for retries. */
 export type RetryBackoff = {
   initialMs: number
   multiplier?: number
@@ -19,7 +11,6 @@ export type RetryBackoff = {
   jitter?: RetryJitter
 }
 
-/** Bounds for attempts and total execution time. */
 export type RetryPolicy = {
   maxAttempts: number
   attemptTimeoutMs?: number
@@ -27,10 +18,8 @@ export type RetryPolicy = {
   backoff?: RetryBackoff
 }
 
-/** Whether to retry, with an optional minimum delay. */
 export type RetryDecision = boolean | { afterMs: number }
 
-/** Dependencies and callbacks for a retry run. */
 export type RetryParams = {
   policy: RetryPolicy
   signal?: AbortSignal
@@ -40,20 +29,16 @@ export type RetryParams = {
   now?: () => number
 }
 
-/** Largest delay accepted by JavaScript timers. */
 export const MAX_DELAY_MS = 2_147_483_647
 
-/** Limit that stopped a retry run. */
 export type RetryExhaustedReason = 'attempts' | 'total_timeout'
 
-/** Details of the exhausted retry run. */
 export type RetryExhaustedErrorParams = {
   attempts: number
   reason: RetryExhaustedReason
   cause?: unknown
 }
 
-/** Error raised when a retry limit is reached. */
 export class RetryExhaustedError extends Error {
   #attempts: number
   #reason: RetryExhaustedReason
@@ -86,7 +71,6 @@ function assertIntegerInRange(value: number, field: string): void {
   }
 }
 
-/** Assert that retry policy bounds are usable by timers. */
 export function assertRetryPolicy(policy: RetryPolicy): void {
   if (!Number.isInteger(policy.maxAttempts) || policy.maxAttempts < 1 || policy.maxAttempts > 100) {
     throw new RangeError('maxAttempts must be an integer between 1 and 100')
@@ -105,7 +89,6 @@ export function assertRetryPolicy(policy: RetryPolicy): void {
   }
 }
 
-/** Assert that backoff settings are usable by timers. */
 export function assertRetryBackoff(backoff: RetryBackoff): void {
   assertIntegerInRange(backoff.initialMs, 'initialMs')
 
@@ -145,7 +128,6 @@ function computeBackoffDelay(backoff: RetryBackoff, attempt: number, random: () 
   const grown = initialMs === 0 ? 0 : initialMs * multiplier ** (attempt - 1)
   const growth = Number.isFinite(grown) ? grown : MAX_DELAY_MS
 
-  // Checked before truthiness so `{ ratio: 0 }` is never read as `true`.
   if (typeof jitter === 'object' && jitter !== null) {
     return clampDelay(Math.min(maxMs, growth * (1 + jitter.ratio * (2 * random() - 1))))
   }
@@ -154,7 +136,6 @@ function computeBackoffDelay(backoff: RetryBackoff, attempt: number, random: () 
   return jitter ? clampDelay(delay * random()) : delay
 }
 
-/** Delay for 1-based `attempt` under `backoff`, without a retry policy. Validates `backoff`. */
 export function getBackoffDelay(
   backoff: RetryBackoff,
   attempt: number,
@@ -165,7 +146,6 @@ export function getBackoffDelay(
   return computeBackoffDelay(backoff, attempt, params.random ?? Math.random)
 }
 
-/** Calculate the delay before the next attempt. */
 export function getRetryDelay(
   policy: RetryPolicy,
   attempt: number,
@@ -194,7 +174,6 @@ function timeoutInterruption(kind: 'attempt' | 'deadline', delay: number): Timeo
   })
 }
 
-/** Dependencies and time bounds for one attempt. */
 export type RaceAttemptParams<Result> = {
   fn: (signal: AbortSignal) => Promise<Result>
   signal?: AbortSignal
@@ -203,7 +182,6 @@ export type RaceAttemptParams<Result> = {
   now?: () => number
 }
 
-/** Race one attempt against abort and timeout signals. */
 export function raceAttempt<Result>(params: RaceAttemptParams<Result>): Promise<Result> {
   const now = params.now ?? Date.now
 
@@ -256,7 +234,6 @@ export function raceAttempt<Result>(params: RaceAttemptParams<Result>): Promise<
   })
 }
 
-/** Retry an asynchronous operation within the supplied policy bounds. */
 export async function retry<Result>(
   fn: (ctx: { attempt: number; signal: AbortSignal }) => Promise<Result>,
   params: RetryParams,

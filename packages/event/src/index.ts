@@ -1,17 +1,3 @@
-/**
- *
- *
- * Simple events emitter.
- *
- * ## Installation
- *
- * ```sh
- * npm install @sozai/event
- * ```
- *
- * @module event
- */
-
 import { onAbort } from '@sozai/async'
 import type { Logger } from '@sozai/log'
 
@@ -30,10 +16,6 @@ export type EventEmitterOptions = {
   logger?: Logger
 }
 
-/**
- * Listen-only view of an {@link EventEmitter}. Hand this to consumers that may
- * subscribe to events but must not emit them.
- */
 export type EventsSource<Events extends Record<string, unknown>> = {
   on<Name extends keyof Events>(
     name: Name,
@@ -50,10 +32,6 @@ export type EventsSource<Events extends Record<string, unknown>> = {
   ): ReadableStream<Events[Name]>
 }
 
-/**
- * Write-only view of an {@link EventEmitter}. Hand this to producers that may
- * emit events but must not subscribe to them.
- */
 export type EventsSink<Events extends Record<string, unknown>> = {
   listenerCount<Name extends keyof Events>(name: Name): number
   emit<Name extends DatalessEventNames<Events>>(name: Name): Promise<void>
@@ -73,9 +51,6 @@ export class EventEmitter<Events extends Record<string, unknown>>
     this.#logger = options?.logger
   }
 
-  /**
-   * Returns the number of listeners for an event; use it to skip building payloads nobody needs.
-   */
   listenerCount<Name extends keyof Events>(name: Name): number {
     return this.#listeners.get(name)?.size ?? 0
   }
@@ -105,7 +80,6 @@ export class EventEmitter<Events extends Record<string, unknown>>
 
     const off = () => {
       listeners.delete(wrappedListener)
-      // Identity check: a stale `off` must not drop a set re-created by a later `on`.
       if (listeners.size === 0 && this.#listeners.get(name) === listeners) {
         this.#listeners.delete(name)
       }
@@ -142,14 +116,6 @@ export class EventEmitter<Events extends Record<string, unknown>>
     })
   }
 
-  /**
-   * Emits an event to all listeners.
-   *
-   * Listeners are awaited and their failures are rethrown (a single error as-is,
-   * multiple as an `AggregateError`). A fire-and-forget call — `void emit(...)`
-   * — therefore turns a listener failure into an unhandled promise rejection.
-   * For fire-and-forget emits, attach a handler: `emit(...).catch(...)`.
-   */
   emit<Name extends DatalessEventNames<Events>>(name: Name): Promise<void>
   emit<Name extends keyof Events>(name: Name, data: Events[Name]): Promise<void>
   async emit<Name extends keyof Events>(name: Name, data?: Events[Name]): Promise<void> {
@@ -171,15 +137,6 @@ export class EventEmitter<Events extends Record<string, unknown>>
     if (errors.length > 1) throw new AggregateError(errors)
   }
 
-  /**
-   * Fire-and-forget synchronous emit.
-   *
-   * Calls {@link EventEmitter.emit} without awaiting and returns immediately. Listener
-   * failures are swallowed — if a logger was provided to the constructor they are
-   * reported via `logger.warn`, otherwise they are silently discarded. Use
-   * {@link EventEmitter.emit} directly when you need to await completion or handle
-   * errors.
-   */
   fire<Name extends DatalessEventNames<Events>>(name: Name): void
   fire<Name extends keyof Events>(name: Name, data: Events[Name]): void
   fire<Name extends keyof Events>(name: Name, data?: Events[Name]): void {

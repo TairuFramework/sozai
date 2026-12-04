@@ -40,10 +40,8 @@ describe('Disposer', () => {
   test('implements AsyncDisposable', async () => {
     const disposer = new Disposer()
 
-    // Test using await using
     await (async () => {
       await using _ = disposer
-      // disposer should be disposed when this block exits
     })()
 
     expect(disposer.signal.aborted).toBe(true)
@@ -69,7 +67,6 @@ describe('Disposer', () => {
       const disposer = new Disposer({
         dispose: () => Promise.reject(new Error('cleanup failed')),
       })
-      // Pre-fix these promises never settle (test times out)
       await expect(disposer.dispose()).resolves.toBeUndefined()
       await expect(disposer.disposed).resolves.toBeUndefined()
       expect(warnSpy).toHaveBeenCalled()
@@ -106,7 +103,6 @@ describe('Disposer', () => {
     const disposeFn = vi.fn(() => Promise.resolve())
     const disposer = new Disposer({ dispose: disposeFn, signal: controller.signal })
 
-    // Not during construction: a subclass constructor body has not run yet at this point.
     expect(disposeFn).not.toHaveBeenCalled()
     expect(disposer.signal.aborted).toBe(false)
 
@@ -126,8 +122,6 @@ describe('Disposer', () => {
       constructor(name: string, signal: AbortSignal) {
         super({
           dispose: async () => {
-            // Pre-fix this throws `ReferenceError: Must call super constructor in derived class
-            // before accessing 'this'`, Disposer swallows it, and `disposed` resolves anyway.
             teardown(this.#name)
           },
           signal,
@@ -180,7 +174,6 @@ describe('Disposer', () => {
     const disposeFn = vi.fn(() => Promise.resolve())
     const disposer = new Disposer({ dispose: disposeFn, signal: controller.signal })
 
-    // Same synchronous frame as construction: races the scheduled microtask.
     await expect(disposer.dispose()).resolves.toBeUndefined()
 
     expect(disposeFn).toHaveBeenCalledTimes(1)
@@ -222,7 +215,6 @@ describe('Disposer', () => {
 
     controller.abort('late reason')
 
-    // The late-abort path is unchanged by the deferral: it fires within the abort dispatch.
     expect(disposeFn).toHaveBeenCalledTimes(1)
     expect(disposeFn).toHaveBeenCalledWith('late reason')
     expect(disposer.signal.aborted).toBe(true)
@@ -230,9 +222,6 @@ describe('Disposer', () => {
   })
 
   test('a derived constructor that throws after super() still disposes, on a half-built instance', async () => {
-    // Pins the documented caveat of the deferral: the scheduled dispose is already queued when the
-    // derived constructor throws, so it fires on the discarded instance. Field initializers have run
-    // by then; constructor-body assignments have not, so they read as `undefined`.
     const seen: Array<unknown> = []
 
     class Broken extends Disposer {
@@ -259,11 +248,6 @@ describe('Disposer', () => {
   })
 
   test('under the macrotask fallback the latched external reason survives a microtask turn', async () => {
-    // React Native's legacy Promise polyfill has no true-microtask queueMicrotask, so scheduleMicrotask's
-    // fallback lands on setImmediate (a macrotask). Model that timing by routing queueMicrotask through
-    // setImmediate, then re-import Disposer so it binds the stubbed scheduler at module load. The latch
-    // therefore stays live across an intervening microtask turn, and a bare dispose() there still receives
-    // the external reason rather than a substituted DisposeInterruption — the intended, documented behavior.
     vi.stubGlobal('queueMicrotask', (fn: () => void) => {
       setImmediate(fn)
     })
@@ -275,11 +259,9 @@ describe('Disposer', () => {
       const disposeFn = vi.fn(() => Promise.resolve())
       const disposer = new FallbackDisposer({ dispose: disposeFn, signal: controller.signal })
 
-      // A microtask turn passes without the deferred dispose firing — it is queued on a macrotask.
       await Promise.resolve()
       expect(disposeFn).not.toHaveBeenCalled()
 
-      // The bare dispose() still gets the latched external reason, not a DisposeInterruption.
       await expect(disposer.dispose()).resolves.toBeUndefined()
       expect(disposeFn).toHaveBeenCalledTimes(1)
       expect(disposeFn).toHaveBeenCalledWith('external reason')

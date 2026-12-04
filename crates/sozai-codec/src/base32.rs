@@ -1,5 +1,3 @@
-//! Lowercase, unpadded base32 (RFC 4648 §6), as `toB32` and `fromB32` in `@sozai/codec`.
-
 pub use crate::base64_core::{DecodeError, DecodeOptions};
 
 const ALPHABET: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";

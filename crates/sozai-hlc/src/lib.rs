@@ -1,5 +1,3 @@
-//! Hybrid logical clocks from `@sozai/hlc`; callers supply physical time in milliseconds.
-
 #![forbid(unsafe_code)]
 
 use std::cmp::Ordering;
@@ -230,7 +228,6 @@ fn parse_iso(text: &str) -> Result<i64, HLCError> {
         Some(b'+' | b'-') => {
             let (sign_year, rest) = text.split_at_checked(7).ok_or(malformed)?;
             let magnitude = digits(&sign_year[1..]).ok_or(malformed)?;
-            // ECMAScript forbids `-000000`.
             if sign_year.starts_with('-') && magnitude == 0 {
                 return Err(malformed);
             }
@@ -286,7 +283,6 @@ fn parse_iso(text: &str) -> Result<i64, HLCError> {
     Ok(wall_time)
 }
 
-// Rust byte ordering differs from JavaScript UTF-16 ordering above U+FFFF.
 fn compare_utf16(a: &str, b: &str) -> Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }

@@ -1,5 +1,3 @@
-//! Canonical JSON per RFC 8785 (JCS), from `@sozai/json`.
-
 use std::fmt;
 use std::fmt::Write as _;
 
@@ -26,7 +24,6 @@ impl fmt::Display for CanonicalError {
 
 impl std::error::Error for CanonicalError {}
 
-/// Bound untrusted values with [`crate::json::check_value_depth`] before recursive serialisation.
 pub fn stringify(value: &Value) -> Result<String, CanonicalError> {
     let mut out = String::new();
     write_value(&mut out, value)?;
@@ -86,7 +83,6 @@ fn write_value(out: &mut String, value: &Value) -> Result<(), CanonicalError> {
     Ok(())
 }
 
-/// Integer conversion rounds to nearest, ties to even, matching JavaScript.
 pub fn number_as_f64(number: &serde_json::Number) -> f64 {
     if let Some(unsigned) = number.as_u64() {
         unsigned as f64
@@ -153,7 +149,6 @@ fn check_surrogate_escapes(json: &str) -> Result<(), CanonicalError> {
                     }
                 }
             }
-            // Skip both escape bytes so escaped quotes cannot end the string.
             b'\\' => index += 2,
             _ => index += 1,
         }
@@ -236,7 +231,6 @@ mod tests {
                 "{lone}"
             );
         }
-        // An escaped backslash before `u` is not a Unicode escape.
         assert_eq!(
             stringify_text(r#""\\ud800""#).as_deref(),
             Ok(r#""\\ud800""#)

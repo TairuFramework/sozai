@@ -106,9 +106,6 @@ describe('applyPatches()', () => {
 
   test('non-strict remove of a 3+ level missing parent path is a no-op', () => {
     const data: Record<string, unknown> = { foo: { bar: 1 } }
-    // /foo/a/b/c: the parent vanishes at `a`, two keys before the leaf, so `undefined` surfaces
-    // mid-reduce (with `b` still to traverse) and exercises deletePath's reduce-time undefined-guard
-    // — distinct from a missing second-to-last parent, which only the post-reduce guard catches.
     expect(() => applyPatches(data, [{ op: 'remove', path: '/foo/a/b/c' }], false)).not.toThrow()
     expect(data).toEqual({ foo: { bar: 1 } })
   })
@@ -245,11 +242,10 @@ describe('applyPatches()', () => {
       expect(() =>
         applyPatches(data, [
           { op: 'test', path: '/foo', value: 1 },
-          { op: 'test', path: '/bar', value: 3 }, // This should fail
+          { op: 'test', path: '/bar', value: 3 },
           { op: 'replace', path: '/foo', value: 99 },
         ]),
       ).toThrow(PatchError)
-      // Original data should be unchanged
       expect(data.foo).toBe(1)
     })
   })
@@ -260,7 +256,7 @@ describe('applyPatches()', () => {
       expect(() =>
         applyPatches(data, [
           { op: 'replace', path: '/foo', value: 99 },
-          { op: 'test', path: '/bar', value: 3 }, // fails
+          { op: 'test', path: '/bar', value: 3 },
         ]),
       ).toThrow(PatchError)
       expect(data).toEqual({ foo: 1, bar: 2 })
@@ -546,8 +542,6 @@ describe('applyPatches()', () => {
     })
 
     test('move with identical from and path is a permitted no-op (RFC 6902 §4.4)', () => {
-      // Identical from/path is not a *proper* prefix, so it is not a move-into-descendant; the RFC
-      // permits it and it leaves the document unchanged.
       const data: Record<string, unknown> = { a: { b: 1 } }
       expect(() => applyPatches(data, [{ op: 'move', from: '/a', path: '/a' }])).not.toThrow()
       expect(data).toEqual({ a: { b: 1 } })
@@ -556,10 +550,6 @@ describe('applyPatches()', () => {
 
   describe('prototype safety', () => {
     test('an own __proto__ member round-trips without mutating the prototype', () => {
-      // JSON.parse creates an own "__proto__" data property (it does not invoke the accessor);
-      // structuredClone preserves it. The atomic swap must re-add it as an own property rather than
-      // via assignment, which would trigger the accessor — dropping the key and reassigning data's
-      // own prototype to its value.
       const data = JSON.parse('{"__proto__":{"polluted":true},"a":1}') as Record<string, unknown>
       applyPatches(data, [{ op: 'replace', path: '/a', value: 2 }])
 
@@ -567,7 +557,6 @@ describe('applyPatches()', () => {
       expect(Object.getOwnPropertyDescriptor(data, '__proto__')?.value).toEqual({ polluted: true })
       expect(Object.getPrototypeOf(data)).toBe(Object.prototype)
       expect(data.a).toBe(2)
-      // The global prototype was never reachable here, but assert it stayed clean regardless.
       expect(({} as Record<string, unknown>).polluted).toBeUndefined()
     })
   })

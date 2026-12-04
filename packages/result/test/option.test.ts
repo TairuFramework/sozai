@@ -153,7 +153,6 @@ describe('Option', () => {
       test('acts as type guard', () => {
         const option: Option<string> = Option.some('test')
         if (option.isSome()) {
-          // TypeScript should know this is safe
           expect(option.orNull).toBe('test')
         }
       })
@@ -173,7 +172,6 @@ describe('Option', () => {
       test('acts as type guard', () => {
         const option: Option<string> = Option.none()
         if (option.isNone()) {
-          // TypeScript should know this is safe
           expect(option.orNull).toBe(null)
         }
       })
@@ -320,8 +318,6 @@ describe('Option narrowing', () => {
       const value: number = option.orThrow
       expect(value).toBeDefined()
     } else {
-      // Before the fix this line does not compile: `option` narrows to `never`,
-      // so `test:types` is what actually guards this behavior.
       const none: NoneOption<number> = option
       expect(none.orNull).toBeNull()
     }

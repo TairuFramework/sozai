@@ -1,5 +1,3 @@
-//! JSON Patch with the `set` operation from `@sozai/patch`.
-
 #![forbid(unsafe_code)]
 
 use std::fmt;
@@ -133,12 +131,10 @@ impl Operation {
     }
 }
 
-/// Bound document and operation values with [`sozai_json::json::check_value_depth`] before recursive patching.
 pub fn apply(document: &Value, operations: &[Operation]) -> Result<Value, PatchError> {
     apply_with(document, operations, true)
 }
 
-/// Bound document and operation values with [`sozai_json::json::check_value_depth`] before recursive patching.
 pub fn apply_with(
     document: &Value,
     operations: &[Operation],
@@ -421,7 +417,6 @@ fn set_path(
             Ok(())
         }
         _ => {
-            // TS throws on null targets, including non-strict removal.
             let has_own = match target {
                 Value::Null => true,
                 Value::String(text) => string_has_own(text, &last),
@@ -472,7 +467,6 @@ fn delete_path(
             None if strict => Err(PatchError::not_found(path)),
             None => Ok(None),
         },
-        // TS throws on null targets, including non-strict removal.
         Value::Null => Err(PatchError::new(
             PatchErrorCode::InvalidTarget,
             format!("Cannot remove {path}: parent is null"),
@@ -684,7 +678,6 @@ mod tests {
             Ok(doc.clone())
         );
         let invalid_target = |operations: Value| lenient(operations).expect_err("fails").code();
-        // TS throws on null targets, including non-strict removal.
         assert_eq!(
             invalid_target(json!([{"op": "remove", "path": "/n/b"}])),
             "INVALID_TARGET"
@@ -693,7 +686,6 @@ mod tests {
             invalid_target(json!([{"op": "replace", "path": "/n/b", "value": 1}])),
             "INVALID_TARGET"
         );
-        // Deleting a string's own members throws in TS.
         assert_eq!(
             invalid_target(json!([{"op": "remove", "path": "/s/1"}])),
             "INVALID_TARGET"
@@ -702,7 +694,6 @@ mod tests {
             invalid_target(json!([{"op": "remove", "path": "/s/length"}])),
             "INVALID_TARGET"
         );
-        // Writing a primitive's member throws in TS.
         assert_eq!(
             invalid_target(json!([{"op": "replace", "path": "/x/b", "value": 1}])),
             "INVALID_TARGET"

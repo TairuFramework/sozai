@@ -49,7 +49,6 @@ describe('createYielder()', () => {
     const yielder = createYielder({ budgetMs: 8, now: clock.now })
     const calls: Array<string> = []
 
-    // Schedules the sentinel, which records the turn time when it runs.
     await yielder.maybeYield()
     clock.set(100)
     await nextTurn()
@@ -160,10 +159,8 @@ describe('createYielder()', () => {
     const yielder = createYielder({ budgetMs: 8, now: clock.now })
     const calls: Array<string> = []
 
-    // Within budget: schedules the sentinel turn marker.
     await yielder.maybeYield()
 
-    // Runs after the sentinel (which records the turn at time 100) but before the pump.
     const late = new Promise<void>((resolve) => {
       setTimeout(() => {
         void yielder.maybeYield().then(() => {
@@ -190,9 +187,7 @@ describe('createYielder()', () => {
     expect(calls).toEqual(['within'])
 
     const start = Date.now()
-    while (Date.now() - start < 20) {
-      // Busy-wait past the budget without returning to the event loop.
-    }
+    while (Date.now() - start < 20) {}
     await yielder.maybeYield()
     calls.push('over')
     expect(calls).toEqual(['within', 'timer', 'over'])
@@ -210,7 +205,6 @@ describe('fake timers', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 
     clock.set(100)
-    // With the faked setTimeout this would never resolve: nothing advances the fake clock.
     await expect(yielder.maybeYield()).resolves.toBeUndefined()
   })
 

@@ -178,7 +178,6 @@ test('a ref assignment remains independent before and after a JSON round trip', 
   })
 
   for await (const _state of resumed) {
-    /* drain */
   }
 
   expect(resumed.getState().output).toEqual({ a: { x: 0 }, b: { x: 1 } })
@@ -250,7 +249,6 @@ test('recovery expires an in-flight attempt before replay', async () => {
   const recovered = graph.recover({ runState: checkpoint })
 
   for await (const _state of recovered) {
-    /* drain */
   }
 
   expect(recovered.getState().error?.reason).toBe('total_timeout')
@@ -436,7 +434,6 @@ test('node:enter fires for a non-retrying node', async () => {
   })
 
   for await (const _state of run) {
-    /* drain */
   }
 
   expect(nodes).toEqual(['start'])

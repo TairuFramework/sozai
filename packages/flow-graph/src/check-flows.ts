@@ -7,36 +7,27 @@ import type { DefinitionCheck } from './resolver.js'
 import { ANNOTATION_KEYS } from './result-paths.js'
 import type { FlowCheckResult, FlowDefinition, FlowIssue, FlowResolver, NodeKind } from './types.js'
 
-/** Inputs used to check a definition together with the flows it references. */
 export type CheckFlowsParams = {
   definition: unknown
-  /** Local check of the root definition. */
   check: DefinitionCheck
-  /** Local check of resolved flows; may cache by content. */
   checkReference: DefinitionCheck
   resolver: FlowResolver
   kinds: Map<string, NodeKind>
-  /** Passed to the resolver so a lookup can stop once the run aborts. */
   signal?: AbortSignal
-  /** Result of `check` for `definition` when the caller already has it; skips checking it again. */
   local?: FlowCheckResult
 }
 
 type Path = Array<string | number>
 
-/** Reference held by a node: `call`, `goto`, or a loop with a flow body. */
 type Reference = {
   edge: 'call' | 'goto' | 'body'
   nodeID: string
   ref: FlowReference
-  /** Path of the reference object inside its definition. */
   path: Path
 }
 
-/** Resolved flow that passed local `check`. */
 type Flow = { key: string; definition: FlowDefinition; prefix: Path; references: Array<Reference> }
 
-/** Reference from a checked flow; `to` is the resolved flow key, absent when it is missing. */
 type Link = { from: Flow; reference: Reference; to?: string }
 
 type CycleParams = {
@@ -45,11 +36,8 @@ type CycleParams = {
   push: (link: Link) => void
 }
 
-/** Links indexed by the key of the flow that holds them. */
 type LinkIndex = {
-  /** `goto` links of each flow. */
   gotos: Map<string, Array<Link>>
-  /** First non-`goto` link of each flow, by referencing node id. */
   producers: Map<string, Map<string, Link>>
 }
 
@@ -67,7 +55,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const flowKey = (id: string, version: unknown): string => JSON.stringify([id, version])
 
-/** Whether a resolved value names the referenced flow and, when pinned, its version. */
 export function matchesReference(value: unknown, ref: { flow: string; version?: number }): boolean {
   if (!isRecord(value)) {
     return false
@@ -108,7 +95,6 @@ function inputIssues(schema: unknown, reference: Reference, at: Path): Array<Flo
     (schema.properties !== undefined && !isRecord(schema.properties)) ||
     (schema.required !== undefined && !Array.isArray(schema.required))
   ) {
-    // Only simple object schemas are checked statically.
     return []
   }
 
@@ -148,7 +134,6 @@ function inputIssues(schema: unknown, reference: Reference, at: Path): Array<Flo
   return issues
 }
 
-/** Map each flow key to its strongly connected component. */
 function components(links: Array<Link>): Map<string, number> {
   const next = new Map<string, Array<string>>()
 
@@ -203,7 +188,6 @@ function components(links: Array<Link>): Map<string, number> {
   return component
 }
 
-/** Report each cycle once, at the first matching link that lies on it. */
 function reportCycles(params: CycleParams): void {
   const { links, report, push } = params
   const component = components(links)
@@ -225,7 +209,6 @@ function reportCycles(params: CycleParams): void {
   }
 }
 
-/** Index links by their source flow so lookups per read are not scans over every link. */
 function indexLinks(links: Array<Link>): LinkIndex {
   const gotos = new Map<string, Array<Link>>()
   const producers = new Map<string, Map<string, Link>>()
@@ -259,10 +242,6 @@ function indexLinks(links: Array<Link>): LinkIndex {
   return { gotos, producers }
 }
 
-/**
- * `end.output` keys of a flow and every flow it reaches by `goto`, or `undefined` when they are
- * unconstrained: a terminal custom kind may end with any output, and an unresolved flow is unknown.
- */
 function outputKeys(params: OutputKeysParams): Set<string> | undefined {
   const { key, flows, index, kinds } = params
   const keys = new Set<string>()
@@ -351,10 +330,6 @@ function resultPathIssues(params: {
   return issues
 }
 
-/**
- * Check a definition, then resolve its references breadth first and check the flow set as
- * resolved now. Issues inside a resolved flow are prefixed with `['flows', id, version]`.
- */
 export async function checkFlows(params: CheckFlowsParams): Promise<FlowCheckResult> {
   const { definition, check, checkReference, resolver, kinds, signal } = params
   const local = params.local ?? check(definition)
@@ -375,7 +350,6 @@ export async function checkFlows(params: CheckFlowsParams): Promise<FlowCheckRes
 
   const flows = new Map([[rootFlow.key, rootFlow]])
   const invalid = new Set<string>()
-  /** Resolved flow key by reference, or the reason the reference did not resolve. */
   const resolved = new Map<string, { key: string } | { missing: string }>()
   const links: Array<Link> = []
   const queue = [rootFlow]
@@ -386,7 +360,6 @@ export async function checkFlows(params: CheckFlowsParams): Promise<FlowCheckRes
     try {
       value = await resolver.resolve(ref.flow, ref.version, { signal })
     } catch {
-      // The resolver error itself may carry private data.
       return { missing: 'Referenced flow cannot be resolved.' }
     }
 
@@ -402,7 +375,6 @@ export async function checkFlows(params: CheckFlowsParams): Promise<FlowCheckRes
     }
 
     const prefix: Path = ['flows', ref.flow, version as number]
-    // Check a snapshot, as the runner does at push time.
     const snapshot = isJSONValue(value) ? structuredClone(value) : value
     const result = checkReference(snapshot)
 
@@ -488,7 +460,6 @@ export async function checkFlows(params: CheckFlowsParams): Promise<FlowCheckRes
     }
   }
 
-  // Cycles only run through flows that passed local check.
   const checked = links.filter((link) => link.to !== undefined && flows.has(link.to))
 
   const at = (link: Link): Path => [...link.from.prefix, ...link.reference.path, 'flow']

@@ -28,13 +28,11 @@ describe('fromJSONLines()', () => {
     controller.enqueue('{"ok":true}\n')
     controller.close()
 
-    // A raw newline in a string literal is invalid JSON: report it, do not repair it
     await expect(result).resolves.toEqual([{ ok: true }])
     expect(onInvalidJSON).toHaveBeenCalledWith(
       '{"foo": "bar',
       expect.any(TransformStreamDefaultController),
     )
-    // Two framed lines each report once: '{"foo": "bar' then the 'baz"}' remnant.
     expect(onInvalidJSON).toHaveBeenCalledTimes(2)
   })
 
@@ -198,7 +196,6 @@ describe('fromJSONLines()', () => {
     source.pipeThrough(fromJSONLines()).pipeTo(sink)
 
     const bytes = new TextEncoder().encode('{"text":"héllo 🌍"}\n')
-    // Split inside the 2-byte 'é' (bytes 10-11) and inside the 4-byte '🌍' (bytes 16-19)
     controller.enqueue(bytes.slice(0, 11))
     controller.enqueue(bytes.slice(11, 18))
     controller.enqueue(bytes.slice(18))
@@ -232,9 +229,6 @@ describe('fromJSONLines()', () => {
       .pipeTo(sink)
       .catch(() => {})
 
-    // Each chunk is a single '[' on its own line: input stays tiny (trimmed at the
-    // newline) but `output` accumulates an ever-deeper, never-closing structure.
-    // maxMessageSize is intentionally unset — maxBufferSize alone must catch this.
     for (let i = 0; i < 60; i++) {
       controller.enqueue('[\n')
     }
@@ -254,7 +248,6 @@ describe('fromJSONLines()', () => {
 
     const bytesA = new TextEncoder().encode('{"a":"é"}\n')
     const bytesB = new TextEncoder().encode('{"b":"ü"}\n')
-    // Interleave chunks from both streams, splitting inside each 2-byte character (bytes 6-7)
     controllerA.enqueue(bytesA.slice(0, 7))
     controllerB.enqueue(bytesB.slice(0, 7))
     controllerA.enqueue(bytesA.slice(7))
@@ -292,7 +285,6 @@ describe('fromJSONLines()', () => {
     controller.close()
 
     await expect(result).resolves.toEqual([])
-    // The reported text is the offending line, not the prior line's whitespace spliced on
     expect(onInvalidJSON).toHaveBeenCalledWith(
       'bad json',
       expect.any(TransformStreamDefaultController),
@@ -308,7 +300,6 @@ describe('fromJSONLines()', () => {
     controller.enqueue('{}\n')
     controller.close()
 
-    // `{}` is 2 characters; the 3 spaces on the prior line must not count against the cap
     await expect(result).resolves.toEqual([{}])
   })
 
@@ -323,7 +314,6 @@ describe('fromJSONLines()', () => {
     controller.enqueue('{"second":2}\n')
     controller.close()
 
-    // The stray bracket costs exactly one message; the framer keeps going
     await expect(result).resolves.toEqual([{ first: 1 }, { second: 2 }])
     expect(onInvalidJSON).toHaveBeenCalledTimes(1)
     expect(onInvalidJSON).toHaveBeenCalledWith(']', expect.any(TransformStreamDefaultController))
@@ -374,9 +364,6 @@ describe('fromJSONLines()', () => {
     const decode = (value: string): Message => JSON.parse(value) as Message
     const stream = fromJSONLines({ decode })
 
-    // Compile-time discriminator: the transform's output element is inferred as Message,
-    // not unknown. Extracted via `infer` to avoid the streams' bivariant method checks —
-    // a plain `pipeTo(sink)` would accept `unknown` silently and prove nothing.
     type Output = typeof stream extends TransformStream<unknown, infer O> ? O : never
     const _inferred: Message = null as unknown as Output
     void _inferred

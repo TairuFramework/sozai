@@ -149,8 +149,6 @@ describe('baggageToEntries', () => {
   })
 
   test('round-trips a property value containing special characters', () => {
-    // OTel stores metadata raw (percent-encoded); parseProperties must decode it,
-    // and formatBaggage must re-encode on the way back out.
     const bag = propagation.createBaggage({
       userId: { value: 'alice', metadata: baggageEntryMetadataFromString('note=hello%20world') },
     })

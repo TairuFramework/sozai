@@ -8,19 +8,13 @@ import type { FlowRunner } from './run.js'
 import { clone, own, required } from './run-utils.js'
 import type { ErrorMetadata, RunError, RunState } from './types.js'
 
-/** Callee return value handed back to the caller frame. */
 export type PopFrameParams = {
   runner: FlowRunner
-  /** Uncommitted working state to pop from (mutated); defaults to a copy of the runner state. */
   state?: RunState
   output: Record<string, JSONValue>
   outcome?: string
 }
 
-/**
- * Pop the completed top frame in one commit: the caller receives `{ output, outcome? }` as the
- * result of its call node, drops that node's attempts and moves to the continuation's `returnTo`.
- */
 export function popFrame(params: PopFrameParams): RunState {
   const { runner, output, outcome } = params
   const next = params.state ?? clone(runner.state)
@@ -49,7 +43,6 @@ export function popFrame(params: PopFrameParams): RunState {
   return saved
 }
 
-/** Failure codes that callers may handle; every other code ends the run with the stack intact. */
 const walkCodes = [
   'node_failed',
   'loop_exhausted',
@@ -59,7 +52,6 @@ const walkCodes = [
   'invalid_input',
 ]
 
-/** Failure of the top frame's node, as it would be recorded in `RunError`. */
 export type UnwindFailureParams = {
   runner: FlowRunner
   code: string
@@ -67,7 +59,6 @@ export type UnwindFailureParams = {
   meta?: ErrorMetadata
 }
 
-/** Working copy of the runner state with every frame above `index` removed. */
 function unwindTo(runner: FlowRunner, index: number): UnwoundState {
   const state = clone(runner.state)
 
@@ -79,13 +70,6 @@ function unwindTo(runner: FlowRunner, index: number): UnwoundState {
   return { state, definitions: runner.definitions.slice(0, index + 1) }
 }
 
-/**
- * Walk the frames below a failing non-root frame and let the first handling caller node take the
- * failure: a `call` with attempts left schedules a retry that re-pushes the callee, otherwise a
- * caller with `onError` routes there with a `FlowCallError` result. The frames above the handling
- * caller are removed in the same commit. Returns `undefined`, committing nothing, when no caller
- * handles the failure.
- */
 export function unwindFailure(params: UnwindFailureParams): RunState | undefined {
   const { runner, code, reason, meta } = params
   const state = runner.state
@@ -110,7 +94,6 @@ export function unwindFailure(params: UnwindFailureParams): RunState | undefined
     let callerReason = reason
 
     if (continuation.kind === 'call' && attempt && retryable) {
-      // On `call`, totalTimeoutMs is a retry deadline: no attempt starts once it has passed.
       const { deadline } = attempt
 
       if (!retryTiming({ deadline, now }).expired) {

@@ -2,11 +2,6 @@ import { describe, expect, test } from 'vitest'
 
 import { type ChannelOptions, createPipe } from '../src/index.js'
 
-/**
- * Give every already-queued microtask a chance to run. A write parked on backpressure is
- * released only by a real read (or teardown), neither of which this schedules, so after the
- * flush a still-pending write has provably parked — without leaning on a wall-clock timeout.
- */
 async function flushMicrotasks(): Promise<void> {
   for (let i = 0; i < 10; i++) {
     await Promise.resolve()
@@ -15,10 +10,6 @@ async function flushMicrotasks(): Promise<void> {
 
 describe('createPipe()', () => {
   test('ChannelOptions is nameable from the package entry point', () => {
-    // `createChannel` stays internal, but its options type surfaces in the public signatures of
-    // createPipe and createConnection, so a consumer wrapping either must be able to name it.
-    // Passing the literal works structurally either way — only the named type import above
-    // discriminates, and it fails typecheck if the export is dropped.
     const options: ChannelOptions = { highWaterMark: 2 }
     const { readable } = createPipe<string>(options)
 
@@ -61,7 +52,6 @@ describe('createPipe()', () => {
     await writer.write('one')
     await writer.write('two')
 
-    // Drain bypasses the writer lock and waits for pipeTo to flush
     await pipe.drain(pipePromise)
 
     expect(received).toEqual(['one', 'two'])
@@ -109,7 +99,6 @@ describe('createPipe()', () => {
     await writer.write('one')
     await pipe.drain(pipePromise)
 
-    // drain() already closed the controller; the writer must not reject on close
     await expect(writer.close()).resolves.toBeUndefined()
     expect(received).toEqual(['one'])
   })
@@ -149,8 +138,6 @@ describe('createPipe()', () => {
   test('cancel with no reason rejects the next write with undefined', async () => {
     const { readable, writable } = createPipe<string>()
 
-    // No argument: `failure` holds `{ reason: undefined }`, so the peer write must reject with
-    // `undefined` verbatim. A `failure ??= reason` simplification would regress this to a hang.
     await readable.cancel()
 
     const writer = writable.getWriter()
@@ -188,7 +175,6 @@ describe('createPipe()', () => {
       settled = true
     })
 
-    // Give the parked write every chance to settle on its own
     await flushMicrotasks()
     expect(settled).toBe(false)
 
@@ -229,10 +215,9 @@ describe('createPipe()', () => {
     const pipe = createPipe<string>({ highWaterMark: 1 })
     const writer = pipe.writable.getWriter()
 
-    await writer.write('a') // fills the single slot
-    const parked = writer.write('b') // parks on backpressure
+    await writer.write('a')
+    const parked = writer.write('b')
 
-    // drain closes the readable underneath the parked write; it must settle, not dangle
     await pipe.drain(Promise.resolve())
     await expect(parked).rejects.toThrow()
   })

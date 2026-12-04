@@ -6,7 +6,6 @@ use sozai_json::canonical;
 
 const CANONICAL_JSON: &str = include_str!("../../../packages/json/test/golden/canonical-json.json");
 
-/// Keep input as raw JSON: lone surrogate escapes cannot inhabit Rust strings.
 struct Case {
     name: String,
     input: Box<RawValue>,

@@ -31,7 +31,6 @@ async function suspended(definition: FlowDefinition): Promise<RunState> {
 
 async function drain(run: AsyncIterable<RunState>): Promise<void> {
   for await (const _state of run) {
-    /* drain */
   }
 }
 

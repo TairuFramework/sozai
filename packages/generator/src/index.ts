@@ -1,15 +1,3 @@
-/**
- * Sozai generator utilities.
- *
- * ## Installation
- *
- * ```sh
- * npm install @sozai/generator
- * ```
- *
- * @module generator
- */
-
 import { AbortInterruption, type Deferred, defer, onAbort } from '@sozai/async'
 import type { EventEmitter } from '@sozai/event'
 
@@ -26,15 +14,12 @@ export function consume<T, TReturn = unknown>(
     if (closed) return
     closed = true
     unsubscribeSignal()
-    // Run the source's cleanup (finally blocks). Swallow errors so cleanup
-    // failures never mask the resolve/reject reason already settled below.
     Promise.resolve(iterator.return?.()).catch(() => {})
   }
 
   const abort = () => {
     close()
     const reason = signal?.reason
-    // Hermes has no DOMException global. Recognise AbortError by name across runtimes.
     if (
       typeof reason === 'object' &&
       reason != null &&
@@ -155,9 +140,6 @@ export async function* fromStream<T>(
     }
   } finally {
     if (!options.preventCancel) {
-      // Early return / break / throw: cancel the source so its cancel()
-      // callback runs and resources are released. cancel() on an
-      // already-closed stream is a no-op, so normal completion is unaffected.
       await reader.cancel().catch(() => {})
     }
     reader.releaseLock()

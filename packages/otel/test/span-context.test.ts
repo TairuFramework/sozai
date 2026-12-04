@@ -68,7 +68,6 @@ describe('isValidSpanContext', () => {
   })
 
   test('rejects an all-zero span ID paired with a valid trace ID', () => {
-    // The gap this predicate closes: the trace ID alone passed the old guards.
     expect(isValidSpanContext({ ...valid, spanId: '0000000000000000' })).toBe(false)
   })
 

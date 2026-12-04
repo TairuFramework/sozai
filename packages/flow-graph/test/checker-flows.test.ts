@@ -173,7 +173,6 @@ test('checkFlows reports input_mismatch when reference input does not fit the ca
   expect(find(issues, 'input_mismatch').map((item) => item.path)).toEqual([
     ['nodes', 'c', 'input', 'b'],
     ['nodes', 'c', 'input', 'c'],
-    // An omitted input counts as `{}`.
     ['nodes', 'g', 'input', 'a'],
     ['nodes', 'g', 'input', 'b'],
   ])
@@ -321,7 +320,6 @@ test('checkFlows reports unversioned_reference when a reference has no version',
 
   const result = await graph.checkFlows(root)
 
-  // A passing check has no `issues`; its warnings travel with the checked definition.
   expect(result).toStrictEqual({
     value: root,
     warnings: [
@@ -544,7 +542,6 @@ test('checkFlows and the start preflight check root drafts afresh', async () => 
   await graph.run({ definition: root })
   await graph.run({ definition: root })
 
-  // Each start checks its snapshot once; the preflight reuses that result for the root.
   expect(checked).toEqual(['root', 'root'])
 })
 
@@ -593,7 +590,6 @@ test('resolved callee checks are cached in a bounded LRU', async () => {
 
   checked.length = 0
 
-  // 65 callees overflow the 64-entry cache: the least recently used one was evicted.
   await graph.checkFlows(callAll(['leaf64', 'leaf0']))
 
   expect(checked).toEqual(['leaf0'])

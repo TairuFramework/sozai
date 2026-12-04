@@ -1,5 +1,3 @@
-//! Standard base64 (RFC 4648 §4), as `toB64` and `fromB64` in `@sozai/codec`.
-
 use crate::base64_core::{self, STANDARD};
 pub use crate::base64_core::{DecodeError, DecodeOptions};
 
@@ -19,7 +17,6 @@ pub fn decode_with(text: &str, options: DecodeOptions) -> Result<Vec<u8>, Decode
     base64_core::decode(trimmed, STANDARD, options.strict, DecodeError::Base64)
 }
 
-/// JS trim includes U+FEFF and excludes U+0085, unlike Rust whitespace.
 fn is_js_whitespace(c: char) -> bool {
     matches!(
         c,

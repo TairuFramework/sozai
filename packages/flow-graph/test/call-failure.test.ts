@@ -196,7 +196,6 @@ test('totalTimeoutMs stops re-push', async () => {
     onError: 'failed',
   })
 
-  // The deadline passes between scheduling the retry and the re-push.
   const delayed = graph.start({ definition })
 
   delayed.events.on('retry', () => {
@@ -211,7 +210,6 @@ test('totalTimeoutMs stops re-push', async () => {
     error: { type: 'FlowCallError', code: 'node_failed', reason: 'total_timeout', attempts: 1 },
   })
 
-  // The deadline has already passed when the callee fails.
   calls = 0
 
   const late = makeGraph([worker()], {
@@ -294,7 +292,6 @@ test('callee reference failures enter the walk', async () => {
     done: { kind: 'end' },
   })
 
-  // The preflight sees a `nope` flow; it is gone by the time the worker calls it.
   const preflight = createMapResolver([inner, flow('nope', { done: { kind: 'end' } })])
   const runtime = createMapResolver([inner])
   let lookups = 0
@@ -304,7 +301,6 @@ test('callee reference failures enter the walk', async () => {
       resolve: (id, version) => {
         lookups += 1
 
-        // The preflight resolves `worker` and `nope` once each, breadth first.
         return (lookups <= 2 ? preflight : runtime).resolve(id, version)
       },
     },
@@ -507,8 +503,6 @@ test('call retries add attempts, not steps', async () => {
 
   await collect(clean)
 
-  // Caller entry, callee `a`, callee `done` and caller `done` are four steps; the retry only
-  // re-enters callee `a` (one more callee step) and adds none for the call's second attempt.
   expect(clean.getState().steps).toBe(4)
   expect(retried.getState().steps).toBe(5)
 
@@ -592,7 +586,6 @@ test('an exhausted caller call without onError passes the failure down', async (
 
   await collect(handled)
 
-  // The middle call retries once, then the root call's onError takes the failure.
   expect(calls).toBe(2)
   expect(handled.getState().outcome).toBe('failed')
   expect(handled.getState().frames).toHaveLength(1)
@@ -635,7 +628,6 @@ test('a call retry that would start past the deadline routes to onError', async 
     },
   })
 
-  // The deadline has not passed at failure time, but the next retry would start after it.
   const definition = caller({
     retry: { maxAttempts: 3, backoff: { initialMs: 500 }, totalTimeoutMs: 100 },
     onError: 'failed',

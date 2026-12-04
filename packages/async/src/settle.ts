@@ -1,6 +1,5 @@
 import { toPromise } from './utils.js'
 
-/** A step that may return a value or thenable, or throw synchronously. */
 export type SettlementStep = () => unknown | PromiseLike<unknown>
 
 function flattenError(error: unknown): Array<unknown> {
@@ -17,18 +16,10 @@ function throwFailures(results: Array<PromiseSettledResult<unknown>>, message: s
   }
 }
 
-/**
- * Run all steps concurrently and wait for every result, including synchronous throws.
- * Throw an AggregateError with recursively flattened failures and the caller's message.
- */
 export async function settleAll(steps: Array<SettlementStep>, message: string): Promise<void> {
   throwFailures(await Promise.allSettled(steps.map((step) => toPromise(step))), message)
 }
 
-/**
- * Run steps in order, continuing after each failure.
- * Throw an AggregateError with recursively flattened failures and the caller's message.
- */
 export async function settleSequential(
   steps: Array<SettlementStep>,
   message: string,

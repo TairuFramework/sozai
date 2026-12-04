@@ -1,20 +1,10 @@
 import type { PatchOperation } from './schemas.js'
 
-// The base tsconfig has `types: []` (no ambient @types/node or DOM libs), so the
-// widely-available `structuredClone` global (Node 17+, evergreen browsers, Deno) is
-// typed locally via a module-scoped const rather than an ambient global
-// augmentation, which would otherwise leak into every downstream consumer's
-// TypeScript program through the published declaration file.
 type StructuredCloneFn = <T>(value: T) => T
 const structuredClone: StructuredCloneFn = (
   globalThis as unknown as { structuredClone: StructuredCloneFn }
 ).structuredClone
 
-/**
- * Error thrown when patch operations fail.
- *
- * @public
- */
 export class PatchError extends Error {
   code: string
 
@@ -32,9 +22,6 @@ function sameValueZero(a: unknown, b: unknown): boolean {
   return a === b || Object.is(a, b)
 }
 
-/**
- * Deep structural equality with SameValueZero leaves (`NaN` equals `NaN`; `+0` equals `-0`).
- */
 function deepEqual(a: unknown, b: unknown): boolean {
   if (sameValueZero(a, b)) {
     return true
@@ -66,9 +53,6 @@ function assertValidPath(path: string): void {
   }
 }
 
-// RFC 6902 §4.4 forbids only a *proper* prefix: `from` must not be a strictly-shorter ancestor of
-// `path` (a location cannot be moved into one of its own descendants). An identical `from === path`
-// is not a proper prefix — it is a permitted no-op — so it is deliberately not matched here.
 function isProperPrefix(from: string, path: string): boolean {
   return path.startsWith(`${from}/`)
 }
@@ -80,18 +64,6 @@ function assertPathExists(obj: unknown, path: string): void {
   }
 }
 
-/**
- * Parses a JSON Pointer path into an array of keys.
- *
- * @param path - JSON Pointer path (e.g., "/foo/bar/0"). The empty string `''` is a
- *   valid path meaning the whole document (root), and returns `[]`.
- * @returns Array of property keys and array indices
- * @throws {PatchError} When the path doesn't start with '/' (`INVALID_PATH`), or contains a
- *   forbidden segment — `__proto__`, `constructor`, or `prototype` (`INVALID_PATH`). The empty
- *   string `''` does not throw; it is the whole-document path and returns `[]`.
- *
- * @public
- */
 export function parsePath(path: string): Array<string | number> {
   assertValidPath(path)
   if (path === '') {
@@ -101,12 +73,10 @@ export function parsePath(path: string): Array<string | number> {
     .slice(1)
     .split('/')
     .map((key) => {
-      // Handle JSON Pointer escape sequences
       const unescaped = key.replace(/~1/g, '/').replace(/~0/g, '~')
       if (FORBIDDEN_SEGMENTS.has(unescaped)) {
         throw new PatchError(`Forbidden path segment: ${unescaped}`, 'INVALID_PATH')
       }
-      // Keep unsafe integers as strings so object member names remain exact.
       if (unescaped === '' || unescaped === '-') {
         return unescaped
       }
@@ -129,31 +99,10 @@ function getMember(value: unknown, key: string | number): unknown {
   return Object.hasOwn(value, key) ? (value as Record<string, unknown>)[key] : undefined
 }
 
-/**
- * Gets a value from an object using a JSON Pointer path.
- *
- * @param obj - Object to traverse
- * @param path - JSON Pointer path
- * @returns The value at the specified path, or undefined if not found
- *
- * @public
- */
 export function getPath(obj: unknown, path: string): unknown {
   return parsePath(path).reduce<unknown>(getMember, obj)
 }
 
-/**
- * Sets a value in an object using a JSON Pointer path.
- *
- * @param obj - Object to modify
- * @param path - JSON Pointer path
- * @param value - Value to set
- * @param opts - Options controlling existence checks and array insert semantics
- * @throws {PatchError} When path validation fails, or when path is `''` (root), which
- *   throws `PatchError('Root mutation unsupported', 'INVALID_PATH')`
- *
- * @public
- */
 export function setPath(
   obj: Record<string, unknown> | Array<unknown>,
   path: string,
@@ -212,16 +161,6 @@ export function setPath(
   }
 }
 
-/**
- * Deletes a value from an object using a JSON Pointer path.
- *
- * @param obj - Object to modify
- * @param path - JSON Pointer path
- * @throws {PatchError} When path doesn't exist or is invalid, or when path is `''`
- *   (root), which throws `PatchError('Root mutation unsupported', 'INVALID_PATH')`
- *
- * @public
- */
 export function deletePath(
   obj: Record<string, unknown> | Array<unknown>,
   path: string,
@@ -270,29 +209,6 @@ export function deletePath(
   }
 }
 
-/**
- * Applies an array of JSON Patch operations to an object.
- *
- * Operations are applied sequentially. If any operation fails,
- * the function throws and no further operations are applied.
- *
- * @param data - Object to modify
- * @param patches - Array of patch operations to apply
- * @param strict - Whether to throw on non-existent paths (default: true)
- * @throws {PatchError} When any operation fails
- *
- * @example
- * ```typescript
- * const data = { foo: { bar: 1 } }
- * applyPatches(data, [
- *   { op: 'replace', path: '/foo/bar', value: 2 },
- *   { op: 'add', path: '/foo/baz', value: 3 }
- * ])
- * // data is now { foo: { bar: 2, baz: 3 } }
- * ```
- *
- * @public
- */
 export function applyPatches(
   data: Record<string, unknown>,
   patches: Array<PatchOperation>,
@@ -373,11 +289,6 @@ export function applyPatches(
   for (const key of Object.keys(data)) {
     delete data[key]
   }
-  // Rebuild via [[DefineOwnProperty]], not Object.assign's [[Set]]. An own `"__proto__"` key —
-  // which `JSON.parse` produces and `structuredClone` preserves — would otherwise trigger the
-  // `__proto__` accessor on assignment, dropping the key and reassigning `data`'s own prototype to
-  // its value. `defineProperty` writes it as a plain own property, so such a document round-trips
-  // unchanged. (Bounded to `data`; global `Object.prototype` was never reachable here.)
   for (const key of Object.keys(working)) {
     Object.defineProperty(data, key, {
       value: (working as Record<string, unknown>)[key],

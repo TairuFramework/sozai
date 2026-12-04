@@ -75,10 +75,8 @@ describe('LazyPromise', () => {
         })
         const promise = new LazyPromise(execute)
 
-        // Should not execute immediately
         expect(execute).not.toHaveBeenCalled()
 
-        // Should execute when then is called
         const result = promise.then((value) => `result: ${value}`)
         await expect(result).resolves.toBe('result: OK')
         expect(execute).toHaveBeenCalledTimes(1)
@@ -248,11 +246,9 @@ describe('LazyPromise', () => {
       })
       const promise = new LazyPromise(execute)
 
-      // Wait a bit to ensure no automatic execution
       await sleep(100)
       expect(execute).not.toHaveBeenCalled()
 
-      // Execute when then is called
       await promise.then()
       expect(execute).toHaveBeenCalledTimes(1)
     })
@@ -263,7 +259,6 @@ describe('LazyPromise', () => {
       })
       const promise = new LazyPromise(execute)
 
-      // Call different methods, should only execute once
       const thenResult = promise.then()
       const catchResult = promise.catch()
       const finallyResult = promise.finally()

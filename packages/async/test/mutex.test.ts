@@ -63,7 +63,6 @@ describe('createMutex()', () => {
     )
     const next = mutex.run(() => 'next')
     controller.abort(reason)
-    // Rejects at abort time, while the holder still runs.
     await expect(waiter).rejects.toBe(reason)
     gate.resolve()
     await holder
@@ -120,7 +119,6 @@ describe('createMutex()', () => {
         }
       }
       const holder = mutex.run(() => {
-        // Counts hops from here: one releases the slot, one starts the next callback.
         queueMicrotask(tick)
         return 'held'
       })
@@ -131,7 +129,6 @@ describe('createMutex()', () => {
   )
 
   test('the no-signal path keeps parity with a bare promise chain', async () => {
-    // Reference: the pre-extraction kumiai serializer, whose hop count MLS ordering relies on.
     let chain: Promise<unknown> = Promise.resolve()
     const reference = <T>(fn: () => T | PromiseLike<T>): Promise<T> => {
       const result = chain.then(fn)

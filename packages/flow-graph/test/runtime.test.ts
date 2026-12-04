@@ -87,7 +87,6 @@ test('suspends input and resumes from JSON in a fresh graph', async () => {
   })
 
   for await (const _state of second) {
-    /* consume */
   }
 
   expect(second.getState().output).toEqual({ answer: 42 })

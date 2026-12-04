@@ -94,13 +94,11 @@ describe('Integration tests - createPatches and applyPatches', () => {
     const from = { foo: 1, bar: { baz: 'test' }, items: [1, 2, 3] }
     const to = { foo: 2, qux: 'new', items: [1, 3, 4] }
 
-    // First round-trip
     const patches1 = createPatches(to, from)
     const result = structuredClone(from)
     applyPatches(result, patches1, false)
     expect(result).toEqual(to)
 
-    // Second patch creation should be empty since result equals to
     const patches2 = createPatches(to, result)
     expect(patches2).toEqual([])
   })
@@ -154,18 +152,15 @@ describe('Integration tests - createPatches and applyPatches', () => {
     const state3 = { count: 2, items: ['a', 'b'] }
     const state4 = { count: 2, items: ['b', 'c'] }
 
-    // Transform state1 -> state2
     let patches = createPatches(state2, state1)
     const current = structuredClone(state1)
     applyPatches(current, patches)
     expect(current).toEqual(state2)
 
-    // Transform state2 -> state3
     patches = createPatches(state3, current)
     applyPatches(current, patches)
     expect(current).toEqual(state3)
 
-    // Transform state3 -> state4
     patches = createPatches(state4, current)
     applyPatches(current, patches)
     expect(current).toEqual(state4)

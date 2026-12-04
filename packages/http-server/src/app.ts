@@ -25,11 +25,6 @@ export type AssembleAppParams = {
   tracer: Tracer
 }
 
-/**
- * Build the root Hono app: core middleware, then health routes, then every plugin's
- * middleware, then every plugin's routes, so middleware from any plugin applies to
- * routes from all plugins.
- */
 export function assembleApp(params: AssembleAppParams): Hono {
   const { registrars, health, trustMatcher, limits, logger, tracer } = params
   const app = new Hono()

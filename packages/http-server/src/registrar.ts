@@ -35,10 +35,6 @@ export type PluginRegistrarParams = {
   trustMatcher: TrustMatcher
 }
 
-/**
- * Record the registrations a single plugin makes during setup, exposing them through
- * the plugin context until sealed.
- */
 export class PluginRegistrar {
   #plugin: string
   #exports: Map<string, unknown>
@@ -132,7 +128,6 @@ export class PluginRegistrar {
     return this.#closeHooks
   }
 
-  /** Reject any further registration through the plugin context. */
   seal(): void {
     this.#sealed = true
   }

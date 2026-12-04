@@ -221,9 +221,6 @@ describe('Interruption inheritance', () => {
 
 describe('InterruptionOptions type', () => {
   test('InterruptionOptions extends ErrorOptions', () => {
-    // This test ensures the type is properly defined
-    // We can't directly test TypeScript types at runtime,
-    // but we can verify the behavior works as expected
     const options: InterruptionOptions = {
       message: 'Test message',
       cause: new Error('Test cause'),

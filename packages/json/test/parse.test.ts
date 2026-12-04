@@ -23,19 +23,16 @@ describe('parse()', () => {
   })
 
   test('falls back to the default limit when maxDepth is not finite', () => {
-    // `depth > NaN` is always false, so an unvalidated NaN would disable the guard entirely.
     expect(() => parse(nest(129), { maxDepth: Number.NaN })).toThrow(
       'JSON exceeds maximum nesting depth of 128',
     )
     expect(() => parse(nest(128), { maxDepth: Number.NaN })).not.toThrow()
-    // Infinity is not finite either, so it falls back rather than disabling the guard.
     expect(() => parse(nest(129), { maxDepth: Number.POSITIVE_INFINITY })).toThrow(
       'JSON exceeds maximum nesting depth of 128',
     )
   })
 
   test('floors a fractional maxDepth instead of falling back to the default', () => {
-    // A finite non-integer must fail closed by flooring, not loosen to the default limit.
     expect(() => parse(nest(1), { maxDepth: 1.5 })).not.toThrow()
     expect(() => parse(nest(2), { maxDepth: 1.5 })).toThrow(
       'JSON exceeds maximum nesting depth of 1',
@@ -51,7 +48,6 @@ describe('parse()', () => {
   })
 
   test('checks depth before parsing', () => {
-    // Invalid JSON past the limit must fail on depth, not on syntax.
     expect(() => parse(`${nest(200)} not json`)).toThrow(
       'JSON exceeds maximum nesting depth of 128',
     )
@@ -65,7 +61,6 @@ describe('parse()', () => {
       ['explicit', { protoKeys: 'allow' } as const],
     ])('allows prototype keys by %s, without polluting', (_label, options) => {
       const result = parse<Record<string, unknown>>(payload, options)
-      // JSON.parse creates an ordinary own property and leaves the prototype alone.
       expect(Object.hasOwn(result, '__proto__')).toBe(true)
       expect(Object.getPrototypeOf(result)).toBe(Object.prototype)
       expect(({} as Record<string, unknown>).polluted).toBeUndefined()
@@ -89,8 +84,6 @@ describe('parse()', () => {
     })
 
     test('strips prototype keys inside an object inside an array', () => {
-      // The array path is the one the reviver reaches by numeric key, so a guarded key one level
-      // under an array must still be caught.
       expect(parse('[{"__proto__":{"x":1},"ok":1}]', { protoKeys: 'strip' })).toEqual([{ ok: 1 }])
     })
 

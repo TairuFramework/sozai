@@ -1,15 +1,3 @@
-/**
- * Sozai async utilities.
- *
- * ## Installation
- *
- * ```sh
- * npm install @sozai/async
- * ```
- *
- * @module async
- */
-
 export * from './concurrent.js'
 export * from './defer.js'
 export * from './disposer.js'

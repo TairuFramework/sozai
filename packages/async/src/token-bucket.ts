@@ -1,33 +1,14 @@
 import { onAbort } from './on-abort.js'
 import { sleep as defaultSleep } from './utils.js'
 
-/** Settings for {@link createTokenBucket}. */
 export type TokenBucketParams = {
-  /** Tokens added per second. Finite and greater than 0. */
   rate: number
-  /** Capacity. The bucket starts full. Finite and greater than 0. */
   burst: number
-  /**
-   * Monotonic clock in milliseconds. Defaults to `performance.now()`.
-   * Inject the runtime's `monotonicNow`; a wall clock jumps when the system time changes.
-   */
   now?: () => number
-  /**
-   * Waits `ms` milliseconds. Defaults to `sleep` from this package. The signal is passed when
-   * the sleep should stop early. An implementation may ignore it: the bucket never relies on the
-   * sleep to reject an aborted acquire.
-   */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
 }
 
-/** A FIFO token bucket: `burst` tokens at once, then `rate` per second. */
 export type TokenBucket = {
-  /**
-   * Resolves once `cost` tokens (default 1) are taken. Callers are served strictly in call order,
-   * so an acquire never overtakes an earlier one, and a cost of 0 still waits its turn.
-   * Rejects with `signal.reason` if the signal aborts first; an aborted acquire takes no tokens.
-   * Rejects with a `RangeError` when `cost` is negative, not finite, or larger than `burst`.
-   */
   acquire(cost?: number, signal?: AbortSignal): Promise<void>
 }
 
@@ -44,7 +25,6 @@ function assertPositiveFinite(value: number, field: string): void {
   }
 }
 
-/** Create a {@link TokenBucket}. Throws a `RangeError` for an invalid `rate` or `burst`. */
 export function createTokenBucket(params: TokenBucketParams): TokenBucket {
   const { rate, burst } = params
   assertPositiveFinite(rate, 'rate')
@@ -56,7 +36,6 @@ export function createTokenBucket(params: TokenBucketParams): TokenBucket {
   let refilledAt = now()
   const waiters: Array<Waiter> = []
   let pumping = false
-  // Wakes the pump's sleep when the head aborts, so the next head is re-evaluated.
   let wake: AbortController | undefined
 
   function refill(): void {
@@ -76,7 +55,6 @@ export function createTokenBucket(params: TokenBucketParams): TokenBucket {
     return index
   }
 
-  // Tokens are taken only when the head is granted, so nothing is reserved for a waiter.
   async function pump(): Promise<void> {
     while (waiters.length > 0) {
       const head = waiters[0] as Waiter
@@ -94,7 +72,6 @@ export function createTokenBucket(params: TokenBucketParams): TokenBucket {
         const sleptFrom = refilledAt
         await sleep(ms, controller.signal)
         refill()
-        // A full ceil'd wait covers the deficit exactly; only float residue can leave a shortfall.
         if (tokens < head.cost && refilledAt - sleptFrom >= ms) {
           tokens = head.cost
         }

@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest'
 
 import { createConnection } from '../src/connection.js'
 
-/** See pipe.test.ts: drains queued microtasks so a still-pending write has provably parked. */
 async function flushMicrotasks(): Promise<void> {
   for (let i = 0; i < 10; i++) {
     await Promise.resolve()
@@ -90,8 +89,6 @@ describe('createConnection()', () => {
   })
 
   test('highWaterMark parks the server-to-client direction too', async () => {
-    // The reverse channel reuses the same createChannel, but assert it symmetrically so a
-    // regression that wired backpressure to only one direction is caught.
     const [client, server] = createConnection<string>({ highWaterMark: 1 })
 
     const serverWriter = server.writable.getWriter()

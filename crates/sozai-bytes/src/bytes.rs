@@ -6,7 +6,6 @@ pub fn concat_bytes(parts: &[&[u8]]) -> Vec<u8> {
     parts.concat()
 }
 
-/// Length mismatches return immediately; compiler optimisations may affect timing.
 pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;

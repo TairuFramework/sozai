@@ -11,9 +11,7 @@ type Fixture = {
   name: string
   document: Record<string, unknown>
   patches: Array<PatchOperation>
-  // Omitted means strict, the `applyPatches` default. Recorded in the input only when false.
   strict?: boolean
-  // A `PatchError` code, or `TypeError` for a plain TypeError.
   error?: string
 }
 
@@ -141,8 +139,6 @@ function patchCases(): Array<GoldenCase> {
       { op: 'test', path: '/length', value: 8 },
     ],
   })
-  // Paths through `null` and onto primitives. Writing or deleting a member of `null`, or of a
-  // primitive's read-only own member, throws a plain TypeError rather than a PatchError.
   const nullDocument = { a: null, s: 'abc', x: 1 }
   const targets: Array<Omit<Fixture, 'document'>> = [
     {

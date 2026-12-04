@@ -15,7 +15,6 @@ async function flush(): Promise<void> {
   }
 }
 
-/** Clock plus a sleep that advances the clock by `ms` and resolves at once. */
 function autoClock(params: Omit<TokenBucketParams, 'now' | 'sleep'>) {
   let t = 0
   const delays: Array<number> = []
@@ -36,7 +35,6 @@ function autoClock(params: Omit<TokenBucketParams, 'now' | 'sleep'>) {
   }
 }
 
-/** Clock plus a sleep the test settles by hand; it rejects when its signal aborts. */
 function manualClock(
   params: Omit<TokenBucketParams, 'now' | 'sleep'>,
   options: { honourSignal?: boolean } = {},
@@ -57,7 +55,6 @@ function manualClock(
   return {
     bucket,
     sleeps,
-    /** Advance the clock past the latest sleep and resolve it. */
     finishSleep: async () => {
       const last = sleeps.at(-1) as PendingSleep
       t += last.ms
@@ -193,7 +190,6 @@ describe('createTokenBucket()', () => {
     expect(sleeps.map((s) => s.ms)).toEqual([2000, 1000])
     await finishSleep()
     await next
-    // The aborted head took nothing: one more second refills exactly one token.
     const after = bucket.acquire(1)
     await flush()
     expect(sleeps.map((s) => s.ms)).toEqual([2000, 1000, 1000])
@@ -260,7 +256,6 @@ describe('createTokenBucket()', () => {
   })
 
   test('a full wait grants the head despite float residue in the refill', async () => {
-    // 333 * (1000 / 333) / 1000 is just below 1 in floating point.
     const { bucket, delays } = autoClock({ rate: 1000 / 333, burst: 1 })
     await bucket.acquire()
     await bucket.acquire()

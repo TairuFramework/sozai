@@ -36,10 +36,6 @@ function flow(id: string, nodes: Record<string, FlowNode>, extra: Partial<FlowDe
   } as FlowDefinition)
 }
 
-/**
- * Resolver whose first lookup of each reference (the start preflight) reads `preflight`; later
- * lookups (push time) go to `runtime`, as if the flow set changed after the preflight.
- */
 function drift(preflight: Array<FlowDefinition>, runtime: FlowResolver): FlowResolver {
   const before = createMapResolver(preflight)
   const seen = new Set<string>()
@@ -545,7 +541,6 @@ test('push and pop add no steps', async () => {
 
   await collect(run)
 
-  // call entry, callee end, caller end.
   expect(run.getState().steps).toBe(3)
 })
 
@@ -681,7 +676,6 @@ test('loop with a flow body runs the body flow each iteration', async () => {
   const run = graph.start({ definition: counterLoop(5) })
   const states = await collect(run)
 
-  // The first push is the run's first commit, so it has no previous state.
   const pushes = states.filter(
     (state, index) => state.frames.length === 2 && (states[index - 1]?.frames.length ?? 1) === 1,
   )
@@ -855,7 +849,6 @@ test.each([
   expect(run.getState()).toEqual(tampered)
 })
 
-/** Resolver backed by `definitions` that answers each lookup after a macrotask. */
 function delayed(definitions: Array<FlowDefinition>): FlowResolver & { lookups: Array<string> } {
   const map = createMapResolver(definitions)
   const lookups: Array<string> = []
@@ -891,7 +884,6 @@ test('an async resolver serves the start preflight, push, replace and resume', a
 
   await collect(first)
 
-  // Preflight resolves middle and target; the push and the replace resolve them again.
   expect(resolver.lookups).toEqual(['middle', 'target', 'middle', 'target'])
 
   const suspended = roundTrip(first.getState())
@@ -910,7 +902,6 @@ test('an async resolver serves the start preflight, push, replace and resume', a
   expect(resumed.getState().output).toEqual({ got: 7 })
 })
 
-/** Committed states of a loop-body run, with the tick action counted per graph. */
 async function loopRun(state?: RunState) {
   let incs = 0
 
@@ -977,7 +968,6 @@ test('recover before and after a loop-body push and pop', async () => {
 
   expect(reference.incs).toBe(3)
 
-  // The second push: the state before it is the first pop, the state before that the callee end.
   const pushIndex = reference.states.findIndex(
     (state, index) => index > 0 && state.frames.length === 2 && state.frames[0]?.loops.l === 2,
   )
@@ -999,7 +989,6 @@ test('recover before and after a loop-body push and pop', async () => {
   for (const state of [beforePop, afterPop, afterPush]) {
     const recovered = await loopRun(state)
 
-    // The first iteration's tick ran before the snapshot; iterations two and three run once each.
     expect(recovered.incs).toBe(2)
     expect(recovered.final.status).toBe('ended')
     expect(recovered.final.output).toEqual(reference.final.output)
@@ -1008,7 +997,6 @@ test('recover before and after a loop-body push and pop', async () => {
   }
 })
 
-/** Root calls `mid`, which calls `leaf`; `leaf` suspends in frame 2. */
 const threeLevels = () => {
   const leaf = flow('leaf', {
     ask: { kind: 'input', next: 'done' },
@@ -1052,7 +1040,6 @@ test('a callee suspended in frame 2 recovers and resumes after a JSON round trip
   const reference = graph.start({ definition: root })
   const states = await collect(reference)
 
-  // The last running commit before the suspension: leaf entered at frame 2.
   const suspendedIndex = states.findIndex((state) => state.status === 'suspended')
   const entering = roundTrip(states[suspendedIndex - 1] ?? (undefined as never))
 
@@ -1110,7 +1097,6 @@ test('goto balances node:enter and node:exit and takes one step', async () => {
   await collect(rootRun)
 
   expect(rootEvents).toEqual(['enter:1:g', 'exit:1:g', 'enter:1:done', 'end'])
-  // goto, then the target end.
   expect(rootRun.getState().steps).toBe(2)
 
   const calleeRun = graph.start({ definition: caller('middle') })
@@ -1127,7 +1113,6 @@ test('goto balances node:enter and node:exit and takes one step', async () => {
     'enter:1:done',
     'end',
   ])
-  // call entry, goto, target end (with the pop), caller end.
   expect(calleeRun.getState().steps).toBe(4)
 })
 

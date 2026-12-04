@@ -30,7 +30,6 @@ export function createKindRegistry(
       throw new TypeError(`Duplicate node kind: ${kind.kind}`)
     }
 
-    // Shared caches key schemas by canonical JSON; the default path tolerates non-JSON values.
     if (options.validators !== undefined && !isJSONValue(kind.schema)) {
       throw new TypeError(`Kind ${kind.kind} schema is not JSON`)
     }
@@ -40,9 +39,7 @@ export function createKindRegistry(
 
       try {
         shape = kind.resultSchema({ kind: kind.kind }) as typeof shape
-      } catch {
-        /* A schema may depend on node fields unavailable at registration. */
-      }
+      } catch {}
 
       if (shape?.properties?.error) {
         throw new TypeError('resultSchema cannot declare top-level error')

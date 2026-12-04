@@ -38,8 +38,6 @@ test('loop limit resets its counter before ending with an error', async () => {
   let count = 0
   const graph = createFlowGraph({ actions: { increment: async () => ++count } })
   const result = await graph.run({ definition })
-  // The action writes results only; the state used by the filter stays at zero,
-  // so the third loop entry reaches the declared iteration limit.
   expect(result.status).toBe('error')
   expect(result.error?.code).toBe('loop_exhausted')
   expect(result.runState.frames[0]?.loops.loop).toBeUndefined()
@@ -294,7 +292,6 @@ async function declineWith(
   const run = graph.resume({ runState: first.runState, event })
 
   for await (const _state of run) {
-    /* drain */
   }
 
   return run.getState()

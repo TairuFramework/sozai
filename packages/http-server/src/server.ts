@@ -28,9 +28,6 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
 const DEFAULT_GRACE_MS = 10_000
 const DEFAULT_CLOSE_HOOK_TIMEOUT_MS = 5_000
 
-// get-port releases its probed fallback port before we bind it, and another process can take it
-// on loopback in that gap (BSD lets that coexist with our wildcard bind). Bind 0 instead, so the
-// kernel picks a port atomically.
 async function pickPort(options: GetPortOptions): Promise<number> {
   const requested = options.port
   const candidates =
@@ -41,15 +38,12 @@ async function pickPort(options: GetPortOptions): Promise<number> {
 
 export type CreateServerParams = {
   plugins?: Array<AnyHTTPPlugin>
-  /** A fixed port, or `get-port` options to pick a free one. Defaults to 3000 when free. */
   port?: number | GetPortOptions
   hostname?: string
   trustProxy?: TrustProxy
   limits?: { bodyBytes?: number; requestTimeoutMs?: number }
   health?: { livePath?: string; readyPath?: string; checkTimeoutMs?: number; log?: boolean }
-  /** Time allowed for shutdown hooks and in-flight responses before sockets are destroyed. */
   graceMs?: number
-  /** Default budget for each close hook. */
   closeHookTimeoutMs?: number
   logger?: Logger
   tracer?: Tracer
@@ -73,7 +67,6 @@ let setupServer: (server: HTTPServer, plugins: Array<AnyHTTPPlugin>) => Promise<
 
 export class HTTPServer extends Disposer {
   static {
-    // Lets createServer drive plugin setup without exposing it on the public API.
     setupServer = (server, plugins) => server.#setup(plugins)
   }
 
@@ -129,10 +122,6 @@ export class HTTPServer extends Disposer {
     return this.#app
   }
 
-  /**
-   * Read the export of a plugin set up on this server, typed through its plugin name.
-   * Throws when the server is not set up or no plugin has that name.
-   */
   use<Name extends AnyPluginName>(name: Name): ExportsOf<Name> {
     if (this.#app == null) {
       throw new Error('Server is not set up')
@@ -162,7 +151,6 @@ export class HTTPServer extends Disposer {
       throw new Error('Server is already listening')
     }
     const app = this.app
-    // Set before awaiting the port so a concurrent call cannot bind a second server.
     this.#listenStarted = true
     const port =
       typeof this.#port === 'number'
@@ -192,7 +180,6 @@ export class HTTPServer extends Disposer {
         server.off('close', onDisposed)
         unsubscribe()
       }
-      // Closing a server before it binds emits neither 'listening' nor 'error'.
       const onDisposed = () => {
         cleanup()
         server.close()
@@ -205,7 +192,6 @@ export class HTTPServer extends Disposer {
       server.once('error', onError)
       server.once('close', onDisposed)
       unsubscribe = onAbort(this.signal, onDisposed)
-      // onAbort fires synchronously for an aborted signal: do not bind then.
       if (!this.signal.aborted) {
         server.listen(port, this.#hostname, () => {
           cleanup()
@@ -233,13 +219,11 @@ export class HTTPServer extends Disposer {
     return this.dispose(reason)
   }
 
-  /** Dispose on `SIGTERM` or `SIGINT`. Returns a function removing the listeners. */
   handleSignals(): () => void {
     const unsubscribe = () => {
       process.off('SIGTERM', onSignal)
       process.off('SIGINT', onSignal)
     }
-    // Both listeners go on the first signal so a later one gets Node's default behaviour.
     const onSignal = (signal: NodeJS.Signals) => {
       unsubscribe()
       void this.dispose(signal)
@@ -252,8 +236,6 @@ export class HTTPServer extends Disposer {
   async #setup(plugins: Array<AnyHTTPPlugin>): Promise<void> {
     const exports = this.#exports
     for (const plugin of plugins) {
-      // The parent signal is checked directly: an already aborted one only disposes
-      // this server on the next microtask.
       if (this.signal.aborted || this.#parentSignal?.aborted) {
         return
       }
@@ -297,10 +279,8 @@ export class HTTPServer extends Disposer {
   async #shutdown(reason: unknown): Promise<void> {
     this.#shuttingDown = true
     this.#logger.info('HTTP server shutting down', { reason })
-    // Hooks registered by a setup still running must be collected before they run.
     await this.#setupInProgress?.catch(() => {})
 
-    // One grace deadline shared by the shutdown hooks and the drain wait.
     const deadlineAt = performance.now() + this.#graceMs
     const remaining = () => Math.max(0, deadlineAt - performance.now())
     const deadline = new ScheduledTimeout({ delay: remaining() })
@@ -332,8 +312,6 @@ export class HTTPServer extends Disposer {
         openResponses: this.#responses.size,
       })
     }
-    // No tracked response remains, so any connection left is idle or holds a partial
-    // request that would otherwise keep the server open until it times out.
     server?.closeAllConnections()
 
     const closeHooks = await runHooks(
@@ -371,10 +349,6 @@ export class HTTPServer extends Disposer {
   }
 }
 
-/**
- * Create an HTTP server, running every plugin's setup in dependency order. A setup
- * failure or a parent abort disposes the server, running the hooks registered so far.
- */
 export async function createServer(params: CreateServerParams = {}): Promise<HTTPServer> {
   const plugins = sortPlugins(params.plugins ?? [])
   const server = new HTTPServer({

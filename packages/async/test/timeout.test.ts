@@ -37,7 +37,6 @@ describe('ScheduledTimeout', () => {
         const timeout = ScheduledTimeout.at(pastDate)
 
         expect(timeout).toBeInstanceOf(ScheduledTimeout)
-        // Should abort after the timeout fires (immediately for past dates)
         expect(timeout.signal.aborted).toBe(false)
 
         vi.advanceTimersByTime(1)
@@ -66,7 +65,6 @@ describe('ScheduledTimeout', () => {
         const timeout = ScheduledTimeout.in(0)
 
         expect(timeout).toBeInstanceOf(ScheduledTimeout)
-        // Should abort after the timeout fires (immediately for zero delay)
         expect(timeout.signal.aborted).toBe(false)
 
         vi.advanceTimersByTime(1)
@@ -77,7 +75,6 @@ describe('ScheduledTimeout', () => {
         const timeout = ScheduledTimeout.in(-1000)
 
         expect(timeout).toBeInstanceOf(ScheduledTimeout)
-        // Should abort after the timeout fires (immediately for negative delay)
         expect(timeout.signal.aborted).toBe(false)
 
         vi.advanceTimersByTime(1)
@@ -166,7 +163,6 @@ describe('ScheduledTimeout', () => {
     test('can be used with using statement', () => {
       const timeout = new ScheduledTimeout({ delay: 1000 })
 
-      // Simulate using statement behavior
       timeout[Symbol.dispose]()
 
       vi.advanceTimersByTime(1000)

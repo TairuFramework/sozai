@@ -7,11 +7,6 @@ const CLOSED_STREAM_PATTERNS = [
 
 const BENIGN_REASON_STRINGS = new Set(['Close', 'Transport'])
 
-/**
- * Returns true when the given error represents a peer- or local-teardown
- * signal rather than an actual failure. Call this before re-throwing on
- * teardown paths so benign rejections can be swallowed.
- */
 export function isBenignTeardownError(err: unknown): boolean {
   if (err == null) return false
   if (typeof err === 'string') return BENIGN_REASON_STRINGS.has(err)

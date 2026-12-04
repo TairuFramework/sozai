@@ -1,18 +1,11 @@
 import type { AnyPluginName, HTTPPlugin, PluginContext, PluginName } from './types.js'
 
-/**
- * Declare a typed plugin name carrying the type of the exports the plugin provides.
- * The name is returned unchanged at runtime.
- */
 export function pluginName<Exports>(): <Name extends string>(
   name: Name,
 ) => PluginName<Name, Exports> {
   return <Name extends string>(name: Name) => name as PluginName<Name, Exports>
 }
 
-/**
- * Define an HTTP plugin, inferring its exports from the `setup` return type.
- */
 export function definePlugin<
   Name extends string,
   Exports,

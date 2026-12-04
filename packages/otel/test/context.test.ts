@@ -13,11 +13,6 @@ import { useTestContextManager } from './helpers/context-manager.js'
 
 const createTracer = createTracerFactory('test')
 
-// Without a registered ContextManager, `NoopContextManager` (the
-// `@opentelemetry/api` default) discards whatever is passed to
-// `context.with()` and `context.active()` always returns `ROOT_CONTEXT` — the
-// context-activation tests below would then pass vacuously. See
-// `test/helpers/context-manager.ts` for details.
 useTestContextManager()
 
 describe('withActiveContext', () => {
@@ -103,15 +98,9 @@ describe('injectW3CTraceContext', () => {
   })
 
   test('returns meta unchanged for a no-op span with all-zero IDs', () => {
-    // Without an SDK registered, startSpan produces a no-op span. Stamping its
-    // all-zero IDs would hand a downstream service an invalid parent.
     const tracer = createTracer('test')
     const span = tracer.startSpan('test')
     const meta = withActiveContext(setSpanOnContext(undefined, span), () => {
-      // Precondition: the span really is active. Without this, a regression
-      // in ContextManager registration would make this test pass for the
-      // wrong reason again — "skipped because no span was active" rather than
-      // "skipped because the IDs were invalid".
       expect(trace.getSpan(context.active())).toBeDefined()
       return injectW3CTraceContext({ procedure: 'test' })
     })
@@ -150,11 +139,6 @@ describe('injectW3CTraceContext', () => {
   })
 
   test('caps an over-512-character tracestate on inject, and the emitted header survives createTraceState round-trip non-empty', () => {
-    // Since `@opentelemetry/api` 1.10, OTel's own TraceStateImpl.set() refuses
-    // to grow past 512 characters, but `TraceState` is an interface: a foreign
-    // implementation can still serialize past the cap. This is the shape that
-    // reaches injectW3CTraceContext in practice: a span whose tracestate a
-    // vendor extended through its own TraceState implementation.
     const members = Array.from({ length: 40 }, (_, i) => `vendor${i}=${'x'.repeat(20)}`)
     const state: TraceState = {
       set: () => state,
@@ -162,8 +146,6 @@ describe('injectW3CTraceContext', () => {
       get: () => undefined,
       serialize: () => members.join(','),
     }
-    // Precondition: confirm the fixture actually exceeds the cap, so this
-    // test cannot pass merely because the built state was already short.
     expect(state.serialize().length).toBeGreaterThan(512)
 
     const spanContext = {
@@ -179,11 +161,6 @@ describe('injectW3CTraceContext', () => {
     expect(meta.tracestate).toBeDefined()
     const tracestate = meta.tracestate as string
     expect(tracestate.length).toBeLessThanOrEqual(512)
-    // The real proof: the emitted header must not just be short — it must
-    // survive the next hop's createTraceState(...).serialize() non-empty.
-    // OTel's TraceStateImpl._parse bails out and yields an empty trace state
-    // for any header over 512 chars, so a length assertion alone would not
-    // catch a cap that's off by even one character.
     expect(createTraceState(tracestate).serialize()).not.toBe('')
     expect(createTraceState(tracestate).serialize().length).toBeLessThanOrEqual(512)
   })

@@ -1,4 +1,3 @@
-//! Byte operations and unsigned LEB128 varints from `@sozai/bytes`.
 
 #![forbid(unsafe_code)]
 

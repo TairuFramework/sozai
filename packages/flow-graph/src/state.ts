@@ -225,14 +225,11 @@ function assertStack(state: RunState, maxDepth: number): void {
   })
 }
 
-/** Options for the definition-independent run state check. */
 export type AssertRunStateShapeParams = {
   maxDepth: number
-  /** Compiles `pending.schema`; a graph passes its validator cache so the resume reuses it. */
   validatorFor?: (schema: Schema) => Validator<unknown>
 }
 
-/** Assert the schema and definition-independent invariants of persisted run state. */
 export function assertRunStateShape(
   value: unknown,
   params: AssertRunStateShapeParams,
@@ -293,14 +290,12 @@ export function assertRunStateShape(
   assertStatus(state, frame.node, attempts)
 }
 
-/** Parameters for checking run state frames against their resolved definitions. */
 export type AssertRunStateDefinitionsParams = {
   state: RunState
   definitions: Array<FlowDefinition>
   kinds: Map<string, NodeKind>
 }
 
-/** Assert that each frame of shape-checked run state fits its definition (`definitions[i]` for `frames[i]`). */
 export function assertRunStateDefinitions(params: AssertRunStateDefinitionsParams): void {
   const { state, definitions, kinds } = params
   const last = topIndex(state)
@@ -358,8 +353,6 @@ export function assertRunStateDefinitions(params: AssertRunStateDefinitionsParam
       ])
     }
 
-    // The continuation must be the one the caller node pushes: a `call` returns to its `next`
-    // and fails over to its `onError`; a flow-body loop re-enters itself and has no `onError`.
     const expected =
       continuation.kind === 'call'
         ? { returnTo: node.next, onError: node.onError }
@@ -375,14 +368,12 @@ export function assertRunStateDefinitions(params: AssertRunStateDefinitionsParam
   })
 }
 
-/** Parameters for a full run state check. */
 export type AssertRunStateParams = {
   definitions: Array<FlowDefinition>
   kinds: Map<string, NodeKind>
   maxDepth?: number
 }
 
-/** Assert the schema, stack and cross-field invariants of persisted run state against its definitions. */
 export function assertRunState(
   value: unknown,
   params: AssertRunStateParams,

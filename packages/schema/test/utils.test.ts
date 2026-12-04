@@ -34,9 +34,6 @@ describe('resolveReference()', () => {
   })
 
   test('throws for ref pointing to a key that is not an own property', () => {
-    // With own-property-only traversal, a genuinely absent key is rejected by the
-    // Object.hasOwn() check (same guard used for prototype-pollution segments),
-    // before the old null-check would have run.
     expect(() => resolveReference(root, '#/$defs/Missing')).toThrow('Invalid reference segment')
   })
 
@@ -111,8 +108,6 @@ describe('resolveReference()', () => {
 
   test('rejects a malformed percent-encoded segment with a normal error', () => {
     const schema = { $defs: {} } as unknown as Schema
-    // A lone `%` is not a valid percent-escape; decodeURIComponent would throw a
-    // raw URIError — the traversal must surface its own Error shape instead.
     expect(() => resolveReference(schema, '#/$defs/%')).toThrow('Invalid reference segment')
   })
 })

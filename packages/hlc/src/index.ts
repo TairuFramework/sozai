@@ -11,19 +11,10 @@ const defaultNow: Now = () => Date.now()
 type HLCParams = {
   nodeID: string
   now?: Now
-  // Test seam: lower the counter ceiling to exercise the clamp branch without
-  // 1e8 calls. Capped at the real ceiling so it can only narrow, never widen
-  // past the serialization pad. Omit in production.
   counterCeiling?: number
-  // Runs before every local mint. Throwing here vetoes the mint (the caller
-  // gets the throw) without touching `receive`: lets a holder gate its own
-  // clock's authorship while still advancing it on peer input.
   beforeMint?: () => void
 }
 
-// The serialized counter is fixed-width zero-padded so that lexicographic string
-// order matches numeric order. The pad width therefore caps the counter: any value
-// reaching this ceiling would emit an extra digit and silently break that ordering.
 const COUNTER_PAD = 8
 const COUNTER_CEILING = 1e8
 
@@ -46,11 +37,6 @@ export class HLC {
     return this.#nodeID
   }
 
-  // Apply a candidate counter at the current wall time. If it would reach the
-  // serialization ceiling, advance the wall time by 1ms and reset the counter to 0
-  // instead of emitting a 9th digit. This keeps the result strictly greater than the
-  // previous timestamp (counter ceiling < a +1ms wall time) while preserving the
-  // lexicographic == numeric ordering invariant.
   #applyCounter(candidate: number): void {
     if (candidate >= this.#counterCeiling) {
       this.#lastWallTime += 1
@@ -104,16 +90,6 @@ export class HLC {
     return { wallTime, counter, nodeID }
   }
 
-  /**
-   * Parse a stamp that arrived from somewhere else, or answer `null`.
-   *
-   * `parse` never throws and never returns a uniformly-NaN record: a string with
-   * no `Z` yields a NaN wall time beside a counter that may still parse, so a
-   * caller checking one field admits the other. Every field is checked here, and
-   * anything a peer sends has to come through this rather than `parse` —
-   * `receive` assigns NaN straight into the clock, and the drift bound is blind
-   * to it because every comparison against NaN is false.
-   */
   static tryParse(s: string): HLCTimestamp | null {
     const match =
       /^(?:[0-9]{4}|[+-][0-9]{6})-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z:([0-9]{8,}):([\s\S]+)$/.exec(
@@ -123,7 +99,6 @@ export class HLC {
     const ts = HLC.parse(s)
     if (!Number.isFinite(ts.wallTime) || ts.counter > 0xffffffff) return null
     const iso = s.slice(0, s.indexOf('Z') + 1)
-    // Rust also accepts six-digit positive years below 10000.
     const normalizedISO = iso.startsWith('+00') ? iso.slice(3) : iso
     if (new Date(ts.wallTime).toISOString() !== normalizedISO) return null
     return ts

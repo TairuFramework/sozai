@@ -96,17 +96,14 @@ export function createGenerator<
       }
       running = true
       try {
-        // Check the flow is not already ended
         if (isDoneValue(value)) {
           return { value, done: true }
         }
 
-        // Check the step is not aborted
         if (step?.signal?.aborted) {
           return { value, done: false }
         }
 
-        // Validate the state
         const state = step?.state ?? value.state
         if (stateValidator != null) {
           const validatedState = stateValidator(state)
@@ -116,7 +113,6 @@ export function createGenerator<
           }
         }
 
-        // Check the flow is not aborted
         if (flowSignal?.aborted) {
           value = { status: 'aborted', state, reason: flowSignal.reason }
           return { value, done: true }
@@ -127,8 +123,6 @@ export function createGenerator<
           return { value, done: false }
         }
 
-        // One canonical action shape `{ name, params? }` in every position:
-        // the chained handler-return, the step input, and the default action.
         const chainedAction = value?.status === 'action' ? value.action : null
         const action = step?.action ?? chainedAction ?? defaultAction
         defaultAction = undefined
@@ -154,7 +148,6 @@ export function createGenerator<
             signal: AbortSignal.any([flowSignal, step?.signal].filter((s) => s != null)),
             emit,
           })
-          // Don't update the state if the action is aborted
           if (step?.signal?.aborted) {
             return { value, done: false }
           }
@@ -168,7 +161,6 @@ export function createGenerator<
             }
           }
         } catch (cause) {
-          // Don't update the state if the action is aborted
           if (step?.signal?.aborted) {
             return { value, done: false }
           }
@@ -177,7 +169,6 @@ export function createGenerator<
           return { value, done: true }
         }
 
-        // Check the flow is not aborted
         if (flowSignal?.aborted) {
           value = { status: 'aborted', state: value.state, reason: flowSignal.reason }
           return { value, done: true }

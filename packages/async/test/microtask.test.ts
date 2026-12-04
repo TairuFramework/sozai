@@ -18,8 +18,6 @@ describe('scheduleMicrotask', () => {
   })
 
   test('falls back to a promise when queueMicrotask is unavailable', async () => {
-    // The helper picks its scheduler once, at module load, so the global has to be stubbed
-    // before the module is (re-)imported.
     vi.stubGlobal('queueMicrotask', undefined)
     vi.resetModules()
     try {
@@ -33,8 +31,6 @@ describe('scheduleMicrotask', () => {
 
       expect(calls).toEqual(['sync'])
 
-      // setTimeout, not Promise.resolve: the fallback is a microtask under a native Promise but a
-      // macrotask under React Native's legacy Promise polyfill. Both settle before a timer.
       await new Promise((resolve) => setTimeout(resolve, 0))
       expect(calls).toEqual(['sync', 'deferred'])
     } finally {

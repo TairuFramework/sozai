@@ -54,7 +54,6 @@ describe('createRuntime', () => {
     const array = new Uint8Array(16)
     const result = runtime.getRandomValues(array)
     expect(result).toBe(array)
-    // Extremely unlikely all 16 bytes are zero
     expect(array.some((b) => b !== 0)).toBe(true)
   })
 
@@ -65,7 +64,6 @@ describe('createRuntime', () => {
     })
     expect(runtime.getRandomID()).toBe('custom-1')
     expect(runtime.getRandomID()).toBe('custom-2')
-    // Other defaults still work
     expect(typeof runtime.fetch).toBe('function')
     expect(typeof runtime.getRandomValues).toBe('function')
   })

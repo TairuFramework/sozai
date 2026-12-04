@@ -153,8 +153,6 @@ describe('graceful shutdown', () => {
           name: 'test:throwing',
           setup(ctx) {
             ctx.route('get', '/throws', (c) => {
-              // With an onError callback streamSSE reports the error to the client
-              // instead of logging it to the console.
               return streamSSE(
                 c,
                 async (stream) => {
@@ -176,7 +174,6 @@ describe('graceful shutdown', () => {
     const body = res.text().catch(() => '')
     const start = performance.now()
     const disposed = server.dispose()
-    // The open stream must hold disposal back until the route finishes.
     const settled = await Promise.race([
       disposed.then(() => 'disposed'),
       new Promise((resolve) => setTimeout(() => resolve('pending'), 50)),

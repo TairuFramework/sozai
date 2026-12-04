@@ -18,7 +18,6 @@ export function concatBytes(parts: Array<Uint8Array>): Uint8Array {
   return bytes
 }
 
-/** JavaScript engines give no timing guarantee. */
 export function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false
   let difference = 0
@@ -44,7 +43,6 @@ export function encodeVarint(value: number): Uint8Array {
 
 export type DecodedVarint = { value: number; length: number }
 
-/** Non-minimal encodings decode; re-encode and compare when canonicality matters. */
 export function decodeVarint(bytes: Uint8Array, offset = 0): DecodedVarint {
   let value = 0
   let multiplier = 1

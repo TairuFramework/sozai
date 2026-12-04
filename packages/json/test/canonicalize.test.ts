@@ -8,8 +8,6 @@ describe('canonicalize()', () => {
   })
 
   test('sorts a surrogate pair before U+FB33, per code-unit order', () => {
-    // U+1F602 leads with 0xD83D, which is below 0xFB33 — code-POINT order would
-    // invert these. RFC 8785 section 3.2.3 requires code-unit order.
     const emoji = String.fromCharCode(0xd83d, 0xde02)
     const hebrew = String.fromCharCode(0xfb33)
     expect(canonicalize({ [hebrew]: 1, [emoji]: 2 })).toBe(
@@ -36,8 +34,6 @@ describe('canonicalize()', () => {
   })
 
   test('emits parseable JSON for a nested function', () => {
-    // The regression this package exists for: canonicalize@3.0.0 emitted
-    // '{"a":undefined}' here, which JSON.parse rejects.
     const serialized = canonicalize({ a: () => {}, b: 1 }) as string
     expect(serialized).toBe('{"b":1}')
     expect(JSON.parse(serialized)).toEqual({ b: 1 })
@@ -48,7 +44,6 @@ describe('canonicalize()', () => {
   })
 
   test('serializes sparse array holes as null', () => {
-    // Built rather than written as `[, 1]`, which biome's noSparseArray rejects.
     const sparse = new Array(2)
     sparse[1] = 1
     expect(canonicalize(sparse)).toBe('[null,1]')
@@ -60,7 +55,6 @@ describe('canonicalize()', () => {
   })
 
   test('unwraps boxed primitives', () => {
-    // Object(x) rather than `new Number(x)`, which biome's wrapper-object rule rejects.
     expect(canonicalize({ a: Object(5) })).toBe('{"a":5}')
     expect(canonicalize({ a: Object('x') })).toBe('{"a":"x"}')
     expect(canonicalize({ a: Object(true) })).toBe('{"a":true}')
@@ -120,8 +114,6 @@ describe('canonicalize()', () => {
   })
 
   test('allows a reference repeated at different depths', () => {
-    // Only passes if a reference stops counting as an ancestor once its subtree is done: the
-    // second occurrence is nested deeper than the first, not inside it.
     const shared = { v: 1 }
     expect(canonicalize({ a: shared, b: { c: shared } })).toBe('{"a":{"v":1},"b":{"c":{"v":1}}}')
   })

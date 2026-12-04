@@ -1,4 +1,3 @@
-/** Annotation and container keywords that place no constraint on a value. */
 export const ANNOTATION_KEYS: ReadonlySet<string> = new Set([
   'title',
   'description',
@@ -21,10 +20,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-/**
- * Whether a schema places no constraint on the values it describes: `true`, or an object carrying
- * only annotation keywords.
- */
 export function isUnconstrainedSchema(schema: unknown): boolean {
   if (schema === true) {
     return true
@@ -75,10 +70,6 @@ function childSchema(schema: Record<string, unknown>, key: string): unknown {
     : undefined
 }
 
-/**
- * Whether a result path can be reached in a schema. Local `#/definitions/*` and `#/$defs/*`
- * references resolve against `schema` as the root; unconstrained sub-schemas accept any deeper path.
- */
 export function schemaHasPath(schema: unknown, path: Array<string>): boolean {
   let current = resolveRef(schema, schema)
 

@@ -29,7 +29,6 @@ describe('formatTraceparent', () => {
   })
 
   test('returns undefined for out-of-range flags rather than masking them', () => {
-    // 256 & 0xff === 0, which would silently turn a sampled trace unsampled.
     expect(formatTraceparent(TRACE_ID, SPAN_ID, 256)).toBeUndefined()
     expect(formatTraceparent(TRACE_ID, SPAN_ID, -1)).toBeUndefined()
     expect(formatTraceparent(TRACE_ID, SPAN_ID, 1.5)).toBeUndefined()

@@ -69,9 +69,7 @@ describe('getRetryDelay()', () => {
       maxAttempts: 10,
       backoff: { initialMs: 1000, maxMs: 30_000, jitter: { ratio: 0.25 } },
     }
-    // Growth 64000 * 0.75 = 48000 is still above the cap, so the low end of the jitter is lost.
     expect(getRetryDelay(policy, 7, { random: () => 0 })).toBe(30_000)
-    // Growth 32000 * 0.75 = 24000 is below the cap, so jitter applies before capping.
     expect(getRetryDelay(policy, 6, { random: () => 0 })).toBe(24_000)
     expect(getRetryDelay(policy, 6, { random: () => 0.75 })).toBe(30_000)
   })
@@ -89,7 +87,6 @@ describe('getRetryDelay()', () => {
 })
 
 describe('getBackoffDelay()', () => {
-  // hub-client's `computeBackoff`, copied verbatim as the golden reference.
   function computeBackoff(params: {
     attempt: number
     base: number

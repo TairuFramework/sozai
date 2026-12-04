@@ -1,4 +1,3 @@
-//! Encoding primitives from `@sozai/codec`.
 
 #![forbid(unsafe_code)]
 

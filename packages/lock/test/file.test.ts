@@ -61,7 +61,6 @@ describe('claimLockFile()', () => {
     const result = claimLockFile(lockPath, createLockRecord())
 
     expect(result).toEqual({ conflict: { record: holder, inode, mtimeMs: expect.any(Number) } })
-    // The loser must not have touched the winner's file.
     expect(JSON.parse(readFileSync(lockPath, 'utf8'))).toEqual(holder)
   })
 
@@ -84,9 +83,6 @@ describe('claimLockFile()', () => {
     })
   })
 
-  // Only reachable when the claimer is suspended past the sweep cutoff between writing its temp
-  // file and linking it (laptop sleep, SIGSTOP) — its own temp file is then swept out from under
-  // it. Retryable, not fatal: the caller re-reads and claims again.
   test('reports a conflict when its temp file vanished before the link (ENOENT)', async () => {
     vi.resetModules()
     vi.doMock('node:fs', async () => {
@@ -106,7 +102,6 @@ describe('claimLockFile()', () => {
     const result = claimWithVanishedTemp(lockPath, foreignRecord())
 
     expect(result).toEqual({ conflict: { record: null, inode: null, mtimeMs: null } })
-    // And it still cleaned up after itself.
     expect(readdirSyncSafe(join(dir, 'nested')).filter((name) => name.endsWith('.tmp'))).toEqual([])
   })
 })
@@ -137,10 +132,6 @@ describe('readLockEntry()', () => {
     expect(entry.inode).toBe(statSync(lockPath).ino)
   })
 
-  // Collapsing EVERY I/O error to an all-null entry made a misconfigured path — a directory, an
-  // unreadable file — indistinguishable from a held lock: no inode, so no reap, so the caller
-  // waited out its whole timeout and was told "someone else holds the lock". The most misleading
-  // diagnosis this package can emit. Only ENOENT means "absent".
   test('throws, rather than reporting an absent lock, when a directory sits at the path', () => {
     mkdirSync(lockPath, { recursive: true })
 
@@ -157,8 +148,6 @@ describe('reapLockFile()', () => {
     expect(readLockEntry(lockPath).record).toBeNull()
   })
 
-  // An unguarded reap is an unlink of whatever sits at the path *right now*, which after any
-  // await may be a different holder's live lock. This is the test that pins that down.
   test('refuses to unlink when the file has been replaced under it', () => {
     claimLockFile(lockPath, foreignRecord())
     const stale = readLockEntry(lockPath)
@@ -171,8 +160,6 @@ describe('reapLockFile()', () => {
     expect(readLockEntry(lockPath).record).toEqual(newHolder)
   })
 
-  // The test above only bites where the kernel hands the freed inode number back — which linux
-  // does and APFS does not. Force the collision so the nonce is what has to catch it.
   test('refuses to unlink a replacement that inherited the reaped file’s inode', () => {
     const stale = foreignRecord()
     const newHolder = foreignRecord({ pid: 4242 })
@@ -183,8 +170,6 @@ describe('reapLockFile()', () => {
     expect(readLockEntry(lockPath).record).toEqual(newHolder)
   })
 
-  // An unparseable holder has no nonce, so its identity is the inode plus the mtime it was read
-  // with. Same forced collision, and the mtime is what has to catch it.
   test('refuses to unlink an unparseable file that is not the one it read', () => {
     claimLockFile(lockPath, foreignRecord())
     writeFileSync(lockPath, 'garbage')
@@ -220,21 +205,15 @@ describe('sweepTempRecords()', () => {
     sweepTempRecords(lockPath)
 
     expect(existsSyncSafe(old)).toBe(false)
-    // A concurrent claimer's fresh temp file must never be pulled out from under it.
     expect(existsSyncSafe(fresh)).toBe(true)
-    // Not ours to remove: a different lock path in the same directory.
     expect(existsSyncSafe(unrelated)).toBe(true)
   })
 
-  // `startsWith(basename + '.') && endsWith('.tmp')` also matched the LOCKFILE of a lock named
-  // `<basename>.tmp` — an unlink of a live lock. The sweep matches only the shape the writer
-  // produces: `<basename>.<pid>.<12 hex>.tmp`.
   test('never removes a neighbouring lockfile that merely looks like a temp file', () => {
     const neighbour = `${lockPath}.tmp`
     claimLockFile(neighbour, createLockRecord())
     const longAgo = new Date(Date.now() - 60_000)
     utimesSync(neighbour, longAgo, longAgo)
-    // As is the temp file of THAT lock, which is not ours to sweep either.
     const neighbourTemp = `${neighbour}.444.ddddddeeeeee.tmp`
     writeFileSync(neighbourTemp, '{}')
     utimesSync(neighbourTemp, longAgo, longAgo)

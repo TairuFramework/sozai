@@ -2,10 +2,8 @@ import { issue } from './issue.js'
 import type { FlowIssue, FlowNode } from './types.js'
 import { isSafePathSegment } from './value.js'
 
-/** Scope path read by a node, with the location of the reading field. */
 export type ReadReference = { path: Array<string>; location: Array<string | number> }
 
-/** Collect the scope paths a node reads; invalid paths are reported in `issues`. */
 export function collectNodeReads(
   node: FlowNode,
   nodeID: string,
@@ -29,7 +27,6 @@ export function collectNodeReads(
     const object = value as Record<string, unknown>
     const container = location.at(-1)
 
-    // Reference input maps (`call.input`, `goto.input`, `loop.body.input`) are value maps too.
     const referenceInput =
       container === 'input' &&
       (((node.kind === 'call' || node.kind === 'goto') && location.length === 3) ||
@@ -51,7 +48,6 @@ export function collectNodeReads(
     }
 
     const writing = node.kind === 'set' && location.length === 4 && location[2] === 'assign'
-    // Only filter leaves and set targets are paths; kinds may use `path` fields for other data.
     const isPath = writing || (Object.hasOwn(object, 'is') && typeof object.is === 'object')
 
     if (

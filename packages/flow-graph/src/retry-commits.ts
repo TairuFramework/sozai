@@ -13,20 +13,17 @@ import type {
   RunState,
 } from './types.js'
 
-/** When the next attempt runs, or the reason no further attempt runs. */
 export type RetryDecision = {
   delayMs: number
   retryAt: number
   terminalReason?: RunError['reason']
 }
 
-/** Uncommitted working state of an unwind and the definitions that match its frames. */
 export type UnwoundState = {
   state: RunState
   definitions: Array<FlowDefinition>
 }
 
-/** Retry of the top frame's node to schedule from a decision. */
 export type ScheduleRetryParams = {
   runner: FlowRunner
   nodeID: string
@@ -34,11 +31,9 @@ export type ScheduleRetryParams = {
   attempt: NodeAttempts
   meta: ErrorMetadata
   decision: RetryDecision
-  /** Working state whose top frame holds the node; defaults to a copy of the runner state. */
   unwound?: UnwoundState
 }
 
-/** Failed node routed to its `onError` target. */
 export type RouteToOnErrorParams = {
   runner: FlowRunner
   nodeID: string
@@ -47,25 +42,16 @@ export type RouteToOnErrorParams = {
   meta: ErrorMetadata
   count: number
   target: string
-  /** Handled error recorded as `results.<node>.error`; defaults to one built from `meta`. */
   handled?: Record<string, JSONValue>
-  /** Working state whose top frame holds the node; defaults to a copy of the runner state. */
   unwound?: UnwoundState
 }
 
-/** Parameters for timing the next attempt of a retrying node against its total deadline. */
 export type RetryTimingParams = {
-  /** The attempt's total deadline (`NodeAttempts.deadline`), when its policy sets one. */
   deadline?: string
   now: number
-  /** Delay before the next attempt; omitted to check whether the deadline has already passed. */
   delayMs?: number
 }
 
-/**
- * Time the next attempt: it starts at `now + delayMs`, and the deadline expires it when that time
- * reaches the deadline. Without a delay, this is whether the deadline has passed (`now >= deadline`).
- */
 export function retryTiming(params: RetryTimingParams): { retryAt: number; expired: boolean } {
   const { deadline, now, delayMs = 0 } = params
   const retryAt = now + delayMs
@@ -76,7 +62,6 @@ export function retryTiming(params: RetryTimingParams): { retryAt: number; expir
   }
 }
 
-/** Handled error of a failed `call` node or of a callee failure handled by its caller. */
 export const callError = (params: {
   code: string
   reason?: RunError['reason']
@@ -88,7 +73,6 @@ export const callError = (params: {
   attempts: params.attempts,
 })
 
-/** Route a failed node to `target` in one commit, recording the handled error as its result. */
 export function routeToOnError(params: RouteToOnErrorParams): RunState {
   const { runner, nodeID, kind, reason, meta, count, target, handled, unwound } = params
   const next = unwound?.state ?? clone(runner.state)
@@ -135,7 +119,6 @@ export function routeToOnError(params: RouteToOnErrorParams): RunState {
   return saved
 }
 
-/** Schedule the next attempt of the top frame's node in one commit, suspending on long delays. */
 export function scheduleRetry(params: ScheduleRetryParams): RunState {
   const { runner, nodeID, kind, attempt, meta, decision, unwound } = params
   const { delayMs, retryAt } = decision

@@ -55,7 +55,6 @@ test('extension kind suspends and resumes with continuation data', async () => {
   })
 
   for await (const _state of resumed) {
-    /* drain */
   }
 
   expect(resumed.getState().output).toEqual({ answer: 'yes' })
@@ -134,7 +133,6 @@ test('recover accepts an extension kind with a snapshotted retry default', async
   const recovered = graph.recover({ runState: checkpoint })
 
   for await (const _state of recovered) {
-    /* drain */
   }
 
   expect(recovered.getState().status).toBe('ended')
@@ -185,7 +183,6 @@ test('a retrying kind keeps its invocation and policy while suspended', async ()
   const second = graph.resume({ runState: first.runState, event: { type: 'value', value: 1 } })
 
   for await (const _state of second) {
-    /* drain */
   }
 
   expect(seen).toHaveLength(2)
@@ -317,7 +314,6 @@ test('a retryable resume failure starts the next logical attempt', async () => {
   const second = graph.resume({ runState: first.runState, event: { type: 'value', value: 1 } })
 
   for await (const _state of second) {
-    /* drain */
   }
 
   expect(second.getState().status).toBe('ended')

@@ -4,22 +4,17 @@ import { digestDefinition } from './digest.js'
 import { FlowReferenceError, FlowStateError, FlowVersionMismatchError } from './errors.js'
 import type { FlowCheckResult, FlowDefinition, FlowIssue, FlowResolver, Frame } from './types.js'
 
-/** Local definition check used while preparing a snapshot. */
 export type DefinitionCheck = (definition: unknown) => FlowCheckResult
 
-/** Checked definition snapshot and the pin that identifies it in run state. */
 export type PreparedFlow = {
   definition: FlowDefinition
   pin: { id: string; version: number; digest: string }
 }
 
-/** Parameters for snapshotting a new definition. */
 export type PrepareDefinitionParams = { value: unknown; check: DefinitionCheck }
 
-/** Parameters for snapshotting a definition resolved for a pinned frame. */
 export type PreparePinnedParams = { value: unknown; pin: Frame['flow']; check: DefinitionCheck }
 
-/** In-memory resolver. Unversioned lookup returns the highest version. */
 export function createMapResolver(definitions: Array<FlowDefinition>): FlowResolver {
   const byID = new Map<string, Map<number, FlowDefinition>>()
 
@@ -58,14 +53,12 @@ export function createMapResolver(definitions: Array<FlowDefinition>): FlowResol
   }
 }
 
-/** Snapshot a JSON definition, check it, and compute its pin. */
 export function prepareDefinition(
   params: PrepareDefinitionParams,
 ): { ok: true; flow: PreparedFlow } | { ok: false; issues: ReadonlyArray<FlowIssue> } {
   const { value, check } = params
 
   if (!isJSONValue(value)) {
-    // The checker reports non-JSON input as its `schema` issue.
     return { ok: false, issues: check(value).issues ?? [] }
   }
 
@@ -79,7 +72,6 @@ export function prepareDefinition(
   return { ok: true, flow: { definition, pin: pinOf(definition) } }
 }
 
-/** Snapshot a definition resolved for a pinned frame, verify the pin, then check it. */
 export function preparePinned(params: PreparePinnedParams): PreparedFlow {
   const { value, pin, check } = params
 

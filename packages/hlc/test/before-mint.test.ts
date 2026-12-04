@@ -12,8 +12,6 @@ describe('HLC beforeMint hook', () => {
     })
 
     expect(() => clock.now()).toThrow('gated')
-    // receive() advances the clock on peer input without minting locally, so
-    // the veto must not reach it.
     const received = clock.receive({ wallTime: Date.now(), counter: 5, nodeID: 'did:key:peer' })
     expect(received.wallTime).toBeGreaterThan(0)
   })

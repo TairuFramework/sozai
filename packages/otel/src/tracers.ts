@@ -4,17 +4,6 @@ import { context, propagation, type Span, SpanStatusCode, trace } from '@opentel
 import { type BaggageEntry, baggageToEntries, entriesToBaggage } from './baggage.js'
 import { isValidSpanContext } from './span-context.js'
 
-/**
- * Build a tracer factory for a consuming package.
- *
- * `version` is the *consumer's* version, not this package's: the instrumentation-scope
- * version means the version of the instrumentation library, and `prefix.name` identifies
- * the consumer. Optional — `undefined` is a legal scope version.
- *
- * `options` is OTel's `TracerOptions`, so `schemaUrl` keeps the OTel API spelling. It is
- * forwarded through the provider because `trace.getTracer` drops `options` in
- * `@opentelemetry/api` 1.x (still as of 1.10).
- */
 export function createTracerFactory(
   prefix: string,
   version?: string,
@@ -41,8 +30,6 @@ export function getActiveTraceContext(): TraceContext | undefined {
     return undefined
   }
   const ctx = span.spanContext()
-  // No-op spans carry all-zero IDs; they are not a real trace context. Both IDs are
-  // checked — a valid trace ID paired with an all-zero span ID is not one either.
   if (!isValidSpanContext(ctx)) {
     return undefined
   }
@@ -110,11 +97,6 @@ export async function withSpan<T>(
   })
 }
 
-/**
- * Activate the given baggage entries for the duration of `fn`, so a handler's
- * `getActiveBaggage()` reflects the client's baggage. Symmetric with the
- * read-only `getActiveBaggage`.
- */
 export function withActiveBaggage<T>(entries: Array<BaggageEntry>, fn: () => T): T {
   const baggage = entriesToBaggage(entries)
   return context.with(propagation.setBaggage(context.active(), baggage), fn)

@@ -1,23 +1,18 @@
 import type { JSONValue } from '@sozai/json'
 
-/** Property names that can traverse prototype-sensitive paths. */
 export const UNSAFE_PATH_SEGMENTS = ['__proto__', 'constructor', 'prototype'] as const
 
-/** Reject prototype-sensitive path segments. */
 export const isSafePathSegment = (key: string): boolean =>
   !UNSAFE_PATH_SEGMENTS.includes(key as never)
 
-/** Segments of a scoped JSON path. */
 export type Path = Array<string>
 
-/** Literal, reference, array, or object expression. */
 export type Value =
   | { ref: Path }
   | { value: JSONValue }
   | { object: Record<string, Value> }
   | { array: Array<Value> }
 
-/** Values visible to node expressions. */
 export type Scope = {
   input: JSONValue
   state: Record<string, JSONValue>
@@ -25,7 +20,6 @@ export type Scope = {
   loops: Record<string, number>
 }
 
-/** Resolve a scoped path, returning null when it is unavailable. */
 export function readPath(path: Path, scope: Scope): JSONValue {
   try {
     if (path.length === 0 || path.some((part) => !isSafePathSegment(part))) {
@@ -52,7 +46,6 @@ export function readPath(path: Path, scope: Scope): JSONValue {
   }
 }
 
-/** Resolve a value expression into independent JSON data. */
 export function resolveValue(value: Value, scope: Scope): JSONValue {
   if ('ref' in value) {
     return structuredClone(readPath(value.ref, scope))
@@ -71,7 +64,6 @@ export function resolveValue(value: Value, scope: Scope): JSONValue {
   )
 }
 
-/** Assign a resolved value beneath the state root. */
 export function writeState(state: Record<string, JSONValue>, path: Path, value: JSONValue): void {
   if (path[0] !== 'state' || path.length < 2 || path.some((key) => !isSafePathSegment(key))) {
     throw new TypeError('Invalid state path')

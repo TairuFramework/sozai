@@ -51,9 +51,6 @@ export class LazyPromise<T> extends Promise<T> {
   }
 }
 
-/**
- * Lazily run the `execute` function at most once when awaited.
- */
 export function lazy<T>(execute: () => T | PromiseLike<T>): LazyPromise<T> {
   return LazyPromise.from<T>(execute)
 }

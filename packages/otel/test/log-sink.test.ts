@@ -5,7 +5,6 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { createOTelLogSink } from '../src/log-sink.js'
 
-/** Spies on logs.getLogger() and returns the emitted OTel record captured via emit(). */
 function spyOnEmit(): { getEmitted: () => OTelLogRecord } {
   let emitted: OTelLogRecord | undefined
   const logger: Logger = {
@@ -134,8 +133,6 @@ describe('createOTelLogSink', () => {
       }),
     ).not.toThrow()
 
-    // JSON.stringify throws on BigInt; the sink must fall back rather than
-    // throw or silently drop the record.
     expect(getEmitted().body).toBe('count: 10')
   })
 
@@ -160,8 +157,6 @@ describe('createOTelLogSink', () => {
       }),
     ).not.toThrow()
 
-    // JSON.stringify throws on a circular structure; the sink must fall back
-    // to String(part) rather than throw or silently drop the record.
     expect(getEmitted().body).toBe('payload: [object Object]')
   })
 
@@ -172,11 +167,6 @@ describe('createOTelLogSink', () => {
       raw: ['payload: ', ''],
     }) as unknown as TemplateStringsArray
 
-    // JSON.stringify throws (circular), and the naive String(part) fallback
-    // also throws here: a null-prototype object has no Object.prototype in
-    // its chain, so there is no toString/valueOf for ToPrimitive to fall
-    // back to, and String() throws a TypeError. The renderer must catch that
-    // too and emit a placeholder rather than propagate.
     const circular: Record<string, unknown> = Object.create(null)
     circular.self = circular
 
@@ -201,8 +191,6 @@ describe('createOTelLogSink', () => {
       raw: ['payload: ', ''],
     }) as unknown as TemplateStringsArray
 
-    // toJSON throws, so JSON.stringify throws; toString also throws, so the
-    // String(part) fallback throws too. Both layers must be guarded.
     const throwing = {
       toJSON(): never {
         throw new Error('toJSON boom')
@@ -233,11 +221,6 @@ describe('createOTelLogSink', () => {
       raw: ['s: ', ''],
     }) as unknown as TemplateStringsArray
 
-    // JSON.stringify(Symbol(...)) returns `undefined` without throwing, so
-    // this is not caught by a try/catch around JSON.stringify — the
-    // `undefined` return must be checked for explicitly, or the value
-    // vanishes from the body (`.join('')` silently coerces `undefined` to
-    // `''`).
     sink({
       category: ['sozai'],
       level: 'info',

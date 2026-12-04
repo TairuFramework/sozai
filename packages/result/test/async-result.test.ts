@@ -754,7 +754,6 @@ describe('AsyncResult semantics', () => {
   test('map returning a bare Error keeps it as an OK value, like the sync Result', async () => {
     const value = new Error('carried')
     const result = await AsyncResult.ok<number>(1).map(() => value)
-    // Previously this routed through Result.from and became an error Result.
     expect(result.isOK()).toBe(true)
     expect(result.value).toBe(value)
   })

@@ -54,7 +54,6 @@ type EndNode = {
   output?: Record<string, Value>
 }
 
-/** Actions, clock and reference service used by the built-in node kinds. */
 export type BuiltinKindsParams = {
   actions?: Record<string, Action>
   now: () => number
@@ -63,7 +62,6 @@ export type BuiltinKindsParams = {
 
 const target = (path: string, id: string) => ({ path: [path], id })
 
-/** Create the built-in node kinds for one graph runtime. */
 export function builtinKinds(params: BuiltinKindsParams): Array<RegisteredNodeKind> {
   const { actions, now, references } = params
 
@@ -104,7 +102,6 @@ export function builtinKinds(params: BuiltinKindsParams): Array<RegisteredNodeKi
     kind: 'loop',
     schema: builtinSchemas.loop,
     targets: (node) => [
-      // A flow body runs in a pushed frame, so it has no local body edge.
       ...(typeof node.body === 'string' ? [target('body', node.body)] : []),
       target('exit', node.exit),
       ...(node.onExhausted ? [target('onExhausted', node.onExhausted)] : []),
@@ -136,8 +133,6 @@ export function builtinKinds(params: BuiltinKindsParams): Array<RegisteredNodeKi
       ctx.span.setAttribute('flow.loop.iteration', count + 1)
 
       if (typeof node.body !== 'string') {
-        // The runner resolves, snapshots and validates the body flow before pushing it; the
-        // pop returns to this loop with the body result in `results.<loop>`.
         return internalResult({
           push: {
             ref: referenceTarget(node.body),

@@ -62,7 +62,6 @@ test('retry suspension commits a fixed retryAt and rejects an early resume', asy
   const resumed = graph.resume({ runState: persisted, event: { type: 'retry' } })
 
   for await (const _state of resumed) {
-    /* drain */
   }
 
   expect(resumed.getState().status).toBe('ended')
@@ -245,7 +244,6 @@ test('recover replays an in-flight attempt with the same invocation and count', 
   expect(replay.frames[0]?.attempts.a?.interruptions).toBe(1)
 
   for await (const _state of recovered) {
-    /* drain */
   }
 
   expect(seen).toEqual([checkpoint.inFlight?.invocationID])
@@ -368,7 +366,6 @@ test('retry uses the saved policy after defaults change in another graph', async
   }).resume({ runState: first.runState, event: { type: 'retry' } })
 
   for await (const _state of resumed) {
-    /* drain */
   }
 
   expect(resumed.getState().error?.attempts).toBe(2)
@@ -416,7 +413,6 @@ test('late retry exhausts the total deadline without another action call', async
   const resumed = graph.resume({ runState: first.runState, event: { type: 'retry' } })
 
   for await (const _state of resumed) {
-    /* drain */
   }
 
   expect(resumed.getState().error?.reason).toBe('total_timeout')
@@ -486,7 +482,6 @@ test('recovery stops after maxInterruptions without consuming another attempt', 
   const recovered = graph.recover({ runState: checkpoint })
 
   for await (const _state of recovered) {
-    /* drain */
   }
 
   expect(recovered.getState().error?.reason).toBe('interrupted')
@@ -565,7 +560,6 @@ test('resume uses committed jitter without drawing random again', async () => {
   }).resume({ runState: first.runState, event: { type: 'retry' } })
 
   for await (const _state of second) {
-    /* drain */
   }
 
   expect(second.getState().status).toBe('ended')
@@ -645,7 +639,6 @@ test('recover waits for a committed retryAt before checkpointing the next attemp
     expect(checkpoint.frames[0]?.attempts.a?.count).toBe(2)
 
     for await (const _state of recovered) {
-      /* drain */
     }
 
     expect(recovered.getState().status).toBe('ended')
@@ -768,11 +761,6 @@ const caller: FlowDefinition = {
   },
 }
 
-/**
- * Graph over the callee with counters: `calls` counts call-entry executions (each one resolves the
- * unversioned reference; recovery resolves frames by their pinned version), `work` counts the
- * callee action and `exits` the `node:exit` events of the call node.
- */
 function frameGraph(fail = false) {
   const lookups: Array<[string, number | undefined]> = []
   const counts = { calls: 0, work: 0 }
@@ -818,7 +806,6 @@ async function drain(run: AsyncIterable<RunState> & { getState(): RunState }) {
   return { states, final: run.getState() }
 }
 
-/** Uninterrupted reference run, with every committed state. */
 async function referenceRun(fail = false) {
   const { graph, counts } = frameGraph(fail)
   const result = await drain(graph.start({ definition: caller, runID: 'frames' }))
@@ -826,7 +813,6 @@ async function referenceRun(fail = false) {
   return { ...result, counts }
 }
 
-/** JSON round-trip `state` and recover it in a fresh graph, counting call-node exits. */
 async function recoverFrom(state: RunState, fail = false) {
   const { graph, counts } = frameGraph(fail)
   const run = graph.recover({ runState: JSON.parse(JSON.stringify(state)) })
@@ -879,7 +865,6 @@ test('recover before the push commit replays the call attempt', async () => {
 
   const pushed = pick(recovered.states, (state) => state.frames.length === 2)
 
-  // The replayed attempt keeps its invocation and count; only the interruption is recorded.
   expect(pushed.frames[0]?.attempts.c).toMatchObject({
     invocationID: before.inFlight?.invocationID,
     count: 1,
@@ -899,7 +884,6 @@ test('recover after the push commit continues the callee without re-entering the
 
   const recovered = await recoverFrom(after)
 
-  // Across the reference prefix and the recovery, call entry executed exactly once.
   expect(recovered.counts).toEqual({ calls: 0, work: 1 })
   expect(settled(recovered.final)).toEqual(settled(reference.final))
 })
@@ -939,7 +923,6 @@ test('recover before and after the pop commit', async () => {
 
   const before = await recoverFrom(beforePop)
 
-  // The callee end runs once and pops once: one call-node exit, one caller result.
   expect(before.counts).toEqual({ calls: 0, work: 0 })
   expect(before.exits).toBe(1)
   expect(before.states.filter((state) => state.frames[0]?.node === 'done')).toHaveLength(2)
@@ -977,7 +960,6 @@ test('recover before and after the unwind commit', async () => {
 
   const before = await recoverFrom(beforeUnwind, true)
 
-  // The interrupted callee attempt replays, fails and unwinds to the caller's onError once.
   expect(before.counts).toEqual({ calls: 0, work: 1 })
   expect(before.exits).toBe(1)
   expect(settled(before.final)).toEqual(settled(reference.final))

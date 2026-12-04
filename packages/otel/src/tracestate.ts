@@ -3,17 +3,10 @@ import { logger } from './log.js'
 export type TracestateEntry = { key: string; value: string }
 
 const MAX_ENTRIES = 32
-// Also OTel's MAX_TRACE_STATE_LEN: hand TraceStateImpl a longer header and _parse bails
-// early, leaving the trace state *empty*. An untruncated header is dropped entirely
-// downstream, not clipped — so we truncate from the end ourselves (W3C §3.3.3).
 const MAX_HEADER_LENGTH = 512
 
-// Key: simple-key (lcalpha then up to 255 of lcalpha/DIGIT/_-*/) or
-// multi-tenant tenant@system form.
 const KEY_REGEX =
   /^[a-z][a-z0-9_\-*/]{0,255}$|^[a-z0-9][a-z0-9_\-*/]{0,240}@[a-z][a-z0-9_\-*/]{0,13}$/
-// Value: 1-256 chars from 0x20-0x7E excluding ',' (0x2C) and '=' (0x3D),
-// last char must not be a space.
 const VALUE_REGEX = /^[\x20-\x2b\x2d-\x3c\x3e-\x7e]{0,255}[\x21-\x2b\x2d-\x3c\x3e-\x7e]$/
 
 function isValidKey(key: string): boolean {
@@ -24,13 +17,6 @@ function isValidValue(value: string): boolean {
   return VALUE_REGEX.test(value)
 }
 
-/**
- * Format a W3C tracestate header value. Drops invalid members and duplicate keys (first
- * occurrence wins, matching `parseTracestate`), caps at 32 entries and 512 characters,
- * preserves order. Never throws.
- *
- * Truncation drops whole members, never mid-value, so the result is always a valid header.
- */
 export function formatTracestate(entries: Array<TracestateEntry>): string {
   const out: Array<string> = []
   const seen = new Set<string>()
@@ -68,10 +54,6 @@ export function formatTracestate(entries: Array<TracestateEntry>): string {
   return capped.join(',')
 }
 
-/**
- * Parse a W3C tracestate header value. Drops malformed members and duplicate
- * keys (keeping the first occurrence), caps at 32 entries. Never throws.
- */
 export function parseTracestate(header: string): Array<TracestateEntry> {
   const entries: Array<TracestateEntry> = []
   const seen = new Set<string>()

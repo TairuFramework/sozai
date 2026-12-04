@@ -23,7 +23,6 @@ export function apiKeyAuth(params: APIKeyAuthParams): AuthApplier {
 
 const controlCharacter = /\p{Cc}/u
 
-/** HTTP basic auth (RFC 7617), UTF-8 encoded. */
 export function basicAuth(params: BasicAuthParams): AuthApplier {
   const { username, password } = params
   if (username === '' || username.includes(':') || controlCharacter.test(username)) {

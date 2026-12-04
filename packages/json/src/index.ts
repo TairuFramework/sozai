@@ -1,6 +1,5 @@
 import { b64uFromUTF, b64uToUTF } from '@sozai/codec'
 
-/** Not a JSON.stringify drop-in: rejects non-finite numbers and lone surrogates. */
 export function canonicalize(value: unknown): string | undefined {
   return encodeMember(value, '', new Set())
 }
@@ -76,7 +75,6 @@ function coerceJSONMember(
       for (const name of Object.keys(value)) {
         const member = coerceJSONProperty(value, name, ancestors)
         if (member !== undefined) {
-          // Assignment would invoke the inherited __proto__ setter.
           Object.defineProperty(result, name, {
             value: member,
             enumerable: true,
@@ -142,7 +140,6 @@ function checkJSONValue(value: unknown, ancestors: Ancestors): boolean {
     }
 
     const descriptor = Object.getOwnPropertyDescriptor(value, name)
-    // Getters can return different values on later reads.
     if (!descriptor?.enumerable || !Object.hasOwn(descriptor, 'value')) {
       return false
     }
@@ -255,7 +252,6 @@ function encodeReferenceBody(
 
 function encodeArray(array: Array<unknown>, ancestors: Ancestors): string {
   const elements: Array<string> = []
-  // Array.prototype.map skips holes and would emit invalid JSON.
   for (let index = 0; index < array.length; index++) {
     elements.push(encodeMember(array[index], String(index), ancestors) ?? 'null')
   }
@@ -263,7 +259,6 @@ function encodeArray(array: Array<unknown>, ancestors: Ancestors): string {
 }
 
 function encodeObject(object: Record<string, unknown>, ancestors: Ancestors): string {
-  // Code-point sorting would violate RFC 8785 UTF-16 key ordering.
   const keys = Object.keys(object).sort()
   const members: Array<string> = []
   for (const key of keys) {
@@ -285,15 +280,12 @@ const PROTO_KEYS = new Set(['__proto__', 'constructor'])
 export type ProtoKeysMode = 'allow' | 'strip' | 'reject'
 
 export type ParseOptions = {
-  /** Non-finite limits must not disable the depth guard. */
   maxDepth?: number
-  /** Defaults to allow; use strip or reject before merging untrusted data into objects. */
   protoKeys?: ProtoKeysMode
 }
 
 export function parse<T = unknown>(json: string, options: ParseOptions = {}): T {
   const { maxDepth, protoKeys = 'allow' } = options
-  // NaN and Infinity must not disable the depth guard.
   checkDepth(json, Number.isFinite(maxDepth) ? Math.floor(maxDepth as number) : DEFAULT_MAX_DEPTH)
   if (protoKeys === 'allow') {
     return JSON.parse(json) as T
@@ -338,7 +330,6 @@ function checkDepth(json: string, maxDepth: number): void {
   }
 }
 
-/** Reject undefined results to prevent silently encoding an empty string downstream. */
 export function canonicalStringify(value: unknown): string {
   const serialized = canonicalize(value)
   if (serialized === undefined) {
@@ -347,7 +338,6 @@ export function canonicalStringify(value: unknown): string {
   return serialized
 }
 
-/** Disabling canonicalization silently converts NaN and Infinity to null. */
 export function b64uFromJSON(value: Record<string, unknown>, canonicalize = true): string {
   return b64uFromUTF(canonicalize ? canonicalStringify(value) : JSON.stringify(value))
 }

@@ -1,10 +1,8 @@
-//! Shared base64 machinery for the [`crate::base64`] and [`crate::base64url`] modules.
 
 use std::fmt;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DecodeOptions {
-    /// Disabling strict validation permits up to 16 distinct encodings of the same bytes.
     pub strict: bool,
 }
 

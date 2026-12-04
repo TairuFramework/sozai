@@ -117,7 +117,6 @@ export async function checkTarget(params: {
     }
     return
   }
-  // Numeric hosts must not escape literal validation through DNS resolution.
   if (
     hostname === '' ||
     /^[0-9.]+$/.test(hostname) ||

@@ -41,9 +41,7 @@ import { popFrame } from './unwind.js'
 import type { Scope } from './value.js'
 
 export type FlowRunnerParams = {
-  /** Definition snapshots by frame index; empty until `prepare` runs for resume and recover. */
   definitions: Array<FlowDefinition>
-  /** Lazy phase run before the first transition: resolves and checks the frame definitions. */
   prepare?: (state: RunState) => Promise<Array<FlowDefinition>>
   initial: RunState
   mode: 'start' | 'resume' | 'recover'
@@ -51,7 +49,6 @@ export type FlowRunnerParams = {
   parentContext?: StartParams['parentContext']
   event?: ResumeEvent | { type: 'retry' }
   kinds: Map<string, NodeKind>
-  /** Resolves, snapshots and validates referenced flows before a push. */
   references: ReferenceService
   validatorFor: (schema: Schema, strict?: boolean) => Validator<unknown>
   options: FlowGraphOptions
@@ -67,7 +64,6 @@ type ApplyResultParams = {
   staged: Scope
   nodeID: string
   resumed: boolean
-  /** Flow snapshot prepared by the executor for a `push` or `replace` result. */
   prepared?: PreparedFlow
 }
 
@@ -92,7 +88,6 @@ export class FlowRunner {
   #segmentContext: StartParams['parentContext']
   #failedSpan?: Span
   #segmentEnded = false
-  /** Error type of the last lazy preparation when it rejected; cleared by a later successful one. */
   #prepareFailure?: string
   #runSignal: AbortSignal
   #executor: NodeExecutor
@@ -188,19 +183,16 @@ export class FlowRunner {
     this.#executor = new NodeExecutor({ runner: this })
   }
 
-  /** Definition snapshots by frame index. */
   get definitions(): Array<FlowDefinition> {
     return this.#definitions
   }
 
-  /** Definition snapshot of the active (top) frame. */
   get activeDefinition(): FlowDefinition {
     const index = topIndex(this.#state)
 
     return required(this.#definitions[index], ['frames', index, 'flow'])
   }
 
-  /** Replace the definition snapshots together with a stack change. */
   replaceDefinitions(definitions: Array<FlowDefinition>): void {
     this.#definitions = definitions
   }
@@ -265,10 +257,6 @@ export class FlowRunner {
     return this.#runSignal
   }
 
-  /**
-   * Run the lazy preparation phase until it succeeds; nothing is committed when it fails. An
-   * aborted run skips it, or ignores its rejection, and the drive loop commits `aborted`.
-   */
   async prepare(): Promise<void> {
     const prepare = this.#prepare
 
@@ -283,10 +271,8 @@ export class FlowRunner {
         return
       }
 
-      // `error.type` is set when the segment ends, so a later successful retry leaves none.
       this.#prepareFailure = defaultMeta(error).type
 
-      // As on node spans, exceptions may carry private data and are recorded only when allowed.
       if (this.#options.recordErrorMessages) {
         this.#segment.recordException(error instanceof Error ? error : new Error(String(error)))
       }
@@ -298,7 +284,6 @@ export class FlowRunner {
     this.#prepareFailure = undefined
   }
 
-  /** End the segment span without committing; it is an error when the last preparation failed. */
   end(): void {
     if (this.#segmentEnded) {
       return
@@ -358,10 +343,6 @@ export class FlowRunner {
     }
   }
 
-  /**
-   * Stop the segment without committing, like a process interruption: close the failed node span
-   * and mark the segment with the error type, then rethrow. The committed state stays as it was.
-   */
   interrupt(error: Error): never {
     this.closeFailedSpan((span) => {
       span?.setStatus({ code: SpanStatusCode.ERROR })
@@ -467,7 +448,6 @@ export class FlowRunner {
     if ('next' in result) {
       frame.node = result.next
     } else if ('end' in result && topIndex(next) > 0) {
-      // The callee's end step and the pop are one commit.
       return popFrame({
         runner: this,
         state: next,
@@ -505,7 +485,6 @@ export class FlowRunner {
   #push(params: { next: RunState; result: PushResult; prepared: PreparedFlow }): RunState {
     const { next, result, prepared } = params
 
-    // The caller keeps attempts[callerNode] (without retryAt) for call retries.
     next.frames.push({
       flow: prepared.pin,
       node: prepared.definition.start,
@@ -519,7 +498,6 @@ export class FlowRunner {
 
     this.#definitions = [...this.#definitions, prepared.definition]
 
-    // No node:enter here: the drive loop fires it when the callee start runs.
     return this.commit(next)
   }
 
@@ -533,7 +511,6 @@ export class FlowRunner {
     const index = topIndex(next)
     const { continuation } = top(next)
 
-    // A fresh frame keeps the replaced frame's continuation; a root goto repins the root.
     next.frames[index] = {
       flow: prepared.pin,
       node: prepared.definition.start,
@@ -548,14 +525,12 @@ export class FlowRunner {
     this.#definitions = [...this.#definitions.slice(0, index), prepared.definition]
 
     if (index === 0) {
-      // The segment span describes the root flow, which a root goto repins.
       this.#segment.setAttribute('flow.id', prepared.pin.id)
       this.#segment.setAttribute('flow.version', prepared.pin.version)
     }
 
     const saved = this.commit(next)
 
-    // The drive loop fires node:enter when the target start runs.
     this.#events.fire('node:exit', { node: nodeID, runState: saved })
 
     return saved
@@ -590,12 +565,10 @@ export class FlowRunner {
         busy = true
 
         try {
-          // Runs outside the generator so a rejection leaves the run retryable.
           await withActiveContext(segmentContext, prepare)
 
           const result = await withActiveContext(segmentContext, () => iterator.next())
 
-          // A finished generator yields no value, for example after a rejected step.
           return result.done && result.value === undefined
             ? { done: true, value: getState() }
             : result

@@ -87,7 +87,6 @@ test('spans form a parented tree and resume links to origin without payloads', a
   })
 
   for await (const _state of resumed) {
-    /* drain */
   }
 
   const spans = exporter.getFinishedSpans()
@@ -681,7 +680,6 @@ test('a failed prepare keeps the segment open; return() ends it as ERROR with er
   expect(resumeSegments()).toHaveLength(1)
   expect(segment?.status.code).toBe(SpanStatusCode.ERROR)
   expect(segment?.attributes['error.type']).toBe('FlowReferenceError')
-  // Like node spans, the exception itself is recorded only with recordErrorMessages.
   expect(segment?.events).toEqual([])
   expect(run.getState()).toEqual(runState)
 })
@@ -855,7 +853,6 @@ test('a disposed validator cache mid-run closes the node span and can be recover
   await expect(
     (async () => {
       for await (const _state of run) {
-        /* drain */
       }
     })(),
   ).rejects.toThrow(FlowGraphValidatorsError)
@@ -883,7 +880,6 @@ test('a disposed validator cache mid-run closes the node span and can be recover
   })
 
   for await (const _state of recovered) {
-    /* drain */
   }
 
   expect(recovered.getState().status).toBe('ended')

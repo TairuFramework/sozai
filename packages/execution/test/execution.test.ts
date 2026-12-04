@@ -72,7 +72,6 @@ describe('Execution', () => {
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('test')
 
-      // Aborting external signal should abort execution
       externalController.abort('external abort')
       expect(execution.isAborted).toBe(true)
     })
@@ -93,7 +92,6 @@ describe('Execution', () => {
         const execution = new Execution(() => Promise.resolve('ok'), { timeout: 1000 })
         const result = await execution
         expect(result.isOK()).toBe(true)
-        // A leaked timer would still be pending; after settle none should remain.
         expect(vi.getTimerCount()).toBe(0)
       } finally {
         vi.useRealTimers()
@@ -335,7 +333,6 @@ describe('Execution', () => {
 
       const result = await execution.execute()
       expect(result.isError()).toBe(true)
-      // The toError factory must pass an Error cause through, not re-wrap it in AbortInterruption.
       expect(result.error).toBe(error)
     })
 
@@ -394,7 +391,6 @@ describe('Execution', () => {
       const execute = vi.fn(() => new Promise((resolve) => setTimeout(() => resolve('test'), 100)))
       const execution = new Execution(execute, { signal: externalController.signal })
 
-      // Abort external signal
       externalController.abort('external abort')
 
       const result = await execution
@@ -421,7 +417,6 @@ describe('Execution', () => {
         timeout: 50,
       })
 
-      // Abort external signal before timeout
       externalController.abort('external abort')
 
       const result = await execution
@@ -528,11 +523,9 @@ describe('Execution', () => {
         return secondExecute
       })
 
-      // Neither execution should have been called yet
       expect(firstExecute).not.toHaveBeenCalled()
       expect(secondExecute).not.toHaveBeenCalled()
 
-      // Only when we consume the chained execution should both execute
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('second')
@@ -560,10 +553,8 @@ describe('Execution', () => {
         return secondExecute
       })
 
-      // No execution should happen yet
       expect(executionOrder).toEqual([])
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('second')
@@ -577,17 +568,14 @@ describe('Execution', () => {
 
       const secondExecute = vi.fn(() => Promise.resolve('second'))
       const chainedExecution = firstExecution.next((result) => {
-        // The chain function is called and should receive the error result
         expect(result.isError()).toBe(true)
         expect(result.error).toBe(error)
         return secondExecute
       })
 
-      // Neither should be called yet
       expect(firstExecute).not.toHaveBeenCalled()
       expect(secondExecute).not.toHaveBeenCalled()
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('second')
@@ -607,7 +595,6 @@ describe('Execution', () => {
         return secondExecute
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBe(secondError)
@@ -622,13 +609,11 @@ describe('Execution', () => {
 
       const secondExecute = vi.fn(() => Promise.resolve('second'))
       const chainedExecution = firstExecution.next((result) => {
-        // The chain function is called and should receive the error result
         expect(result.isError()).toBe(true)
         expect(result.error).toBe(error)
         return secondExecute
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('second')
@@ -648,7 +633,6 @@ describe('Execution', () => {
         return secondExecute
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBe(secondError)
@@ -675,12 +659,10 @@ describe('Execution', () => {
           return thirdExecute
         })
 
-      // No execution should happen yet
       expect(firstExecute).not.toHaveBeenCalled()
       expect(secondExecute).not.toHaveBeenCalled()
       expect(thirdExecute).not.toHaveBeenCalled()
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('third')
@@ -697,12 +679,10 @@ describe('Execution', () => {
       const chainedExecution = firstExecution.next(async (result) => {
         expect(result.isOK()).toBe(true)
         expect(result.value).toBe('first')
-        // Simulate some async work
         await new Promise((resolve) => setTimeout(resolve, 10))
         return secondExecute
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('second')
@@ -721,7 +701,6 @@ describe('Execution', () => {
         return Promise.resolve(secondExecute)
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('second')
@@ -742,7 +721,6 @@ describe('Execution', () => {
         return secondExecute
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('second')
@@ -763,10 +741,8 @@ describe('Execution', () => {
         return secondExecute
       })
 
-      // Create a new execution with timeout from the chained result
       const timedExecution = new Execution(() => chainedExecution, { timeout: 50 })
 
-      // Execute the timed chain
       const result = await timedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBeInstanceOf(TimeoutInterruption)
@@ -780,20 +756,17 @@ describe('Execution', () => {
 
       const secondExecute = vi.fn(() => Promise.resolve('second'))
       const chainedExecution = firstExecution.next((result) => {
-        // The chain function is called and should receive the abort result
         expect(result.isError()).toBe(true)
         expect(result.error).toBeInstanceOf(AbortInterruption)
         return secondExecute
       })
 
-      // Abort the first execution before consuming
       firstExecution.abort('test abort')
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('second')
-      expect(firstExecute).not.toHaveBeenCalled() // Not called because execution was aborted before starting
+      expect(firstExecute).not.toHaveBeenCalled()
       expect(secondExecute).toHaveBeenCalledTimes(1)
     })
 
@@ -803,20 +776,17 @@ describe('Execution', () => {
 
       const secondExecute = vi.fn(() => Promise.resolve('second'))
       const chainedExecution = firstExecution.next((result) => {
-        // The chain function is called and should receive the cancel result
         expect(result.isError()).toBe(true)
         expect(result.error).toBeInstanceOf(CancelInterruption)
         return secondExecute
       })
 
-      // Cancel the first execution before consuming
       firstExecution.cancel('test cancel')
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('second')
-      expect(firstExecute).not.toHaveBeenCalled() // Not called because execution was canceled before starting
+      expect(firstExecute).not.toHaveBeenCalled()
       expect(secondExecute).toHaveBeenCalledTimes(1)
     })
 
@@ -826,20 +796,17 @@ describe('Execution', () => {
 
       const secondExecute = vi.fn(() => Promise.resolve('second'))
       const chainedExecution = firstExecution.next((result) => {
-        // The chain function is called and should receive the dispose result
         expect(result.isError()).toBe(true)
         expect(result.error).toBeInstanceOf(DisposeInterruption)
         return secondExecute
       })
 
-      // Dispose the first execution before consuming
       await firstExecution[Symbol.asyncDispose]()
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('second')
-      expect(firstExecute).not.toHaveBeenCalled() // Not called because execution was disposed before starting
+      expect(firstExecute).not.toHaveBeenCalled()
       expect(secondExecute).toHaveBeenCalledTimes(1)
     })
 
@@ -847,22 +814,18 @@ describe('Execution', () => {
       const firstExecute = vi.fn(() => Promise.resolve('first'))
       const firstExecution = new Execution(firstExecute)
 
-      // Abort the execution first
       firstExecution.abort('test abort')
 
       const secondExecute = vi.fn(() => Promise.resolve('second'))
       const chainedExecution = firstExecution.next((result) => {
-        // The chain function should be called and receive the abort result
         expect(result.isError()).toBe(true)
         expect(result.error).toBeInstanceOf(AbortInterruption)
         return secondExecute
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('second')
-      // Not called because execution was aborted before starting
       expect(firstExecute).not.toHaveBeenCalled()
       expect(secondExecute).toHaveBeenCalledTimes(1)
     })
@@ -878,7 +841,6 @@ describe('Execution', () => {
         return () => Promise.resolve(Result.error(chainError))
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBe(chainError)
@@ -898,7 +860,6 @@ describe('Execution', () => {
         return () => secondExecution
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('second')
@@ -919,7 +880,6 @@ describe('Execution', () => {
         return () => secondExecution
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBe(chainError)
@@ -948,11 +908,9 @@ describe('Execution', () => {
         return errorHandler
       })
 
-      // Neither execution should have been called yet
       expect(firstExecute).not.toHaveBeenCalled()
       expect(errorHandler).not.toHaveBeenCalled()
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('recovered')
@@ -966,12 +924,10 @@ describe('Execution', () => {
 
       const errorHandler = vi.fn(() => Promise.resolve('recovered'))
       const chainedExecution = firstExecution.ifError(() => {
-        // This should not be called
         expect(true).toBe(false)
         return errorHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('success')
@@ -991,7 +947,6 @@ describe('Execution', () => {
         return errorHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBe(secondError)
@@ -1010,7 +965,6 @@ describe('Execution', () => {
         return errorHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('recovered')
@@ -1030,7 +984,6 @@ describe('Execution', () => {
         return errorHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBe(secondError)
@@ -1042,7 +995,6 @@ describe('Execution', () => {
       const firstExecute = vi.fn(() => Promise.resolve('success'))
       const firstExecution = new Execution(firstExecute)
 
-      // Abort the execution
       firstExecution.abort('test abort')
 
       const errorHandler = vi.fn(() => Promise.resolve('recovered'))
@@ -1051,11 +1003,10 @@ describe('Execution', () => {
         return errorHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('recovered')
-      expect(firstExecute).not.toHaveBeenCalled() // Not called because execution was aborted before starting
+      expect(firstExecute).not.toHaveBeenCalled()
       expect(errorHandler).toHaveBeenCalledTimes(1)
     })
 
@@ -1063,7 +1014,6 @@ describe('Execution', () => {
       const firstExecute = vi.fn(() => Promise.resolve('success'))
       const firstExecution = new Execution(firstExecute)
 
-      // Cancel the execution
       firstExecution.cancel('test cancel')
 
       const errorHandler = vi.fn(() => Promise.resolve('recovered'))
@@ -1072,11 +1022,10 @@ describe('Execution', () => {
         return errorHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('recovered')
-      expect(firstExecute).not.toHaveBeenCalled() // Not called because execution was canceled before starting
+      expect(firstExecute).not.toHaveBeenCalled()
       expect(errorHandler).toHaveBeenCalledTimes(1)
     })
 
@@ -1084,7 +1033,6 @@ describe('Execution', () => {
       const firstExecute = vi.fn(() => Promise.resolve('success'))
       const firstExecution = new Execution(firstExecute)
 
-      // Dispose the execution
       await firstExecution[Symbol.asyncDispose]()
 
       const errorHandler = vi.fn(() => Promise.resolve('recovered'))
@@ -1093,11 +1041,10 @@ describe('Execution', () => {
         return errorHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('recovered')
-      expect(firstExecute).not.toHaveBeenCalled() // Not called because execution was disposed before starting
+      expect(firstExecute).not.toHaveBeenCalled()
       expect(errorHandler).toHaveBeenCalledTimes(1)
     })
 
@@ -1113,7 +1060,6 @@ describe('Execution', () => {
         return errorHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('recovered')
@@ -1140,7 +1086,6 @@ describe('Execution', () => {
           return secondErrorHandler
         })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('recovered')
@@ -1157,12 +1102,10 @@ describe('Execution', () => {
       const chainedExecution = firstExecution.ifError(async (error) => {
         expect(error).toBeInstanceOf(Error)
         expect(error.message).toBe('first error')
-        // Simulate some async work
         await new Promise((resolve) => setTimeout(resolve, 10))
         return errorHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('recovered')
@@ -1181,7 +1124,6 @@ describe('Execution', () => {
         return Promise.resolve(errorHandler)
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('recovered')
@@ -1200,7 +1142,6 @@ describe('Execution', () => {
         return { execute: errorHandler }
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('recovered')
@@ -1221,7 +1162,6 @@ describe('Execution', () => {
         return { execute: errorHandler, timeout: 50 }
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBeInstanceOf(TimeoutInterruption)
@@ -1242,7 +1182,6 @@ describe('Execution', () => {
         return () => secondExecution
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('recovered')
@@ -1263,7 +1202,6 @@ describe('Execution', () => {
         return () => secondExecution
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBe(secondError)
@@ -1295,7 +1233,6 @@ describe('Execution', () => {
         return errorHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('recovered')
@@ -1326,7 +1263,6 @@ describe('Execution', () => {
         return errorHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('recovered')
@@ -1344,7 +1280,6 @@ describe('Execution', () => {
         return null
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBeInstanceOf(Error)
@@ -1361,10 +1296,9 @@ describe('Execution', () => {
       const chainedExecution = firstExecution.ifError((error) => {
         expect(error).toBeInstanceOf(Error)
         expect(error.message).toBe('first error')
-        return null // Return null instead of undefined to avoid the signal issue
+        return null
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBeInstanceOf(Error)
@@ -1407,7 +1341,6 @@ describe('Execution', () => {
           return thirdExecute
         })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('recovered')
@@ -1456,7 +1389,6 @@ describe('Execution', () => {
           return thirdExecute
         })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('final')
@@ -1479,10 +1411,8 @@ describe('Execution', () => {
         return errorHandler
       })
 
-      // Create a new execution with timeout from the chained result
       const timedExecution = new Execution(() => chainedExecution, { timeout: 50 })
 
-      // Execute the timed chain
       const result = await timedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBeInstanceOf(TimeoutInterruption)
@@ -1501,15 +1431,13 @@ describe('Execution', () => {
         return errorHandler
       })
 
-      // Abort the chained execution before consuming
       chainedExecution.abort('test abort')
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBeInstanceOf(AbortInterruption)
-      expect(firstExecute).not.toHaveBeenCalled() // Not called because execution was aborted
-      expect(errorHandler).not.toHaveBeenCalled() // Not called because execution was aborted
+      expect(firstExecute).not.toHaveBeenCalled()
+      expect(errorHandler).not.toHaveBeenCalled()
     })
 
     test('handles cancel in error handler execution', async () => {
@@ -1523,15 +1451,13 @@ describe('Execution', () => {
         return errorHandler
       })
 
-      // Cancel the chained execution before consuming
       chainedExecution.cancel('test cancel')
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBeInstanceOf(CancelInterruption)
       expect(firstExecute).not.toHaveBeenCalled()
-      expect(errorHandler).not.toHaveBeenCalled() // Not called because execution was canceled
+      expect(errorHandler).not.toHaveBeenCalled()
     })
 
     test('handles dispose in error handler execution', async () => {
@@ -1544,15 +1470,13 @@ describe('Execution', () => {
         return errorHandler
       })
 
-      // Dispose the chained execution before consuming
       await chainedExecution[Symbol.asyncDispose]()
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBeInstanceOf(DisposeInterruption)
       expect(firstExecute).not.toHaveBeenCalled()
-      expect(errorHandler).not.toHaveBeenCalled() // Not called because execution was disposed
+      expect(errorHandler).not.toHaveBeenCalled()
     })
   })
 
@@ -1567,11 +1491,9 @@ describe('Execution', () => {
         return okHandler
       })
 
-      // Neither execution should have been called yet
       expect(firstExecute).not.toHaveBeenCalled()
       expect(okHandler).not.toHaveBeenCalled()
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('second')
@@ -1585,12 +1507,10 @@ describe('Execution', () => {
 
       const okHandler = vi.fn(() => Promise.resolve('second'))
       const chainedExecution = firstExecution.ifOK(() => {
-        // This should not be called
         expect(true).toBe(false)
         return okHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBeInstanceOf(Error)
@@ -1610,7 +1530,6 @@ describe('Execution', () => {
         return okHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBe(secondError)
@@ -1628,7 +1547,6 @@ describe('Execution', () => {
         return okHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('second')
@@ -1646,7 +1564,6 @@ describe('Execution', () => {
         return okHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('second')
@@ -1658,17 +1575,14 @@ describe('Execution', () => {
       const firstExecute = vi.fn(() => Promise.resolve('first'))
       const firstExecution = new Execution(firstExecute)
 
-      // Abort the execution
       firstExecution.abort('test abort')
 
       const okHandler = vi.fn(() => Promise.resolve('second'))
       const chainedExecution = firstExecution.ifOK(() => {
-        // Should not be called
         expect(true).toBe(false)
         return okHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBeInstanceOf(AbortInterruption)
@@ -1680,17 +1594,14 @@ describe('Execution', () => {
       const firstExecute = vi.fn(() => Promise.resolve('first'))
       const firstExecution = new Execution(firstExecute)
 
-      // Cancel the execution
       firstExecution.cancel('test cancel')
 
       const okHandler = vi.fn(() => Promise.resolve('second'))
       const chainedExecution = firstExecution.ifOK(() => {
-        // Should not be called
         expect(true).toBe(false)
         return okHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBeInstanceOf(CancelInterruption)
@@ -1702,17 +1613,14 @@ describe('Execution', () => {
       const firstExecute = vi.fn(() => Promise.resolve('first'))
       const firstExecution = new Execution(firstExecute)
 
-      // Dispose the execution
       await firstExecution[Symbol.asyncDispose]()
 
       const okHandler = vi.fn(() => Promise.resolve('second'))
       const chainedExecution = firstExecution.ifOK(() => {
-        // Should not be called
         expect(true).toBe(false)
         return okHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBeInstanceOf(DisposeInterruption)
@@ -1728,12 +1636,10 @@ describe('Execution', () => {
 
       const okHandler = vi.fn(() => Promise.resolve('second'))
       const chainedExecution = firstExecution.ifOK(() => {
-        // Should not be called
         expect(true).toBe(false)
         return okHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBeInstanceOf(TimeoutInterruption)
@@ -1758,7 +1664,6 @@ describe('Execution', () => {
           return thirdHandler
         })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('third')
@@ -1778,7 +1683,6 @@ describe('Execution', () => {
         return okHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('second')
@@ -1796,7 +1700,6 @@ describe('Execution', () => {
         return Promise.resolve(okHandler)
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('second')
@@ -1814,7 +1717,6 @@ describe('Execution', () => {
         return { execute: okHandler }
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('second')
@@ -1834,7 +1736,6 @@ describe('Execution', () => {
         return { execute: okHandler, timeout: 50 }
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBeInstanceOf(TimeoutInterruption)
@@ -1854,7 +1755,6 @@ describe('Execution', () => {
         return () => secondExecution
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('second')
@@ -1874,7 +1774,6 @@ describe('Execution', () => {
         return () => secondExecution
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBe(secondError)
@@ -1901,7 +1800,6 @@ describe('Execution', () => {
         return okHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('second')
@@ -1927,7 +1825,6 @@ describe('Execution', () => {
         return okHandler
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('second')
@@ -1944,7 +1841,6 @@ describe('Execution', () => {
         return null
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('first')
@@ -1957,10 +1853,9 @@ describe('Execution', () => {
 
       const chainedExecution = firstExecution.ifOK((value) => {
         expect(value).toBe('first')
-        return null // Return null instead of undefined to avoid the signal issue
+        return null
       })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('first')
@@ -1998,7 +1893,6 @@ describe('Execution', () => {
           return thirdHandler
         })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('third')
@@ -2040,7 +1934,6 @@ describe('Execution', () => {
           return thirdHandler
         })
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isOK()).toBe(true)
       expect(result.value).toBe('third')
@@ -2062,10 +1955,8 @@ describe('Execution', () => {
         return okHandler
       })
 
-      // Create a new execution with timeout from the chained result
       const timedExecution = new Execution(() => chainedExecution, { timeout: 50 })
 
-      // Execute the timed chain
       const result = await timedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBeInstanceOf(TimeoutInterruption)
@@ -2083,15 +1974,13 @@ describe('Execution', () => {
         return okHandler
       })
 
-      // Abort the chained execution before consuming
       chainedExecution.abort('test abort')
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBeInstanceOf(AbortInterruption)
-      expect(firstExecute).not.toHaveBeenCalled() // Not called because execution was aborted
-      expect(okHandler).not.toHaveBeenCalled() // Not called because execution was aborted
+      expect(firstExecute).not.toHaveBeenCalled()
+      expect(okHandler).not.toHaveBeenCalled()
     })
 
     test('handles cancel in ok handler execution', async () => {
@@ -2104,15 +1993,13 @@ describe('Execution', () => {
         return okHandler
       })
 
-      // Cancel the chained execution before consuming
       chainedExecution.cancel('test cancel')
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBeInstanceOf(CancelInterruption)
       expect(firstExecute).not.toHaveBeenCalled()
-      expect(okHandler).not.toHaveBeenCalled() // Not called because execution was canceled
+      expect(okHandler).not.toHaveBeenCalled()
     })
 
     test('handles dispose in ok handler execution', async () => {
@@ -2125,15 +2012,13 @@ describe('Execution', () => {
         return okHandler
       })
 
-      // Dispose the chained execution before consuming
       await chainedExecution[Symbol.asyncDispose]()
 
-      // Execute the chain
       const result = await chainedExecution
       expect(result.isError()).toBe(true)
       expect(result.error).toBeInstanceOf(DisposeInterruption)
       expect(firstExecute).not.toHaveBeenCalled()
-      expect(okHandler).not.toHaveBeenCalled() // Not called because execution was disposed
+      expect(okHandler).not.toHaveBeenCalled()
     })
   })
 
@@ -2158,7 +2043,7 @@ describe('Execution', () => {
 
       expect(executeResult.isOK()).toBe(directResult.isOK())
       expect(executeResult.value).toBe(directResult.value)
-      expect(execute).toHaveBeenCalledTimes(1) // execute() reuses the same execution
+      expect(execute).toHaveBeenCalledTimes(1)
     })
 
     test('handles execute function that throws', async () => {
@@ -2271,7 +2156,7 @@ describe('Execution', () => {
       expect(result2.value).toBe('test')
       expect(result3.isOK()).toBe(true)
       expect(result3.value).toBe('test')
-      expect(execute).toHaveBeenCalledTimes(1) // execute() reuses the same execution
+      expect(execute).toHaveBeenCalledTimes(1)
     })
 
     test('works with complex return types', async () => {
@@ -2435,13 +2320,11 @@ describe('Execution', () => {
       const execute = vi.fn(() => Promise.resolve('test'))
       const execution = new Execution(execute)
 
-      // Execute once
       const result1 = await execution.execute()
       expect(result1.isOK()).toBe(true)
       expect(execution.isAborted).toBe(false)
       expect(execution.isInterrupted).toBe(false)
 
-      // Execute again - state should be preserved
       const result2 = await execution.execute()
       expect(result2.isOK()).toBe(true)
       expect(execution.isAborted).toBe(false)
@@ -2452,10 +2335,8 @@ describe('Execution', () => {
       const execute = vi.fn(() => Promise.resolve('test'))
       const execution = new Execution(execute)
 
-      // Interrupt the execution
       execution.abort('test abort')
 
-      // Execute after interruption
       const result = await execution.execute()
       expect(result.isError()).toBe(true)
       expect(result.error).toBeInstanceOf(AbortInterruption)
@@ -2539,7 +2420,6 @@ describe('Execution', () => {
         return secondExecute
       })
 
-      // Create a new execution with timeout from the chained result
       const timedExecution = new Execution(() => chainedExecution, { timeout: 50 })
 
       const result = await timedExecution.execute()
@@ -2797,7 +2677,6 @@ describe('Execution', () => {
         return secondExecute
       })
 
-      // Abort the chained execution before iterating
       chainedExecution.abort('test abort')
 
       const results: Array<Result<unknown, Error | Interruption>> = []
@@ -2813,7 +2692,7 @@ describe('Execution', () => {
       expect(results[1].error).toBeInstanceOf(AbortInterruption)
       expect(results[1].error?.cause).toBe('test abort')
       expect(firstExecute).not.toHaveBeenCalled()
-      expect(secondExecute).not.toHaveBeenCalled() // Not called because execution was aborted
+      expect(secondExecute).not.toHaveBeenCalled()
     })
 
     test('yields timeout interruption results in chain', async () => {
@@ -2829,7 +2708,6 @@ describe('Execution', () => {
         return secondExecute
       })
 
-      // Create a new execution with timeout from the chained result
       const timedExecution = new Execution(() => chainedExecution, { timeout: 50 })
 
       const results: Array<Result<unknown, Error | Interruption>> = []
@@ -2856,7 +2734,6 @@ describe('Execution', () => {
         return secondExecute
       })
 
-      // Cancel the chained execution before iterating
       chainedExecution.cancel('test cancel')
 
       const results: Array<Result<unknown, Error | Interruption>> = []
@@ -2872,7 +2749,7 @@ describe('Execution', () => {
       expect(results[1].error).toBeInstanceOf(CancelInterruption)
       expect(results[1].error?.cause).toBe('test cancel')
       expect(firstExecute).not.toHaveBeenCalled()
-      expect(secondExecute).not.toHaveBeenCalled() // Not called because execution was canceled
+      expect(secondExecute).not.toHaveBeenCalled()
     })
 
     test('yields dispose interruption results in chain', async () => {
@@ -2886,7 +2763,6 @@ describe('Execution', () => {
         return secondExecute
       })
 
-      // Dispose the chained execution before iterating
       await chainedExecution[Symbol.asyncDispose]()
 
       const results: Array<Result<unknown, Error | Interruption>> = []
@@ -2981,7 +2857,6 @@ describe('Execution', () => {
       const firstExecute = vi.fn(() => Promise.resolve('step 1'))
       let currentExecution: Execution<unknown, Error> = new Execution(firstExecute)
 
-      // Create a deep chain of 5 executions
       for (let i = 2; i <= 5; i++) {
         const nextExecute = vi.fn(() => Promise.resolve(`step ${i}`))
         currentExecution = currentExecution.next((result) => {
@@ -3191,7 +3066,7 @@ describe('Execution', () => {
       for await (const result of chainedExecution) {
         results.push(result)
         count++
-        if (count === 2) break // Break after second result
+        if (count === 2) break
       }
 
       expect(results).toHaveLength(2)
@@ -3239,7 +3114,7 @@ describe('Execution', () => {
       const chainedExecution = firstExecution.next((result) => {
         expect(result.isOK()).toBe(true)
         expect(result.value).toBe('first')
-        return null // Return null to stop the chain
+        return null
       })
 
       const results: Array<Result<unknown, Error | Interruption>> = []
@@ -3260,7 +3135,7 @@ describe('Execution', () => {
       const chainedExecution = firstExecution.ifError((error) => {
         expect(error).toBeInstanceOf(Error)
         expect(error.message).toBe('first error')
-        return null // Return null to stop the chain
+        return null
       })
 
       const results: Array<Result<unknown, Error | Interruption>> = []
@@ -3281,7 +3156,7 @@ describe('Execution', () => {
 
       const chainedExecution = firstExecution.ifOK((value) => {
         expect(value).toBe('first')
-        return null // Return null to stop the chain
+        return null
       })
 
       const results: Array<Result<unknown, Error | Interruption>> = []
@@ -3468,7 +3343,6 @@ describe('Execution', () => {
         return secondExecute
       })
 
-      // Abort the chained execution before generating
       chainedExecution.abort('test abort')
 
       const results: Array<Result<unknown, Error | Interruption>> = []
@@ -3501,7 +3375,6 @@ describe('Execution', () => {
         return secondExecute
       })
 
-      // Create a new execution with timeout from the chained result
       const timedExecution = new Execution(() => chainedExecution, { timeout: 50 })
 
       const results: Array<Result<unknown, Error | Interruption>> = []
@@ -3541,7 +3414,7 @@ describe('Execution', () => {
       for await (const result of generator) {
         results.push(result)
         count++
-        if (count === 2) break // Break after second result
+        if (count === 2) break
       }
 
       expect(results).toHaveLength(2)
@@ -3590,7 +3463,7 @@ describe('Execution', () => {
       const chainedExecution = firstExecution.next((result) => {
         expect(result.isOK()).toBe(true)
         expect(result.value).toBe('first')
-        return null // Return null to stop the chain
+        return null
       })
 
       const results: Array<Result<unknown, Error | Interruption>> = []
@@ -3612,7 +3485,7 @@ describe('Execution', () => {
       const chainedExecution = firstExecution.ifError((error) => {
         expect(error).toBeInstanceOf(Error)
         expect(error.message).toBe('first error')
-        return null // Return null to stop the chain
+        return null
       })
 
       const results: Array<Result<unknown, Error | Interruption>> = []
@@ -3634,7 +3507,7 @@ describe('Execution', () => {
 
       const chainedExecution = firstExecution.ifOK((value) => {
         expect(value).toBe('first')
-        return null // Return null to stop the chain
+        return null
       })
 
       const results: Array<Result<unknown, Error | Interruption>> = []
@@ -3653,7 +3526,6 @@ describe('Execution', () => {
       const firstExecute = vi.fn(() => Promise.resolve('step 1'))
       let currentExecution: Execution<unknown, Error> = new Execution(firstExecute)
 
-      // Create a deep chain of 5 executions
       for (let i = 2; i <= 5; i++) {
         const nextExecute = vi.fn(() => Promise.resolve(`step ${i}`))
         currentExecution = currentExecution.next((result) => {
@@ -4131,7 +4003,6 @@ describe('Execution', () => {
         return secondExecute
       })
 
-      // Generate multiple times
       const generator1 = chainedExecution.generate<unknown, Error>()
       const generator2 = chainedExecution.generate<unknown, Error>()
 
@@ -4158,8 +4029,8 @@ describe('Execution', () => {
       expect(results2[1].isOK()).toBe(true)
       expect(results2[1].value).toBe('second')
 
-      expect(firstExecute).toHaveBeenCalledTimes(1) // Same execution instance
-      expect(secondExecute).toHaveBeenCalledTimes(1) // Same execution instance
+      expect(firstExecute).toHaveBeenCalledTimes(1)
+      expect(secondExecute).toHaveBeenCalledTimes(1)
     })
   })
 })

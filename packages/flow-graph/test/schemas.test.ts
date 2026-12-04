@@ -118,7 +118,6 @@ test('a suspend schema compiles once across suspend and a round-tripped resume',
   })
 
   for await (const _state of resumed) {
-    /* drain */
   }
 
   expect(resumed.getState().status).toBe('ended')

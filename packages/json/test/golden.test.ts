@@ -8,7 +8,6 @@ import { canonicalStringify } from '../src/index.js'
 
 const dir = dirname(fileURLToPath(import.meta.url))
 
-// IEEE 754 hex preserves negative zero and non-finite inputs across JSON readers.
 const appendixB: Array<[string, string | null]> = [
   ['0000000000000000', '0'],
   ['8000000000000000', '0'],

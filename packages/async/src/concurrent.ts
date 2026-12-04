@@ -2,16 +2,12 @@ import { onAbort } from './on-abort.js'
 import { raceSignal } from './utils.js'
 
 export type ConcurrentOptions = {
-  /** Maximum number of calls in flight, a positive integer. */
   limit: number
-  /** Aborting rejects with `signal.reason` once in-flight calls have settled. */
   signal?: AbortSignal
 }
 
 export type PrefetchOptions = {
-  /** Maximum number of fetches started but not yet yielded, a positive integer. */
   window: number
-  /** Aborting makes the generator throw `signal.reason` and aborts outstanding fetches. */
   signal?: AbortSignal
 }
 
@@ -23,18 +19,10 @@ function assertPositiveInteger(value: number, name: string): void {
   }
 }
 
-// Captures synchronous throws as rejections without delaying the call.
 function call<T>(fn: () => T | PromiseLike<T>): Promise<T> {
   return new Promise((resolve) => resolve(fn()))
 }
 
-/**
- * Map items with at most `limit` calls in flight, resolving results in input order.
- *
- * On the first rejection (or outer abort) the signal passed to running calls is aborted, no new
- * call starts, in-flight calls are awaited, then the promise rejects with the first error
- * (or the outer signal's reason).
- */
 export async function mapConcurrent<T, R>(
   items: Iterable<T>,
   fn: (item: T, index: number, signal: AbortSignal) => Promise<R>,
@@ -89,16 +77,6 @@ type Slot<R> =
 
 type Outcome<R> = { ok: true; value: R | null } | { ok: false; error: unknown }
 
-/**
- * Hedged failover: ask up to `limit` items concurrently and resolve with the result of the
- * earliest item in list order that returns a non-null value, once every earlier item has settled
- * as a miss (null, undefined or rejection).
- *
- * Resolves `null` when no item hits, except when every item rejected (and there is at least one
- * item): then it rejects with an AggregateError of all the errors in list order. The signals of
- * the other items are aborted once decided, and the promise settles after in-flight calls have.
- * Outer abort rejects with `signal.reason`.
- */
 export function firstInOrder<T, R>(
   items: Iterable<T>,
   fn: (item: T, index: number, signal: AbortSignal) => Promise<R | null | undefined>,
@@ -116,7 +94,6 @@ export function firstInOrder<T, R>(
     let head = 0
     let next = 0
     let inflight = 0
-    // Items at or beyond the lowest hit index cannot win over it, so are never started.
     let bound = list.length
     let unsubscribe = noop
 
@@ -174,7 +151,6 @@ export function firstInOrder<T, R>(
         slots[index] = slot
         if (slot.status === 'hit' && index < bound) {
           bound = index
-          // Later items can no longer win.
           for (const [other, controller] of controllers) {
             if (other > index) {
               controller.abort()
@@ -209,13 +185,6 @@ export function firstInOrder<T, R>(
   })
 }
 
-/**
- * Yield `fetch(0..count-1)` results strictly in index order, keeping up to `window` fetches
- * started but not yet yielded.
- *
- * An error in fetch `i` is thrown when the consumer reaches `i`. When the generator ends for any
- * reason (error, `break`, `return`, outer abort) outstanding fetches are aborted and awaited.
- */
 export async function* prefetchOrdered<T>(
   count: number,
   fetch: (index: number, signal: AbortSignal) => Promise<T>,
@@ -232,7 +201,6 @@ export async function* prefetchOrdered<T>(
     while (started < count && started - yielded < window && !controller.signal.aborted) {
       const index = started++
       const promise = call(() => fetch(index, controller.signal))
-      // Errors surface when the consumer reaches the index, never as unhandled rejections.
       promise.catch(noop)
       pending.set(index, promise)
     }

@@ -3,7 +3,6 @@ import type { JSONValue } from '@sozai/json'
 import type { Path, Scope } from './value.js'
 import { readPath } from './value.js'
 
-/** Predicates that can be applied to a resolved JSON value. */
 export type ValueFilter = {
   isNull?: boolean
   equalTo?: JSONValue
@@ -20,7 +19,6 @@ export type ValueFilter = {
   presence?: 'null' | 'nonNull' | 'empty' | 'nonEmpty' | 'nullOrEmpty'
 }
 
-/** Boolean expression over values in a run scope. */
 export type Filter =
   | { path: Path; is: ValueFilter }
   | { and: Array<Filter> }
@@ -87,7 +85,6 @@ const order = (subject: JSONValue, operand: number | string, op: string): boolea
   return subject >= operand
 }
 
-/** Evaluate a filter against the current run scope. */
 export function evaluateFilter(filter: Filter, scope: Scope): boolean {
   try {
     if ('and' in filter) {

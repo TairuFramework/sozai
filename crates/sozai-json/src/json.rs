@@ -1,4 +1,3 @@
-//! Bounded JSON parsing, matching `@sozai/json` with its default options.
 
 use std::fmt;
 
@@ -23,7 +22,6 @@ impl fmt::Display for JSONError {
 
 impl std::error::Error for JSONError {}
 
-/// Depth scanning skips syntax validation and counts unmatched closing brackets.
 pub fn check_depth(text: &str, max: usize) -> Result<(), JSONError> {
     let mut depth: i128 = 0;
     let mut in_string = false;
@@ -56,7 +54,6 @@ pub fn check_depth(text: &str, max: usize) -> Result<(), JSONError> {
     Ok(())
 }
 
-/// Lone surrogate escapes cannot inhabit Rust strings and fail parsing.
 pub fn parse(text: &str) -> Result<Value, JSONError> {
     check_depth(text, MAX_DEPTH)?;
     let mut deserializer = serde_json::Deserializer::from_str(text);
@@ -75,7 +72,6 @@ pub fn parse(text: &str) -> Result<Value, JSONError> {
     Ok(value)
 }
 
-/// Pass refused owned values to [`dismantle`] to avoid recursive drop.
 pub fn check_value_depth(value: &Value, max: usize) -> bool {
     let mut stack = vec![(value, 0usize)];
     while let Some((value, depth)) = stack.pop() {
@@ -89,7 +85,6 @@ pub fn check_value_depth(value: &Value, max: usize) -> bool {
     true
 }
 
-/// Drop owned values iteratively to avoid stack overflow.
 pub fn dismantle(value: Value) {
     let mut stack = vec![value];
     while let Some(value) = stack.pop() {
@@ -156,7 +151,6 @@ mod tests {
         let text = format!(r#"["\"{}{{}}\\\"",{{"key[":"]"}}]"#, "[".repeat(200));
         assert!(check_depth(&text, 2).is_ok());
         assert!(parse(&text).is_ok());
-        // Depth scanning skips syntax validation and counts unmatched closing brackets.
         assert!(check_depth("][", 0).is_ok());
         assert!(check_depth(&"[".repeat(129), MAX_DEPTH).is_err());
     }

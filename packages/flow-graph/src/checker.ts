@@ -71,7 +71,6 @@ type CheckNodeSchemasParams = CheckNodeRetryParams & {
   validatorFor: (schema: Schema, strict?: boolean) => Validator<unknown>
 }
 
-/** Inputs and validators used to check a definition. */
 export type CheckDefinitionParams = {
   definition: unknown
   kinds: Map<string, NodeKind>
@@ -80,7 +79,6 @@ export type CheckDefinitionParams = {
   validatorFor?: (schema: Schema, strict?: boolean) => Validator<unknown>
 }
 
-/** Render flow definition issues for people editing a graph. */
 export function formatIssues(issues: ReadonlyArray<FlowIssue>): string {
   return issues
     .map(
@@ -170,7 +168,6 @@ const validationIssues = (
 
 type IsEndNodeParams = { definition: FlowDefinition; kinds: Map<string, NodeKind>; id: string }
 
-/** Whether a node ends the run's local graph: a terminal kind, or a `goto` handover. */
 const isEndNode = (params: IsEndNodeParams): boolean => {
   const { definition, kinds, id } = params
   const kind = ownNode(definition.nodes, id)?.kind
@@ -457,7 +454,6 @@ function checkNodeRetry(params: CheckNodeRetryParams): void {
       const policy = node.retry as FlowRetryPolicy
 
       if (node.kind === 'call' && policy.attemptTimeoutMs !== undefined) {
-        // A callee may suspend for days; call retries only bound the total retry window.
         throw new TypeError('Call retry policy rejects attemptTimeoutMs')
       }
 
@@ -513,7 +509,6 @@ function checkNodeSchemas(params: CheckNodeSchemasParams): void {
         properties?: Record<string, unknown>
       }
 
-      // Result schemas only describe readable paths; path-only shapes need not be strict.
       validatorFor(resultSchema, false)
 
       if (resultSchema.properties?.error) {
@@ -643,10 +638,6 @@ function checkNodes(params: CheckNodesParams): void {
   }
 }
 
-/**
- * Check a flow definition. Every repairable issue is in `issues` on failure, or in `warnings`
- * alongside the checked definition on success.
- */
 export function checkDefinition(params: CheckDefinitionParams): FlowCheckResult {
   const {
     definition,

@@ -9,7 +9,6 @@ export type ReadResponseBytesParams = {
   signal?: AbortSignal
 }
 
-/** Reads raw response bytes within a positive safe-integer limit. */
 export async function readResponseBytes(params: ReadResponseBytesParams): Promise<Uint8Array> {
   if (!Number.isSafeInteger(params.maxBytes) || params.maxBytes <= 0) {
     throw new TypeError('maxBytes must be a positive safe integer')
@@ -17,10 +16,8 @@ export async function readResponseBytes(params: ReadResponseBytesParams): Promis
   return readBody(params)
 }
 
-// The client policy also supports zero-byte and fractional caps.
 export async function readBody(params: ReadResponseBytesParams): Promise<Uint8Array> {
   const { response, maxBytes, signal } = params
-  // Cancellation may never settle. Refusal must not wait for it.
   if (signal?.aborted) {
     void response.body?.cancel().catch(() => {})
     throw signal.reason

@@ -134,7 +134,6 @@ const filter = {
   ],
 }
 
-/** JSON Schema for a persisted retry policy. */
 export const retryPolicySchema = {
   type: 'object',
   required: ['maxAttempts'],
@@ -197,7 +196,6 @@ const makeNodeSchema = (params: MakeNodeSchemaParams) => ({
   examples: [{ kind: params.kind }],
 })
 
-/** JSON Schemas for executable built-in node kinds. */
 export const builtinSchemas = {
   branch: makeNodeSchema({
     kind: 'branch',
@@ -363,7 +361,6 @@ function annotateFields(schema: Record<string, unknown>): Schema {
   return root as unknown as Schema
 }
 
-/** Build a definition schema from registered node kinds. */
 export function makeDefinitionSchema(kinds: Array<NodeKind>): Schema {
   return annotateFields({
     type: 'object',
@@ -402,7 +399,6 @@ export function makeDefinitionSchema(kinds: Array<NodeKind>): Schema {
   })
 }
 
-/** Pattern for canonical millisecond UTC timestamps. */
 export const timestampPattern = '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$'
 
 const timestamp = { type: 'string', pattern: timestampPattern }
@@ -469,7 +465,6 @@ const frame = {
   },
 }
 
-/** JSON Schema for persisted run state. */
 export const runStateSchema = {
   type: 'object',
   required: ['runID', 'revision', 'status', 'frames', 'steps', 'invocation'],

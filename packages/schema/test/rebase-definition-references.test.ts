@@ -4,7 +4,6 @@ import type { Schema } from '../src/types.js'
 import { rebaseDefinitionReferences } from '../src/utils.js'
 import { createValidator, isType } from '../src/validation.js'
 
-// Unit cases use loose shapes (and literal data) that are not typed JSON schemas.
 function rebase<T>(schema: T): T {
   return rebaseDefinitionReferences(schema as Schema) as T
 }

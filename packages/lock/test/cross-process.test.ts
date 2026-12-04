@@ -37,13 +37,8 @@ test('concurrent processes never hold the lock at the same time', async () => {
           lockPath,
           witnessPath,
           `child-${index}`,
-          // Varied hold times, so a broken lock interleaves visibly rather than by luck.
           String(20 + index * 15),
         ],
-        // Comfortably above real runtime (~350ms of hold time plus node/tsx startup) but
-        // well under the child's own 15s lock timeout, so a genuine deadlock kills the
-        // child and rejects here instead of hanging until vitest's timeout abandons the
-        // still-running processes.
         { timeout: 8_000 },
       ),
     ),
@@ -52,8 +47,6 @@ test('concurrent processes never hold the lock at the same time', async () => {
   const lines = readFileSync(witnessPath, 'utf8').trim().split('\n')
   expect(lines).toHaveLength(CHILDREN * 2)
 
-  // Every `enter` is immediately followed by its OWN `exit`. Any interleaving means two
-  // processes were inside the critical section at once — the bug this package exists to stop.
   for (let index = 0; index < lines.length; index += 2) {
     const [enterWord, enterID] = (lines[index] as string).split(' ')
     const [exitWord, exitID] = (lines[index + 1] as string).split(' ')
@@ -62,10 +55,8 @@ test('concurrent processes never hold the lock at the same time', async () => {
     expect(exitID).toBe(enterID)
   }
 
-  // Every child got its turn.
   const ids = new Set(lines.map((line) => line.split(' ')[1]))
   expect(ids.size).toBe(CHILDREN)
 
-  // The last holder released: no lockfile is left behind.
   expect(() => readFileSync(lockPath, 'utf8')).toThrow()
 }, 20_000)

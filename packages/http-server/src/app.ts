@@ -2,6 +2,7 @@ import { httpInstrumentationMiddleware } from '@hono/otel'
 import type { Logger } from '@sozai/log'
 import type { Tracer } from '@sozai/otel'
 import { Hono } from 'hono'
+import { routePath } from 'hono/route'
 import { secureHeaders } from 'hono/secure-headers'
 
 import type { TrustMatcher } from './client-ip.js'
@@ -30,7 +31,13 @@ export function assembleApp(params: AssembleAppParams): Hono {
   const app = new Hono()
 
   app.use(requestIDMiddleware(trustMatcher))
-  app.use(httpInstrumentationMiddleware({ tracer }))
+  app.use(
+    httpInstrumentationMiddleware({
+      tracer,
+      getRoute: (c) => routePath(c, -1),
+      spanNameFactory: (c) => `${c.req.method} ${routePath(c, -1)}`,
+    }),
+  )
   app.use(secureHeaders())
   const accessLog = accessLogMiddleware(logger)
   if (health.log) {

@@ -47,6 +47,10 @@
   dir: packages/codec
   intents:
     - great-waves-invent
+"@sozai/codec@0.5.1":
+  dir: packages/codec
+  intents:
+    - long-base64-input
 "@sozai/event@0.1.6":
   dir: packages/event
   intents:

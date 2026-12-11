@@ -1,5 +1,11 @@
 # @sozai/codec
 
+## 0.5.1
+
+### Patch Changes
+
+- Decode and reject long Base64 and Base64URL input without exhausting the stack. Accepted input is unchanged.
+
 ## 0.5.0
 
 ### Minor Changes

@@ -7,18 +7,48 @@ function fromB64atob(base64: string): Uint8Array {
   return bytes
 }
 
-const B64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}(?:==)?|[A-Za-z0-9+/]{3}=?)?$/
-const B64_STRICT_RE =
-  /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw](?:==)?|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=?)?$/
+type Grammar = {
+  body: RegExp
+  tail: RegExp
+  strictTail: RegExp
+}
+
+const B64_GRAMMAR: Grammar = {
+  body: /^[A-Za-z0-9+/]*$/,
+  tail: /^(?:[A-Za-z0-9+/]{4}|[A-Za-z0-9+/]{2}(?:==)?|[A-Za-z0-9+/]{3}=?)?$/,
+  strictTail:
+    /^(?:[A-Za-z0-9+/]{4}|[A-Za-z0-9+/][AQgw](?:==)?|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=?)?$/,
+}
+
+const B64U_GRAMMAR: Grammar = {
+  body: /^[A-Za-z0-9_-]*$/,
+  tail: /^(?:[A-Za-z0-9_-]{4}|[A-Za-z0-9_-]{2}(?:==)?|[A-Za-z0-9_-]{3}=?)?$/,
+  strictTail:
+    /^(?:[A-Za-z0-9_-]{4}|[A-Za-z0-9_-][AQgw](?:==)?|[A-Za-z0-9_-]{2}[AEIMQUYcgkosw048]=?)?$/,
+}
 
 export type DecodeOptions = {
   strict?: boolean
 }
 
+type MatchesGrammarParams = {
+  value: string
+  grammar: Grammar
+  options: DecodeOptions
+}
+
+function matchesGrammar({ value, grammar, options }: MatchesGrammarParams): boolean {
+  const tailStart = Math.max(0, value.length - (value.length % 4 || 4))
+  const tail = options.strict === false ? grammar.tail : grammar.strictTail
+  return tail.test(value.slice(tailStart)) && grammar.body.test(value.slice(0, tailStart))
+}
+
 export function fromB64(base64: string, options: DecodeOptions = {}): Uint8Array {
   const trimmed = base64.trim()
-  const pattern = options.strict === false ? B64_RE : B64_STRICT_RE
-  if ((base64.length > 0 && trimmed.length === 0) || !pattern.test(trimmed)) {
+  if (
+    (base64.length > 0 && trimmed.length === 0) ||
+    !matchesGrammar({ value: trimmed, grammar: B64_GRAMMAR, options })
+  ) {
     throw new Error('Invalid base64 encoding')
   }
   return typeof Uint8Array.fromBase64 === 'function'
@@ -26,18 +56,12 @@ export function fromB64(base64: string, options: DecodeOptions = {}): Uint8Array
     : fromB64atob(trimmed)
 }
 
-const B64U_RE = /^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-]{2}(?:==)?|[A-Za-z0-9_-]{3}=?)?$/
-
-const B64U_STRICT_RE =
-  /^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-][AQgw](?:==)?|[A-Za-z0-9_-]{2}[AEIMQUYcgkosw048]=?)?$/
-
 function fromB64Uatob(base64url: string): Uint8Array {
   return fromB64atob(base64url.replace(/-/g, '+').replace(/_/g, '/'))
 }
 
 export function fromB64U(base64url: string, options: DecodeOptions = {}): Uint8Array {
-  const pattern = options.strict === false ? B64U_RE : B64U_STRICT_RE
-  if (!pattern.test(base64url)) {
+  if (!matchesGrammar({ value: base64url, grammar: B64U_GRAMMAR, options })) {
     throw new Error('Invalid base64url encoding')
   }
   return typeof Uint8Array.fromBase64 === 'function'

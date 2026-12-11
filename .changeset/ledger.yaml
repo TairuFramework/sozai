@@ -115,6 +115,10 @@
   dir: packages/http-server
   intents:
     - http-server-port-race
+"@sozai/http-server@0.3.0":
+  dir: packages/http-server
+  intents:
+    - hono-5
 "@sozai/json@0.1.1":
   dir: packages/json
   intents:

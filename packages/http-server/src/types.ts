@@ -20,6 +20,7 @@ export type PluginContext<Deps extends ReadonlyArray<AnyPluginName>> = {
   middleware(handler: MiddlewareHandler, path?: string): void
   limits(pathPrefix: string, overrides: Limits): void
   clientIP(c: Context): string
+  routePath(c: Context): string
   logger: Logger
   tracer: Tracer
   signal: AbortSignal

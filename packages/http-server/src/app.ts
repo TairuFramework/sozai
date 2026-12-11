@@ -2,7 +2,6 @@ import { httpInstrumentationMiddleware } from '@hono/otel'
 import type { Logger } from '@sozai/log'
 import type { Tracer } from '@sozai/otel'
 import { Hono } from 'hono'
-import { routePath } from 'hono/route'
 import { secureHeaders } from 'hono/secure-headers'
 
 import type { TrustMatcher } from './client-ip.js'
@@ -16,6 +15,7 @@ import {
 } from './middleware.js'
 import { stripTrailingSlash } from './path.js'
 import type { PluginRegistrar } from './registrar.js'
+import { getRoutePath, recordRoute } from './route.js'
 
 export type AssembleAppParams = {
   registrars: Array<PluginRegistrar>
@@ -34,8 +34,8 @@ export function assembleApp(params: AssembleAppParams): Hono {
   app.use(
     httpInstrumentationMiddleware({
       tracer,
-      getRoute: (c) => routePath(c, -1),
-      spanNameFactory: (c) => `${c.req.method} ${routePath(c, -1)}`,
+      getRoute: getRoutePath,
+      spanNameFactory: (c) => `${c.req.method} ${getRoutePath(c)}`,
     }),
   )
   app.use(secureHeaders())
@@ -59,17 +59,17 @@ export function assembleApp(params: AssembleAppParams): Hono {
   for (const registrar of registrars) {
     for (const { handler, path } of registrar.middleware) {
       if (path == null) {
-        app.use(handler)
+        app.use('/*', recordRoute, handler)
       } else {
         const base = stripTrailingSlash(path)
-        app.use(base === '/' ? '/*' : `${base}/*`, handler)
+        app.use(base === '/' ? '/*' : `${base}/*`, recordRoute, handler)
       }
     }
   }
 
   for (const registrar of registrars) {
     for (const { method, path, handlers } of registrar.routes) {
-      app.on(method.toUpperCase(), [path], ...handlers)
+      app.on(method.toUpperCase(), [path], recordRoute, ...handlers)
     }
   }
 

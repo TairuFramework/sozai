@@ -66,6 +66,52 @@ function assemble(registrars: Array<PluginRegistrar>, trustProxy: TrustProxy = f
   })
 }
 
+function createRecordingTracer() {
+  const spans: Array<{ name: string; attributes: Attributes; ended: boolean }> = []
+  const recordingTracer: Tracer = {
+    startSpan(name, options) {
+      const recorded = { name, attributes: { ...options?.attributes }, ended: false }
+      spans.push(recorded)
+      const span: Span = trace.wrapSpanContext(INVALID_SPAN_CONTEXT)
+      span.updateName = (name) => {
+        recorded.name = name
+        return span
+      }
+      span.setAttribute = (key, value) => {
+        recorded.attributes[key] = value
+        return span
+      }
+      span.setAttributes = (attributes) => {
+        Object.assign(recorded.attributes, attributes)
+        return span
+      }
+      span.end = () => {
+        recorded.ended = true
+      }
+      return span
+    },
+    startActiveSpan<T>(
+      name: string,
+      optionsOrCallback: SpanOptions | ((span: Span) => T),
+      contextOrCallback?: Context | ((span: Span) => T),
+      callback?: (span: Span) => T,
+    ): T {
+      const run =
+        typeof optionsOrCallback === 'function'
+          ? optionsOrCallback
+          : typeof contextOrCallback === 'function'
+            ? contextOrCallback
+            : callback
+      if (!run) {
+        throw new Error('Missing span callback')
+      }
+      const options = typeof optionsOrCallback === 'function' ? undefined : optionsOrCallback
+      return run(recordingTracer.startSpan(name, options))
+    },
+  }
+  return { spans, recordingTracer }
+}
+
 const ok: Handler = (c) => c.text('ok')
 
 describe('public server app', () => {
@@ -136,49 +182,31 @@ describe('public server app', () => {
 })
 
 describe('assembleApp', () => {
-  test('request span is named after the matched route', async () => {
-    const spans: Array<{ name: string; attributes: Attributes; ended: boolean }> = []
-    const recordingTracer: Tracer = {
-      startSpan(name, options) {
-        const recorded = { name, attributes: { ...options?.attributes }, ended: false }
-        spans.push(recorded)
-        const span: Span = trace.wrapSpanContext(INVALID_SPAN_CONTEXT)
-        span.updateName = (name) => {
-          recorded.name = name
-          return span
-        }
-        span.setAttribute = (key, value) => {
-          recorded.attributes[key] = value
-          return span
-        }
-        span.setAttributes = (attributes) => {
-          Object.assign(recorded.attributes, attributes)
-          return span
-        }
-        span.end = () => {
-          recorded.ended = true
-        }
-        return span
-      },
-      startActiveSpan<T>(
-        name: string,
-        optionsOrCallback: SpanOptions | ((span: Span) => T),
-        contextOrCallback?: Context | ((span: Span) => T),
-        callback?: (span: Span) => T,
-      ): T {
-        const run =
-          typeof optionsOrCallback === 'function'
-            ? optionsOrCallback
-            : typeof contextOrCallback === 'function'
-              ? contextOrCallback
-              : callback
-        if (!run) {
-          throw new Error('Missing span callback')
-        }
-        const options = typeof optionsOrCallback === 'function' ? undefined : optionsOrCallback
-        return run(recordingTracer.startSpan(name, options))
-      },
+  test('registers original plugin middleware and route handlers', () => {
+    const registrar = createRegistrar()
+    const global: MiddlewareHandler = (_c, next) => next()
+    const scoped: MiddlewareHandler = (_c, next) => next()
+    const first: MiddlewareHandler = (_c, next) => next()
+    const last: Handler = (c) => c.text('done')
+    registrar.context.middleware(global)
+    registrar.context.middleware(scoped, '/api')
+    registrar.context.route('get', '/api/items/:id', first, last)
+
+    const app = assemble([registrar])
+    const handlers = (method: string, path: string) => {
+      return app.routes
+        .filter((route) => route.method === method && route.path === path)
+        .map((route) => route.handler)
     }
+
+    expect.soft(handlers('ALL', '/*')).toContain(global)
+    expect.soft(handlers('ALL', '/api/*')).toContain(scoped)
+    expect.soft(handlers('GET', '/api/items/:id')).toContain(first)
+    expect.soft(handlers('GET', '/api/items/:id')).toContain(last)
+  })
+
+  test('request span is named after the matched route', async () => {
+    const { spans, recordingTracer } = createRecordingTracer()
     const registrar = createRegistrar()
     registrar.context.middleware(async (_c, next) => {
       await next()
@@ -199,6 +227,50 @@ describe('assembleApp', () => {
     expect(spans[0]?.ended).toBe(true)
     expect.soft(spans[0]?.name).toBe('GET /items/:id')
     expect.soft(spans[0]?.attributes['http.route']).toBe('/items/:id')
+  })
+
+  test.each([
+    { path: '/health/live', route: '/health/live', status: 200 },
+    { path: '/blobs', route: '/blobs', status: 200 },
+    { path: '/oauth/example/callback', route: '/oauth/*', status: 401 },
+    { path: '/unknown', route: '/*', status: 404 },
+  ])('records the entered route for $path', async ({ path, route, status }) => {
+    const { spans, recordingTracer } = createRecordingTracer()
+    const registrar = createRegistrar()
+    registrar.context.middleware(async (_c, next) => {
+      await next()
+    })
+    registrar.context.middleware(async (c) => c.text('denied', 401), '/oauth')
+    registrar.context.route('get', '/blobs', ok)
+    registrar.context.route('get', '/blobs/*', ok)
+    registrar.context.route('get', '/oauth/:provider/callback', ok)
+    registrar.seal()
+    const app = assembleApp({
+      registrars: [registrar],
+      health,
+      trustMatcher: createTrustMatcher(false),
+      limits: createLimits(),
+      logger,
+      tracer: recordingTracer,
+    })
+
+    expect((await app.request(path)).status).toBe(status)
+    expect(spans).toHaveLength(1)
+    expect(spans[0]?.ended).toBe(true)
+    expect.soft(spans[0]?.name).toBe(`GET ${route}`)
+    expect.soft(spans[0]?.attributes['http.route']).toBe(route)
+  })
+
+  test('plugin route reader retains the responding route after next', async () => {
+    const registrar = createRegistrar()
+    let route: string | undefined
+    registrar.context.middleware(async (c, next) => {
+      await next()
+      route = registrar.context.routePath(c)
+    })
+    registrar.context.route('get', '/items/:id', ok)
+    expect((await assemble([registrar]).request('/items/42')).status).toBe(200)
+    expect(route).toBe('/items/:id')
   })
 
   test('path-scoped middleware runs once per matching request', async () => {

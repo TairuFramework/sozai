@@ -6,6 +6,7 @@ import type { TrustMatcher } from './client-ip.js'
 import type { LimitsTable } from './limits.js'
 import { getClientIP } from './middleware.js'
 import { stripTrailingSlash } from './path.js'
+import { getRoutePath } from './route.js'
 import type { AnyPluginName, PluginContext, RouteMethod } from './types.js'
 
 export type RouteRegistration = {
@@ -76,6 +77,7 @@ export class PluginRegistrar {
         this.#limits.set(pathPrefix, overrides)
       },
       clientIP: (c) => getClientIP(c, trustMatcher),
+      routePath: getRoutePath,
       logger: params.logger,
       tracer: params.tracer,
       signal: params.signal,

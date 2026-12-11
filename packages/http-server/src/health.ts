@@ -2,6 +2,7 @@ import { raceSignal, ScheduledTimeout, toPromise } from '@sozai/async'
 import type { Hono } from 'hono'
 
 import type { ReadinessCheck } from './registrar.js'
+import { recordRoute } from './route.js'
 
 const DEFAULT_LIVE_PATH = '/health/live'
 const DEFAULT_READY_PATH = '/health/ready'
@@ -49,8 +50,8 @@ export class HealthRoutes {
   }
 
   register(app: Hono): void {
-    app.get(this.#livePath, (c) => c.json({ status: 'ok' }))
-    app.get(this.#readyPath, async (c) => {
+    app.get(this.#livePath, recordRoute, (c) => c.json({ status: 'ok' }))
+    app.get(this.#readyPath, recordRoute, async (c) => {
       if (this.#isShuttingDown()) {
         return c.json({ status: 'shutting-down', checks: {} }, 503)
       }

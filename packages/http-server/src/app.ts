@@ -15,6 +15,7 @@ import {
 } from './middleware.js'
 import { stripTrailingSlash } from './path.js'
 import type { PluginRegistrar } from './registrar.js'
+import { getRoutePath, recordRoute } from './route.js'
 
 export type AssembleAppParams = {
   registrars: Array<PluginRegistrar>
@@ -30,7 +31,13 @@ export function assembleApp(params: AssembleAppParams): Hono {
   const app = new Hono()
 
   app.use(requestIDMiddleware(trustMatcher))
-  app.use(httpInstrumentationMiddleware({ tracer }))
+  app.use(
+    httpInstrumentationMiddleware({
+      tracer,
+      getRoute: getRoutePath,
+      spanNameFactory: (c) => `${c.req.method} ${getRoutePath(c)}`,
+    }),
+  )
   app.use(secureHeaders())
   const accessLog = accessLogMiddleware(logger)
   if (health.log) {
@@ -52,17 +59,17 @@ export function assembleApp(params: AssembleAppParams): Hono {
   for (const registrar of registrars) {
     for (const { handler, path } of registrar.middleware) {
       if (path == null) {
-        app.use(handler)
+        app.use('/*', recordRoute, handler)
       } else {
         const base = stripTrailingSlash(path)
-        app.use(base === '/' ? '/*' : `${base}/*`, handler)
+        app.use(base === '/' ? '/*' : `${base}/*`, recordRoute, handler)
       }
     }
   }
 
   for (const registrar of registrars) {
     for (const { method, path, handlers } of registrar.routes) {
-      app.on(method.toUpperCase(), [path], ...handlers)
+      app.on(method.toUpperCase(), [path], recordRoute, ...handlers)
     }
   }
 

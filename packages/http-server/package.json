@@ -43,6 +43,7 @@
     "get-port": "catalog:"
   },
   "devDependencies": {
+    "@opentelemetry/api": "catalog:",
     "hono": "catalog:"
   },
   "peerDependencies": {

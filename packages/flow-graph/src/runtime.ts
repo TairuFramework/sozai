@@ -281,6 +281,7 @@ export function createFlowGraph(options: FlowGraphOptions = {}): FlowGraph {
       definition,
       check,
       checkReference: checkCallee,
+      recursion: options.recursion,
       resolver: flowResolver,
       kinds,
       signal,
@@ -445,6 +446,7 @@ export function createFlowGraph(options: FlowGraphOptions = {}): FlowGraph {
         definition,
         check,
         checkReference: checkCallee,
+        recursion: options.recursion,
         resolver: flowResolver,
         kinds,
       })

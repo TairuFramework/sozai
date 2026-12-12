@@ -174,7 +174,7 @@ Every executed definition is a JSON snapshot taken at resolution, so a resolver 
 `graph.checkFlows(definition)` resolves references transitively and reports, with issue paths prefixed by `['flows', id, version]` inside a callee:
 - `missing_flow` (error): the resolver throws or returns a different `id` or `version`; the message tells the two apart and never includes the resolver's error.
 - `unbounded_cycle` (error): a cross-flow cycle made only of `goto` edges.
-- `recursive_call` (warning): a cycle through a `call` or loop body; `maxDepth` bounds it.
+- `recursive_call` (warning by default; error with `recursion: 'reject'`): a cycle through a `call` or loop body; `maxDepth` bounds it.
 - `input_mismatch` (error): a simple object callee `input` schema with a `required` key the reference omits, or an extra key when `additionalProperties` is `false`. Other schemas are validated only at push time.
 - `invalid_result_path` (error): `results.<call>.output.<key>` where the callee, or a flow it reaches by `goto`, never returns `key`. It is skipped when a node of a terminal custom kind is in that set, and also applies through unversioned references, against the version resolved at check time.
 - `unversioned_reference` (warning): the reference resolves at push time and may drift.
@@ -256,6 +256,10 @@ const validateToolInput = validators.get(toolInputSchema)
 - **Ownership**: the graph never clears or disposes `validators`. Once the host disposes it, `check`, `checkFlows`, `start`, `resume` and `recover` throw `FlowGraphValidatorsError`, and a run in progress rejects its iterator with it at the next data-schema compile: the node is neither failed nor retried, the segment span records `error.type`, and nothing is committed. The last committed state is unchanged: a `running` state continues with `recover`, and a `suspended` state (an interrupted resume) with `resume` and the same event, on a graph with a live cache.
 
 ## Persistence and delivery
+
+`maxSteps` (default `1000`) limits steps since the last suspend resume. `steps` remains the run's cumulative total; `resumedAtStep?: number` records that resume's current total in its first committed state. The limit is `steps - (resumedAtStep ?? 0) >= maxSteps`. `recover` and `{ type: 'retry' }` resumes preserve the baseline, so saving and recovering after every commit cannot refresh the budget. States with `resumedAtStep > steps` are refused with `FlowStateError`.
+
+`recursion: 'warn' | 'reject'` defaults to `'warn'`. With `'reject'`, `checkFlows` reports `recursive_call` as an error and `start` refuses the flow set with `FlowDefinitionError` before committing. The diagnostic code, path and message remain the same.
 
 `graph.start()`, `graph.resume()`, and `graph.recover()` return a `FlowRun`. Each `next()` returns one committed `RunState`. Commits include node entry, attempt checkpoints, retry decisions, transitions, and suspensions. `graph.run()` consumes a new run until it ends or suspends.
 

@@ -247,6 +247,10 @@ export function assertRunStateShape(
 
   const state = value as unknown as RunState
 
+  if (state.resumedAtStep !== undefined && state.resumedAtStep > state.steps) {
+    invalidState('Resume step exceeds total steps.', ['resumedAtStep'])
+  }
+
   assertStack(state, params.maxDepth)
 
   const frame = top(state)

@@ -196,13 +196,10 @@ const makeNodeSchema = (params: MakeNodeSchemaParams) => ({
   examples: [{ kind: params.kind }],
 })
 
-const waitSchema: Schema = {
-  type: 'object',
-  required: ['kind', 'on'],
-  additionalProperties: false,
+const waitSchema = makeNodeSchema({
+  kind: 'wait',
+  required: ['on'],
   properties: {
-    kind: { const: 'wait' },
-    description: { type: 'string' },
     on: {
       type: 'object',
       minProperties: 1,
@@ -223,7 +220,7 @@ const waitSchema: Schema = {
       properties: { afterMs: { type: 'integer', minimum: 1000, maximum: 2147483647 }, to: string },
     },
   },
-}
+})
 
 export const builtinSchemas: Record<
   'branch' | 'set' | 'loop' | 'call' | 'goto' | 'action' | 'wait' | 'input' | 'end',
@@ -303,7 +300,7 @@ export const builtinSchemas: Record<
     properties: { name: string, args: values, next: string, onError: string },
     retries: true,
   }) as Schema,
-  wait: waitSchema,
+  wait: waitSchema as Schema,
   input: makeNodeSchema({
     kind: 'input',
     required: ['next'],
@@ -508,6 +505,7 @@ export const runStateSchema = {
     status: { enum: ['running', 'suspended', 'ended', 'error', 'aborted'] },
     frames: { type: 'array', minItems: 1, items: frame },
     steps: { type: 'integer', minimum: 0 },
+    resumedAtStep: { type: 'integer', minimum: 0 },
     invocation: { type: 'integer', minimum: 0 },
     inFlight: {
       type: 'object',

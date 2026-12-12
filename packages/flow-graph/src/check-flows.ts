@@ -14,6 +14,7 @@ export type CheckFlowsParams = {
   resolver: FlowResolver
   kinds: Map<string, NodeKind>
   signal?: AbortSignal
+  recursion?: 'warn' | 'reject'
   local?: FlowCheckResult
 }
 
@@ -488,7 +489,7 @@ export async function checkFlows(params: CheckFlowsParams): Promise<FlowCheckRes
           path: at(link),
           message: 'Flows call each other recursively.',
           hint: 'Bound the recursion: runs deeper than maxDepth frames fail with max_depth.',
-          severity: 'warning',
+          severity: params.recursion === 'reject' ? 'error' : 'warning',
         }),
       ),
   })

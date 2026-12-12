@@ -179,6 +179,7 @@ export type RunState = {
   status: 'running' | 'suspended' | 'ended' | 'error' | 'aborted'
   frames: Array<Frame>
   steps: number
+  resumedAtStep?: number
   invocation: number
   inFlight?: { node: string; attempt: number; invocationID: string }
   origin?: { traceparent: string }
@@ -216,6 +217,7 @@ export type FlowGraphOptions = {
   actions?: Record<string, Action>
   retryDefaults?: Record<string, FlowRetryPolicy>
   maxSteps?: number
+  recursion?: 'warn' | 'reject'
   runtime?: Runtime
   logger?: Logger
   recordErrorMessages?: boolean

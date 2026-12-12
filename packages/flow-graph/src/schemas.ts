@@ -14,7 +14,7 @@ const describeSchema = (description: string, extra: Record<string, unknown> = {}
   ...extra,
 })
 
-const segment = {
+const segment: Schema = {
   type: 'string',
   not: { enum: ['__proto__', 'constructor', 'prototype'] },
   description: 'Safe path segment',
@@ -196,7 +196,39 @@ const makeNodeSchema = (params: MakeNodeSchemaParams) => ({
   examples: [{ kind: params.kind }],
 })
 
-export const builtinSchemas = {
+const waitSchema: Schema = {
+  type: 'object',
+  required: ['kind', 'on'],
+  additionalProperties: false,
+  properties: {
+    kind: { const: 'wait' },
+    description: { type: 'string' },
+    on: {
+      type: 'object',
+      minProperties: 1,
+      propertyNames: segment,
+      additionalProperties: {
+        type: 'object',
+        required: ['to'],
+        additionalProperties: false,
+        properties: { to: string, schema: { type: 'object' } },
+      },
+    },
+    prompt: valueReference,
+    data: valueReference,
+    timeout: {
+      type: 'object',
+      required: ['afterMs', 'to'],
+      additionalProperties: false,
+      properties: { afterMs: { type: 'integer', minimum: 1000, maximum: 2147483647 }, to: string },
+    },
+  },
+}
+
+export const builtinSchemas: Record<
+  'branch' | 'set' | 'loop' | 'call' | 'goto' | 'action' | 'wait' | 'input' | 'end',
+  Schema
+> = {
   branch: makeNodeSchema({
     kind: 'branch',
     required: ['cases', 'default'],
@@ -271,6 +303,7 @@ export const builtinSchemas = {
     properties: { name: string, args: values, next: string, onError: string },
     retries: true,
   }) as Schema,
+  wait: waitSchema,
   input: makeNodeSchema({
     kind: 'input',
     required: ['next'],
@@ -501,6 +534,15 @@ export const runStateSchema = {
         reason: { enum: ['suspend', 'retry'] },
         prompt: { $ref: '#/definitions/json' },
         schema: { type: 'object' },
+        events: {
+          type: 'object',
+          propertyNames: segment,
+          additionalProperties: {
+            type: 'object',
+            additionalProperties: false,
+            properties: { schema: { type: 'object' } },
+          },
+        },
         data: { $ref: '#/definitions/json' },
         deadline: timestamp,
         resumeAt: timestamp,

@@ -290,12 +290,12 @@ test('suspended callee resumes and returns to the caller', async () => {
 test('suspended callee resumes with its own invocation ID', async () => {
   const ids: Array<[string, string]> = []
 
-  const wait = defineNodeKind<{ kind: 'wait'; next: string }>({
-    kind: 'wait',
+  const wait = defineNodeKind<{ kind: 'customWait'; next: string }>({
+    kind: 'customWait',
     schema: {
       type: 'object',
       required: ['kind', 'next'],
-      properties: { kind: { const: 'wait' }, next: { type: 'string' } },
+      properties: { kind: { const: 'customWait' }, next: { type: 'string' } },
       additionalProperties: false,
     },
     targets: (node) => [{ path: ['next'], id: node.next }],
@@ -311,7 +311,7 @@ test('suspended callee resumes with its own invocation ID', async () => {
     },
   })
 
-  const callee = flow('waiter', { w: { kind: 'wait', next: 'done' }, done: { kind: 'end' } })
+  const callee = flow('waiter', { w: { kind: 'customWait', next: 'done' }, done: { kind: 'end' } })
   const root = caller('waiter')
   const graph = makeGraph([callee, root], { kinds: [wait] })
 

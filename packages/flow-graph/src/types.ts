@@ -51,7 +51,19 @@ export type CheckContext = {
 
 export type ErrorMetadata = { type: string; code?: string; status?: number; retryAfterMs?: number }
 
+export type WaitNode = {
+  kind: 'wait'
+  description?: string
+  on: Record<string, { to: string; schema?: Schema }>
+  prompt?: Value
+  data?: Value
+  timeout?: { afterMs: number; to: string }
+}
+
+export type PendingEvent = { schema?: Schema }
+
 export type ResumeEvent =
+  | { type: 'event'; name: string; value?: JSONValue }
   | { type: 'value'; value: JSONValue }
   | { type: 'timeout' }
   | { type: 'decline'; reason?: 'decline' | 'cancel' }
@@ -59,7 +71,15 @@ export type ResumeEvent =
 export type NodeResult =
   | { next: string; result?: JSONValue }
   | { end: { outcome?: string; output?: Record<string, JSONValue> } }
-  | { suspend: { prompt?: JSONValue; schema?: Schema; data?: JSONValue; deadline?: string } }
+  | {
+      suspend: {
+        prompt?: JSONValue
+        schema?: Schema
+        events?: Record<string, PendingEvent>
+        data?: JSONValue
+        deadline?: string
+      }
+    }
 
 export type ExecuteContext = {
   nodeID: string
@@ -137,6 +157,7 @@ export type Pending = {
   reason: 'suspend' | 'retry'
   prompt?: JSONValue
   schema?: Schema
+  events?: Record<string, PendingEvent>
   data?: JSONValue
   deadline?: string
   resumeAt?: string

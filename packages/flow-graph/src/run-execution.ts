@@ -177,9 +177,18 @@ export class NodeExecutor {
           throw new FlowNodeFailure({ code: 'invalid_suspend' })
         }
 
-        if (result.suspend.schema) {
+        const schemas = [
+          result.suspend.schema,
+          ...Object.values(result.suspend.events ?? {}).map((event) => event.schema),
+        ]
+
+        for (const schema of schemas) {
+          if (!schema) {
+            continue
+          }
+
           try {
-            this.#runner.validatorFor(result.suspend.schema)
+            this.#runner.validatorFor(schema)
           } catch (error) {
             if (error instanceof FlowGraphValidatorsError) {
               throw error

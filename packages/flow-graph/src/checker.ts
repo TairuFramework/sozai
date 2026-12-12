@@ -394,8 +394,9 @@ function analyzeGraph(params: AnalyzeGraphParams): void {
       id,
       next.filter(
         (target) =>
-          ownNode(definition.nodes, id)?.kind !== 'loop' ||
-          ownNode(definition.nodes, id)?.body !== target,
+          ownNode(definition.nodes, id)?.kind !== 'wait' &&
+          (ownNode(definition.nodes, id)?.kind !== 'loop' ||
+            ownNode(definition.nodes, id)?.body !== target),
       ),
     ]),
   )
@@ -431,8 +432,8 @@ function analyzeGraph(params: AnalyzeGraphParams): void {
       issue({
         code: 'unbounded_cycle',
         path: ['nodes'],
-        message: 'Cycle does not traverse a loop body edge.',
-        hint: 'Route cycles through a loop body edge.',
+        message: 'Cycle does not traverse a loop body edge or a wait node.',
+        hint: 'Route cycles through a loop body edge or a wait node.',
       }),
     )
   }
@@ -500,6 +501,44 @@ function checkNodeSchemas(params: CheckNodeSchemasParams): void {
           hint: 'Repair the JSON Schema.',
         }),
       )
+    }
+  }
+
+  if (
+    node.kind === 'wait' &&
+    isJSONValue(node.on) &&
+    node.on &&
+    typeof node.on === 'object' &&
+    !Array.isArray(node.on)
+  ) {
+    for (const [name, event] of Object.entries(node.on)) {
+      if (
+        !event ||
+        typeof event !== 'object' ||
+        Array.isArray(event) ||
+        !event.schema ||
+        typeof event.schema !== 'object' ||
+        Array.isArray(event.schema)
+      ) {
+        continue
+      }
+
+      try {
+        validatorFor(event.schema)
+      } catch (error) {
+        if (error instanceof FlowGraphValidatorsError) {
+          throw error
+        }
+
+        issues.push(
+          issue({
+            code: 'invalid_schema',
+            path: ['nodes', nodeID, 'on', name, 'schema'],
+            message: 'Event schema cannot compile.',
+            hint: 'Repair the JSON Schema.',
+          }),
+        )
+      }
     }
   }
 

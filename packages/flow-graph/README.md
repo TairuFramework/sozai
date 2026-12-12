@@ -2,7 +2,7 @@
 
 Persistable JSON flow graphs with direct node kind execution. Check definitions before execution. Each run yields JSON state at durable commit points.
 
-Built-in kinds cover branching, state writes, bounded loops, host actions, external input, flow calls, and terminal outcomes. The package also supports retries, tracing, and safe error logging.
+Built-in kinds cover branching, state writes, bounded loops, host actions, external input, named event waits, flow calls, and terminal outcomes. The package also supports retries, tracing, and safe error logging.
 
 ## Installation
 
@@ -203,6 +203,34 @@ A `resultSchema` path check accepts any remaining path below `true`, a schema wi
 
 `input` accepts `decline: { to }`. A host answers a refused prompt with `{ type: 'decline', reason?: 'decline' | 'cancel' }`, and the run routes to `to` with `results.<input> = { declined: reason ?? 'decline' }`. Without the edge, `decline` fails the node with `invalid_suspend`. Custom kinds receive `decline` in their own `resume` and should throw `FlowNodeFailure({ code: 'invalid_suspend' })` if they do not support it.
 
+## Waiting for named events
+
+`wait` pauses until one named event arrives, or its optional deadline is reached:
+
+```ts
+{
+  kind: 'wait',
+  on: {
+    approved: { to: 'done' },
+    changes: {
+      to: 'building',
+      schema: { type: 'object', required: ['text'], properties: { text: { type: 'string' } } },
+    },
+  },
+  prompt: { value: 'Review this change' },
+  data: { value: { round: 'open' } },
+  timeout: { afterMs: 60_000, to: 'building' },
+}
+```
+
+`on` needs at least one event with a safe path-segment name. `prompt` and `data` are optional Values resolved into `pending`; `pending.events` exposes each event's declared schema. `timeout.afterMs` is an integer from 1000 to 2147483647, and sets a canonical UTC `pending.deadline`. The host schedules the timeout and resumes with `{ type: 'timeout' }` at or after that deadline.
+
+Resume with `{ type: 'event', name, value? }`. The event routes to its `to`, storing `{ event: name }` plus `value` when supplied in `results.<wait>`. A declared schema requires a matching value; an event without a schema accepts any JSON value or none. Timeout routes to its `to` and replaces the result with `{ timeout: true }`, including after an earlier round had an answer.
+
+Unknown names, missing or invalid schema-bound values, `value` or `decline` events on a wait, early timeouts, and named events on an input throw `FlowResumeError` synchronously from `resume`, before any state changes. Cycles may traverse a wait; other local cycles must still traverse a loop body edge. Cycles between flows through `goto` remain refused.
+
+`${runID}:${invocation}` names one round of a wait. Persist that identity with host-side event registrations and reject stale answers from earlier rounds before calling `resume`; the next visit to the same wait has a new invocation. Persist the state with optimistic concurrency to handle competing answers.
+
 ## Shared validator cache
 
 By default a graph compiles schemas on the shared `createValidator` instances, which keep every compile for the life of the process. A host that runs many distinct definitions can bound that by passing a `createValidatorCache()` from `@sozai/schema` as `validators`, and use the same cache for its other schemas:
@@ -220,7 +248,7 @@ const validateToolInput = validators.get(toolInputSchema)
 
 | Schema                                                                      | Compiled on                                              |
 | --------------------------------------------------------------------------- | -------------------------------------------------------- |
-| definition `input`, input-node `schema`, suspend `schema`, pending `schema` | `validators`                                             |
+| definition `input`, input-node `schema`, suspend `schema`, pending `schema`, wait event schemas | `validators`                                             |
 | kind `schema`, `authoringSchema`, `resultSchema`                            | a private bounded cache (`strict: false`) the graph owns |
 - **Dialect and strictness** come from the host's cache: a `2020-12` cache compiles flow authors' schemas as 2020-12, and a `strict: false` cache accepts unknown keywords that the default path reports as `invalid_schema`.
 - **Issue order**: both caches compile snapshots, so validation issues follow sorted key order, in `FlowInputError`, `FlowResumeError` and kind validation issues from `check`.

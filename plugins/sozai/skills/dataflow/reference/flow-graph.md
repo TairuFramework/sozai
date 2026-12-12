@@ -19,6 +19,10 @@ See [the package README](../../../../../packages/flow-graph/README.md) for a run
 
 `call`, `goto` and `loop.body: { flow }` reference other flows through a resolver, which receives the run's abort `signal`; `resume`/`recover` take no `definition` and resolve every pinned frame. `input` accepts a `decline` edge.
 
+`wait` has `{ kind: 'wait', on: Record<string, { to: string; schema?: Schema }>, prompt?: Value, data?: Value, timeout?: { afterMs: number; to: string } }`. `on` needs at least one safe path-segment event name; `afterMs` is an integer from 1000 to 2147483647. It suspends with `pending.events`, resolved `prompt`/`data` and an optional canonical UTC deadline. Resume with `{ type: 'event', name, value? }`; the result is `{ event: name }` plus `value` when supplied. A declared schema requires a matching value; otherwise any JSON value or none is accepted. `{ type: 'timeout' }` at or after the deadline routes to the timeout target and replaces the result with `{ timeout: true }`.
+
+Unknown names, invalid or missing schema-bound values, `value`/`decline` on waits, early timeouts, and named events on inputs throw `FlowResumeError` synchronously without state changes. `${runID}:${invocation}` names one round of a wait: hosts must reject answers for earlier rounds before calling `resume`, and persist with optimistic concurrency. Local cycles may traverse waits or loop body edges; cross-flow `goto` cycles remain refused.
+
 `FlowCheckResult` is a Standard Schema result: `{ value, warnings }` when no issue is an error, else `{ issues }` with every issue, warnings included. Test `result.issues`; there is no `ok`.
 
 `FlowDefinitionError`, `FlowInputError`, `FlowStateError`, and `FlowResumeError` expose Standard Schema compatible `issues` with paths. `FlowReferenceError` is a resolver miss and `FlowVersionMismatchError` a changed pinned definition. Custom kinds raise engine failure codes with `FlowNodeFailure`. `FlowGraphValidatorsError` means the injected `validators` cache was disposed. State invariant issues use fixed messages without payload values.

@@ -24,6 +24,7 @@ import {
   FlowVersionMismatchError,
 } from './errors.js'
 import { defaultMaxDepth } from './frames.js'
+import { moveChecked } from './move.js'
 import type { ReferenceService } from './reference-kinds.js'
 import { createKindRegistry, createValidatorLookup } from './registry.js'
 import type { DefinitionCheck, PreparedFlow } from './resolver.js'
@@ -40,6 +41,8 @@ import type {
   FlowGraphOptions,
   FlowResolver,
   FlowRun,
+  MoveParams,
+  MoveResult,
   RecoverParams,
   ResumeParams,
   RunState,
@@ -384,6 +387,25 @@ export function createFlowGraph(options: FlowGraphOptions = {}): FlowGraph {
     })
   }
 
+  function move(params: MoveParams): MoveResult {
+    assertValidators()
+    validateShape(params.runState)
+    const prepared = snapshot(params.definition)
+
+    return moveChecked({
+      ...prepared,
+      runState: params.runState,
+      kinds,
+      validInput: () => {
+        const input = required(params.runState.frames[0], ['frames', 0]).input
+        return (
+          !prepared.definition.input ||
+          !(validatorFor(prepared.definition.input)(input) instanceof ValidationError)
+        )
+      },
+    })
+  }
+
   function recover(params: RecoverParams): FlowRun {
     assertValidators()
 
@@ -454,6 +476,7 @@ export function createFlowGraph(options: FlowGraphOptions = {}): FlowGraph {
     start,
     resume,
     recover,
+    move,
     run,
   }
 }

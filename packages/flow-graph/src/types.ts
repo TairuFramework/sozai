@@ -243,6 +243,18 @@ export type ResumeParams = {
   parentContext?: Context
 }
 
+export type MoveRefusal =
+  | 'not_waiting'
+  | 'nested'
+  | 'in_loop'
+  | 'different_flow'
+  | 'step_missing'
+  | 'invalid_input'
+
+export type MoveParams = { runState: RunState; definition: FlowDefinition }
+
+export type MoveResult = { moved: true; runState: RunState } | { moved: false; reason: MoveRefusal }
+
 export type RecoverParams = {
   runState: RunState
   signal?: AbortSignal
@@ -257,6 +269,7 @@ export type FlowGraph = {
   start: (params: StartParams) => FlowRun
   resume: (params: ResumeParams) => FlowRun
   recover: (params: RecoverParams) => FlowRun
+  move: (params: MoveParams) => MoveResult
   run: (params: StartParams) => Promise<{
     status: RunState['status']
     outcome?: string

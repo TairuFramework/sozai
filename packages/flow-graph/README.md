@@ -231,6 +231,34 @@ Unknown names, missing or invalid schema-bound values, `value` or `decline` even
 
 `${runID}:${invocation}` names one round of a wait. Persist that identity with host-side event registrations and reject stale answers from earlier rounds before calling `resume`; the next visit to the same wait has a new invocation. Persist the state with optimistic concurrency to handle competing answers.
 
+## Move a paused run to an edited definition
+
+`graph.move({ runState, definition })` synchronously re-pins a wait to an edited definition without a resolver or the old definition. It returns `{ moved: true, runState }` or `{ moved: false, reason }` and changes neither argument. Invalid state throws `FlowStateError`; an invalid edited definition throws `FlowDefinitionError`.
+
+Refusals are checked in this order:
+
+| Reason | Condition |
+| --- | --- |
+| `not_waiting` | The run is not suspended at a wait |
+| `nested` | More than one frame, including a wait in a callee or flow-body loop |
+| `in_loop` | The frame has a loop count, or the edited wait is reachable from a local loop body without passing through that loop node |
+| `different_flow` | The edited flow has a different ID |
+| `step_missing` | The edited definition has no wait with the active step ID, including a replacement with an input step |
+| `invalid_input` | The frame input does not match the edited input schema |
+
+A successful move replaces the frame pin (`id`, `version`, `digest`) and increments `revision`. It preserves `runID`, `invocation`, `steps`, `resumedAtStep`, frame input, state and historical results, and pending prompt and data. Pending events use the edited wait's schemas. The existing deadline is preserved if the edited wait has a timeout, even if its duration changes, and removed otherwise. Adding a timeout never creates a deadline. Moving to the same definition only increments `revision`.
+
+Persist the returned state with optimistic concurrency, update the host's event registrations and timeout scheduling, then resume using a resolver containing the edited definition. Subsequent running commits can be recovered against that definition.
+
+```ts
+const result = graph.move({ runState: paused, definition: edited })
+if (result.moved) {
+  await save(result.runState)
+} else {
+  showMoveRefusal(result.reason)
+}
+```
+
 ## Shared validator cache
 
 By default a graph compiles schemas on the shared `createValidator` instances, which keep every compile for the life of the process. A host that runs many distinct definitions can bound that by passing a `createValidatorCache()` from `@sozai/schema` as `validators`, and use the same cache for its other schemas:
@@ -253,7 +281,7 @@ const validateToolInput = validators.get(toolInputSchema)
 - **Dialect and strictness** come from the host's cache: a `2020-12` cache compiles flow authors' schemas as 2020-12, and a `strict: false` cache accepts unknown keywords that the default path reports as `invalid_schema`.
 - **Issue order**: both caches compile snapshots, so validation issues follow sorted key order, in `FlowInputError`, `FlowResumeError` and kind validation issues from `check`.
 - **Kind schemas must be plain JSON**: with `validators`, `createFlowGraph` throws `TypeError` `Kind <kind> schema is not JSON` for a registered kind whose schema is not (an `undefined` property, a `toJSON` method).
-- **Ownership**: the graph never clears or disposes `validators`. Once the host disposes it, `check`, `checkFlows`, `start`, `resume` and `recover` throw `FlowGraphValidatorsError`, and a run in progress rejects its iterator with it at the next data-schema compile: the node is neither failed nor retried, the segment span records `error.type`, and nothing is committed. The last committed state is unchanged: a `running` state continues with `recover`, and a `suspended` state (an interrupted resume) with `resume` and the same event, on a graph with a live cache.
+- **Ownership**: the graph never clears or disposes `validators`. Once the host disposes it, `check`, `checkFlows`, `start`, `resume`, `recover` and `move` throw `FlowGraphValidatorsError`, and a run in progress rejects its iterator with it at the next data-schema compile: the node is neither failed nor retried, the segment span records `error.type`, and nothing is committed. The last committed state is unchanged: a `running` state continues with `recover`, and a `suspended` state (an interrupted resume) with `resume` and the same event, on a graph with a live cache.
 
 ## Persistence and delivery
 

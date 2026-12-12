@@ -235,6 +235,8 @@ Unknown names, missing or invalid schema-bound values, `value` or `decline` even
 
 `graph.move({ runState, definition })` synchronously re-pins a wait to an edited definition without a resolver or the old definition. It returns `{ moved: true, runState }` or `{ moved: false, reason }` and changes neither argument. Invalid state throws `FlowStateError`; an invalid edited definition throws `FlowDefinitionError`.
 
+Like `check`, `move` checks the edited definition alone. Before approving a move, the host must run `checkFlows` on the edited definition to catch missing or mismatched flow references and, with `recursion: 'reject'`, recursive flow references.
+
 Refusals are checked in this order:
 
 | Reason | Condition |

@@ -5,6 +5,7 @@ import type { FlowDefinition, FlowRun, RunState, WaitNode } from '../src/index.j
 import {
   createFlowGraph,
   createMapResolver,
+  defineNodeKind,
   FlowDefinitionError,
   FlowResumeError,
   FlowStateError,
@@ -131,6 +132,46 @@ test('refuses a suspended input', async () => {
   refused((await createFlowGraph().run({ definition })).runState, review, 'not_waiting')
 })
 
+test('refuses a retry-capable custom event suspension replaced with a wait', async () => {
+  const custom = defineNodeKind({
+    kind: 'custom',
+    schema: {
+      type: 'object',
+      required: ['kind'],
+      additionalProperties: false,
+      properties: { kind: { const: 'custom' } },
+    },
+    targets: () => [],
+    terminal: true,
+    retries: true,
+    execute: () => ({ suspend: { events: { go: {} } } }),
+    resume: () => ({ end: {} }),
+  })
+  const definition: FlowDefinition = {
+    id: 'custom',
+    name: 'Custom',
+    version: 1,
+    start: 'pause',
+    nodes: { pause: { kind: 'custom' } },
+  }
+  const open = (await createFlowGraph({ kinds: [custom] }).run({ definition })).runState
+  expect(open.status).toBe('suspended')
+  expect(open.pending?.events).toEqual({ go: {} })
+  expect(open.frames[0]?.attempts).toHaveProperty('pause')
+  refused(
+    open,
+    {
+      ...definition,
+      version: 2,
+      nodes: {
+        pause: { kind: 'wait', on: { go: { to: 'done' } } },
+        done: { kind: 'end' },
+      },
+    },
+    'not_waiting',
+  )
+})
+
 test('refuses a wait paused in a callee', async () => {
   const caller: FlowDefinition = {
     ...review,
@@ -143,7 +184,16 @@ test('refuses a wait paused in a callee', async () => {
   const open = await drain(
     graph.resume({ runState: first.runState, event: { type: 'event', name: 'reported' } }),
   )
-  refused(open, review, 'nested')
+  const editedCaller: FlowDefinition = {
+    ...caller,
+    version: 2,
+    start: 'call',
+    nodes: {
+      call: { kind: 'wait', on: { go: { to: 'done' } } },
+      done: { kind: 'end' },
+    },
+  }
+  refused(open, editedCaller, 'nested')
 })
 
 const loop = {

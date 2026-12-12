@@ -1,3 +1,4 @@
+import { top } from './frames.js'
 import type { PreparedFlow } from './resolver.js'
 import { required } from './run-utils.js'
 import type { FlowNode, MoveResult, NodeKind, RunState, WaitNode } from './types.js'
@@ -42,8 +43,14 @@ export function moveChecked(params: MoveCheckedParams): MoveResult {
   const { runState, definition, pin, validInput } = params
   const frame = required(runState.frames[0], ['frames', 0])
   const pending = runState.pending
+  const active = top(runState)
 
-  if (runState.status !== 'suspended' || pending?.reason !== 'suspend' || !pending.events) {
+  if (
+    runState.status !== 'suspended' ||
+    pending?.reason !== 'suspend' ||
+    !pending.events ||
+    Object.hasOwn(active.attempts, active.node)
+  ) {
     return { moved: false, reason: 'not_waiting' }
   }
   if (runState.frames.length > 1) return { moved: false, reason: 'nested' }

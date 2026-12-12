@@ -495,6 +495,17 @@ const frame = {
   },
 }
 
+export const pendingEventsSchema: Schema = {
+  type: 'object',
+  minProperties: 1,
+  propertyNames: segment,
+  additionalProperties: {
+    type: 'object',
+    additionalProperties: false,
+    properties: { schema: { type: 'object' } },
+  },
+}
+
 export const runStateSchema = {
   type: 'object',
   required: ['runID', 'revision', 'status', 'frames', 'steps', 'invocation'],
@@ -532,15 +543,7 @@ export const runStateSchema = {
         reason: { enum: ['suspend', 'retry'] },
         prompt: { $ref: '#/definitions/json' },
         schema: { type: 'object' },
-        events: {
-          type: 'object',
-          propertyNames: segment,
-          additionalProperties: {
-            type: 'object',
-            additionalProperties: false,
-            properties: { schema: { type: 'object' } },
-          },
-        },
+        events: pendingEventsSchema,
         data: { $ref: '#/definitions/json' },
         deadline: timestamp,
         resumeAt: timestamp,

@@ -1,5 +1,11 @@
 # @sozai/schema
 
+## 0.1.8
+
+### Patch Changes
+
+- Use `@sozai/cache` for bounded LRU caching.
+
 ## 0.1.7
 
 ### Patch Changes

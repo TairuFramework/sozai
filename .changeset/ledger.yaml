@@ -31,6 +31,10 @@
   dir: packages/bytes
   intents:
     - empty-dogs-bathe
+"@sozai/cache@0.1.0":
+  dir: packages/cache
+  intents:
+    - cache-package
 "@sozai/codec@0.4.0":
   dir: packages/codec
   intents:
@@ -71,6 +75,11 @@
   dir: packages/flow-graph
   intents:
     - real-olives-sell
+"@sozai/flow-graph@0.3.2":
+  dir: packages/flow-graph
+  intents:
+    - flow-graph-cache
+    - flow-graph-waits
 "@sozai/generator@0.2.3":
   dir: packages/generator
   intents:
@@ -139,6 +148,10 @@
   dir: packages/json
   intents:
     - sour-turkeys-bake
+"@sozai/json@0.4.1":
+  dir: packages/json
+  intents:
+    - json-fast-string
 "@sozai/lock@0.1.2":
   dir: packages/lock
   intents:
@@ -175,3 +188,7 @@
   dir: packages/schema
   intents:
     - sour-kiwis-rule
+"@sozai/schema@0.1.8":
+  dir: packages/schema
+  intents:
+    - schema-cache

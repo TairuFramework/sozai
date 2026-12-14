@@ -1,5 +1,11 @@
 # @sozai/json
 
+## 0.4.1
+
+### Patch Changes
+
+- Speed up canonical string and key encoding without changing Unicode validation or JSON output.
+
 ## 0.4.0
 
 ### Minor Changes

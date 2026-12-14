@@ -223,8 +223,8 @@ catalogs:
       specifier: ^7.2.0
       version: 7.2.0
     hono:
-      specifier: ^5.0.0
-      version: 5.0.1
+      specifier: ^5.0.2
+      version: 5.0.2
     json-schema-to-ts:
       specifier: ^3.1.1
       version: 3.1.1
@@ -370,10 +370,10 @@ importers:
     dependencies:
       '@hono/node-server':
         specifier: 'catalog:'
-        version: 2.1.11(hono@5.0.1)
+        version: 2.1.11(hono@5.0.2)
       '@hono/otel':
         specifier: 'catalog:'
-        version: 1.4.1(hono@5.0.1)
+        version: 1.4.1(hono@5.0.2)
       '@sozai/async':
         specifier: workspace:^
         version: link:../async
@@ -392,7 +392,7 @@ importers:
         version: 1.10.0
       hono:
         specifier: 'catalog:'
-        version: 5.0.1
+        version: 5.0.2
 
   packages/http-util: {}
 
@@ -2598,8 +2598,8 @@ packages:
   hermes-parser@0.36.1:
     resolution: {integrity: sha512-GApNk4zLHi2UWoWZZkx7LNCOSzLSc5lB55pZ/PhK7ycFeg7u5LcF88p/WbpIi1XUDtE0MpHE3uRR3u3KB7TjSQ==}
 
-  hono@5.0.1:
-    resolution: {integrity: sha512-siurwv4W+0FS3eK2HSrvq01HB3HPC4dQCKtjiKVArZfCFgZldKjAqjrSJwjGTFY3oDjOrholT29hcV/VzMiiWw==}
+  hono@5.0.2:
+    resolution: {integrity: sha512-vaAqPgcBs82Oe037YZbFX8gzufCZ6iUQWuRRbAdOI1Gw2CWXaJ0Ytdi0BAFyiKfMn6t7HimkOWtpldE9ne547w==}
     engines: {node: '>=22.12.0'}
 
   hosted-git-info@7.0.2:
@@ -4786,15 +4786,15 @@ snapshots:
       chalk: 4.1.2
       js-yaml: 4.3.0
 
-  '@hono/node-server@2.1.11(hono@5.0.1)':
+  '@hono/node-server@2.1.11(hono@5.0.2)':
     dependencies:
-      hono: 5.0.1
+      hono: 5.0.2
 
-  '@hono/otel@1.4.1(hono@5.0.1)':
+  '@hono/otel@1.4.1(hono@5.0.2)':
     dependencies:
       '@opentelemetry/api': 1.10.0
       '@opentelemetry/semantic-conventions': 1.45.0
-      hono: 5.0.1
+      hono: 5.0.2
 
   '@isaacs/ttlcache@1.4.1': {}
 
@@ -6169,7 +6169,7 @@ snapshots:
     dependencies:
       hermes-estree: 0.36.1
 
-  hono@5.0.1: {}
+  hono@5.0.2: {}
 
   hosted-git-info@7.0.2:
     dependencies:

@@ -1,3 +1,4 @@
+import { LRUCache } from '@sozai/cache'
 import { canonicalizeJSON, type JSONValue } from '@sozai/json'
 import type { FromSchema } from 'json-schema-to-ts'
 
@@ -48,7 +49,7 @@ export function createValidatorCache(options: ValidatorCacheOptions = {}): Valid
   let generation = 0
   let compiles = 0
   let disposed = false
-  const entries = new Map<string, Validator<unknown> | Error>()
+  const entries = new LRUCache<string, Validator<unknown> | Error>({ maxEntries })
 
   function reset(): void {
     factory?.dispose()
@@ -73,8 +74,6 @@ export function createValidatorCache(options: ValidatorCacheOptions = {}): Valid
       const key = canonicalizeJSON(schema as unknown as JSONValue)
       const hit = entries.get(key)
       if (hit != null) {
-        entries.delete(key)
-        entries.set(key, hit)
         return unwrap<TValue>(hit)
       }
 
@@ -96,9 +95,6 @@ export function createValidatorCache(options: ValidatorCacheOptions = {}): Valid
       }
 
       entries.set(key, entry)
-      if (entries.size > maxEntries) {
-        entries.delete(entries.keys().next().value as string)
-      }
       return unwrap<TValue>(entry)
     },
 

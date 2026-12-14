@@ -36,6 +36,7 @@
   "dependencies": {
     "@noble/hashes": "catalog:",
     "@sozai/async": "workspace:^",
+    "@sozai/cache": "workspace:^",
     "@sozai/event": "workspace:^",
     "@sozai/json": "workspace:^",
     "@sozai/log": "workspace:^",

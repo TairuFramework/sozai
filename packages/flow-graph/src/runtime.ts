@@ -1,3 +1,4 @@
+import { LRUCache } from '@sozai/cache'
 import { isJSONValue, type JSONValue } from '@sozai/json'
 import { getSozaiLogger, isSetup } from '@sozai/log'
 import { traceLogger } from '@sozai/otel'
@@ -78,7 +79,7 @@ export function createFlowGraph(options: FlowGraphOptions = {}): FlowGraph {
       validatorFor,
     })
 
-  const checked = new Map<string, FlowCheckResult>()
+  const checked = new LRUCache<string, FlowCheckResult>({ maxEntries: CALLEE_CHECK_CACHE_SIZE })
 
   const checkCallee: DefinitionCheck = (definition) => {
     if (!isJSONValue(definition)) {
@@ -88,12 +89,7 @@ export function createFlowGraph(options: FlowGraphOptions = {}): FlowGraph {
     const digest = digestDefinition(definition)
     const result = checked.get(digest) ?? check(definition)
 
-    checked.delete(digest)
     checked.set(digest, result)
-
-    if (checked.size > CALLEE_CHECK_CACHE_SIZE) {
-      checked.delete(checked.keys().next().value as string)
-    }
 
     return result.issues
       ? { issues: [...result.issues] }

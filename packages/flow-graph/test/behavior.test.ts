@@ -1,7 +1,7 @@
 import { getSozaiLogger } from '@sozai/log'
 import { expect, test, vi } from 'vitest'
 
-import type { NodeKind } from '../src/index.js'
+import type { NodeKind, NodeResult } from '../src/index.js'
 import {
   createFlowGraph,
   createMapResolver,
@@ -408,3 +408,52 @@ test('suspension with an uncompilable schema fails with invalid_suspend', async 
   expect(result.status).toBe('error')
   expect(result.error?.code).toBe('invalid_suspend')
 })
+
+test.each([
+  ['empty', {}],
+  ['__proto__', Object.fromEntries([['__proto__', {}]])],
+  ['constructor', { constructor: {} }],
+  ['prototype', { prototype: {} }],
+  ['null entry', { go: null }],
+  ['array entry', { go: [] }],
+  ['string entry', { go: 'bad' }],
+  ['boolean schema', { go: { schema: true } }],
+  ['null schema', { go: { schema: null } }],
+  ['array schema', { go: { schema: [] } }],
+  ['extra entry property', { go: { extra: true } }],
+])(
+  'custom suspension rejects %s events before committing suspended state',
+  async (_name, events) => {
+    const custom = defineNodeKind({
+      kind: 'custom',
+      schema: {
+        type: 'object',
+        required: ['kind'],
+        additionalProperties: false,
+        properties: { kind: { const: 'custom' } },
+      },
+      targets: () => [],
+      terminal: true,
+      execute: () => {
+        const result: NodeResult = { suspend: {} }
+        Object.assign(result.suspend, { events })
+        return result
+      },
+      resume: () => ({ end: {} }),
+    })
+    const run = createFlowGraph({ kinds: [custom] }).start({
+      definition: {
+        id: 'custom',
+        name: 'Custom',
+        version: 1,
+        start: 'pause',
+        nodes: { pause: { kind: 'custom' } },
+      },
+    })
+    const statuses: Array<string> = []
+    for await (const state of run) statuses.push(state.status)
+    expect(statuses).not.toContain('suspended')
+    expect(run.getState().status).toBe('error')
+    expect(run.getState().error?.code).toBe('invalid_suspend')
+  },
+)

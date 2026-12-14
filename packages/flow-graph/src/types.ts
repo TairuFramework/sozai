@@ -51,7 +51,19 @@ export type CheckContext = {
 
 export type ErrorMetadata = { type: string; code?: string; status?: number; retryAfterMs?: number }
 
+export type WaitNode = {
+  kind: 'wait'
+  description?: string
+  on: Record<string, { to: string; schema?: Schema }>
+  prompt?: Value
+  data?: Value
+  timeout?: { afterMs: number; to: string }
+}
+
+export type PendingEvent = { schema?: Schema }
+
 export type ResumeEvent =
+  | { type: 'event'; name: string; value?: JSONValue }
   | { type: 'value'; value: JSONValue }
   | { type: 'timeout' }
   | { type: 'decline'; reason?: 'decline' | 'cancel' }
@@ -59,7 +71,15 @@ export type ResumeEvent =
 export type NodeResult =
   | { next: string; result?: JSONValue }
   | { end: { outcome?: string; output?: Record<string, JSONValue> } }
-  | { suspend: { prompt?: JSONValue; schema?: Schema; data?: JSONValue; deadline?: string } }
+  | {
+      suspend: {
+        prompt?: JSONValue
+        schema?: Schema
+        events?: Record<string, PendingEvent>
+        data?: JSONValue
+        deadline?: string
+      }
+    }
 
 export type ExecuteContext = {
   nodeID: string
@@ -137,6 +157,7 @@ export type Pending = {
   reason: 'suspend' | 'retry'
   prompt?: JSONValue
   schema?: Schema
+  events?: Record<string, PendingEvent>
   data?: JSONValue
   deadline?: string
   resumeAt?: string
@@ -158,6 +179,7 @@ export type RunState = {
   status: 'running' | 'suspended' | 'ended' | 'error' | 'aborted'
   frames: Array<Frame>
   steps: number
+  resumedAtStep?: number
   invocation: number
   inFlight?: { node: string; attempt: number; invocationID: string }
   origin?: { traceparent: string }
@@ -195,6 +217,7 @@ export type FlowGraphOptions = {
   actions?: Record<string, Action>
   retryDefaults?: Record<string, FlowRetryPolicy>
   maxSteps?: number
+  recursion?: 'warn' | 'reject'
   runtime?: Runtime
   logger?: Logger
   recordErrorMessages?: boolean
@@ -220,6 +243,18 @@ export type ResumeParams = {
   parentContext?: Context
 }
 
+export type MoveRefusal =
+  | 'not_waiting'
+  | 'nested'
+  | 'in_loop'
+  | 'different_flow'
+  | 'step_missing'
+  | 'invalid_input'
+
+export type MoveParams = { runState: RunState; definition: FlowDefinition }
+
+export type MoveResult = { moved: true; runState: RunState } | { moved: false; reason: MoveRefusal }
+
 export type RecoverParams = {
   runState: RunState
   signal?: AbortSignal
@@ -234,6 +269,7 @@ export type FlowGraph = {
   start: (params: StartParams) => FlowRun
   resume: (params: ResumeParams) => FlowRun
   recover: (params: RecoverParams) => FlowRun
+  move: (params: MoveParams) => MoveResult
   run: (params: StartParams) => Promise<{
     status: RunState['status']
     outcome?: string

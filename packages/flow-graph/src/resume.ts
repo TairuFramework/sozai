@@ -19,7 +19,9 @@ export function validateResumeEvent(params: ValidateResumeEventParams): void {
   if (
     pending.reason === 'retry'
       ? event.type !== 'retry'
-      : event.type !== 'value' && event.type !== 'timeout' && event.type !== 'decline'
+      : pending.events !== undefined
+        ? event.type !== 'event' && event.type !== 'timeout'
+        : event.type !== 'value' && event.type !== 'timeout' && event.type !== 'decline'
   ) {
     throw new FlowResumeError({
       issues: [
@@ -55,6 +57,39 @@ export function validateResumeEvent(params: ValidateResumeEventParams): void {
     throw new FlowResumeError({
       issues: [{ message: 'Decline reason is not recognised.', path: ['event', 'reason'] }],
     })
+  }
+
+  if (event.type === 'event') {
+    const handler =
+      pending.events && Object.hasOwn(pending.events, event.name)
+        ? pending.events[event.name]
+        : undefined
+
+    if (!handler) {
+      throw new FlowResumeError({
+        issues: [{ message: 'Unknown event name.', path: ['event', 'name'] }],
+      })
+    }
+
+    if (event.value !== undefined && !isJSONValue(event.value)) {
+      throw new FlowResumeError({
+        issues: [{ message: 'Resume value must be a JSON value.', path: ['event', 'value'] }],
+      })
+    }
+
+    if (handler.schema) {
+      if (event.value === undefined) {
+        throw new FlowResumeError({
+          issues: [{ message: 'Event requires a value.', path: ['event', 'value'] }],
+        })
+      }
+
+      const result = validatorFor(handler.schema)(event.value)
+
+      if (result instanceof ValidationError) {
+        throw new FlowResumeError({ issues: result.issues })
+      }
+    }
   }
 
   if (event.type === 'value') {

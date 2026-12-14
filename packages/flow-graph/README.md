@@ -2,7 +2,7 @@
 
 Persistable JSON flow graphs with direct node kind execution. Check definitions before execution. Each run yields JSON state at durable commit points.
 
-Built-in kinds cover branching, state writes, bounded loops, host actions, external input, flow calls, and terminal outcomes. The package also supports retries, tracing, and safe error logging.
+Built-in kinds cover branching, state writes, bounded loops, host actions, external input, named event waits, flow calls, and terminal outcomes. The package also supports retries, tracing, and safe error logging.
 
 ## Installation
 
@@ -174,7 +174,7 @@ Every executed definition is a JSON snapshot taken at resolution, so a resolver 
 `graph.checkFlows(definition)` resolves references transitively and reports, with issue paths prefixed by `['flows', id, version]` inside a callee:
 - `missing_flow` (error): the resolver throws or returns a different `id` or `version`; the message tells the two apart and never includes the resolver's error.
 - `unbounded_cycle` (error): a cross-flow cycle made only of `goto` edges.
-- `recursive_call` (warning): a cycle through a `call` or loop body; `maxDepth` bounds it.
+- `recursive_call` (warning by default; error with `recursion: 'reject'`): a cycle through a `call` or loop body; `maxDepth` bounds it.
 - `input_mismatch` (error): a simple object callee `input` schema with a `required` key the reference omits, or an extra key when `additionalProperties` is `false`. Other schemas are validated only at push time.
 - `invalid_result_path` (error): `results.<call>.output.<key>` where the callee, or a flow it reaches by `goto`, never returns `key`. It is skipped when a node of a terminal custom kind is in that set, and also applies through unversioned references, against the version resolved at check time.
 - `unversioned_reference` (warning): the reference resolves at push time and may drift.
@@ -203,6 +203,64 @@ A `resultSchema` path check accepts any remaining path below `true`, a schema wi
 
 `input` accepts `decline: { to }`. A host answers a refused prompt with `{ type: 'decline', reason?: 'decline' | 'cancel' }`, and the run routes to `to` with `results.<input> = { declined: reason ?? 'decline' }`. Without the edge, `decline` fails the node with `invalid_suspend`. Custom kinds receive `decline` in their own `resume` and should throw `FlowNodeFailure({ code: 'invalid_suspend' })` if they do not support it.
 
+## Waiting for named events
+
+`wait` pauses until one named event arrives, or its optional deadline is reached:
+
+```ts
+{
+  kind: 'wait',
+  on: {
+    approved: { to: 'done' },
+    changes: {
+      to: 'building',
+      schema: { type: 'object', required: ['text'], properties: { text: { type: 'string' } } },
+    },
+  },
+  prompt: { value: 'Review this change' },
+  data: { value: { round: 'open' } },
+  timeout: { afterMs: 60_000, to: 'building' },
+}
+```
+
+`on` needs at least one event with a safe path-segment name. `prompt` and `data` are optional Values resolved into `pending`; `pending.events` exposes each event's declared schema. `timeout.afterMs` is an integer from 1000 to 2147483647, and sets a canonical UTC `pending.deadline`. The host schedules the timeout and resumes with `{ type: 'timeout' }` at or after that deadline.
+
+Resume with `{ type: 'event', name, value? }`. The event routes to its `to`, storing `{ event: name }` plus `value` when supplied in `results.<wait>`. A declared schema requires a matching value; an event without a schema accepts any JSON value or none. Timeout routes to its `to` and replaces the result with `{ timeout: true }`, including after an earlier round had an answer.
+
+Unknown names, missing or invalid schema-bound values, `value` or `decline` events on a wait, early timeouts, and named events on an input throw `FlowResumeError` synchronously from `resume`, before any state changes. Cycles may traverse a wait; other local cycles must still traverse a loop body edge. Cycles between flows through `goto` remain refused.
+
+`${runID}:${invocation}` names one round of a wait. Persist that identity with host-side event registrations and reject stale answers from earlier rounds before calling `resume`; the next visit to the same wait has a new invocation. Persist the state with optimistic concurrency to handle competing answers.
+
+## Move a paused run to an edited definition
+
+`graph.move({ runState, definition })` synchronously re-pins a wait to an edited definition without a resolver or the old definition. It returns `{ moved: true, runState }` or `{ moved: false, reason }` and changes neither argument. Invalid state throws `FlowStateError`; an invalid edited definition throws `FlowDefinitionError`.
+
+Like `check`, `move` checks the edited definition alone. Before approving a move, the host must run `checkFlows` on the edited definition to catch missing or mismatched flow references and, with `recursion: 'reject'`, recursive flow references.
+
+Refusals are checked in this order:
+
+| Reason | Condition |
+| --- | --- |
+| `not_waiting` | The run is not suspended at a wait |
+| `nested` | More than one frame, including a wait in a callee or flow-body loop |
+| `in_loop` | The frame has a loop count, or the edited wait is reachable from a local loop body without passing through that loop node |
+| `different_flow` | The edited flow has a different ID |
+| `step_missing` | The edited definition has no wait with the active step ID, including a replacement with an input step |
+| `invalid_input` | The frame input does not match the edited input schema |
+
+A successful move replaces the frame pin (`id`, `version`, `digest`) and increments `revision`. It preserves `runID`, `invocation`, `steps`, `resumedAtStep`, frame input, state and historical results, and pending prompt and data. Pending events use the edited wait's schemas. The existing deadline is preserved if the edited wait has a timeout, even if its duration changes, and removed otherwise. Adding a timeout never creates a deadline. Moving to the same definition only increments `revision`.
+
+Persist the returned state with optimistic concurrency, update the host's event registrations and timeout scheduling, then resume using a resolver containing the edited definition. Subsequent running commits can be recovered against that definition.
+
+```ts
+const result = graph.move({ runState: paused, definition: edited })
+if (result.moved) {
+  await save(result.runState)
+} else {
+  showMoveRefusal(result.reason)
+}
+```
+
 ## Shared validator cache
 
 By default a graph compiles schemas on the shared `createValidator` instances, which keep every compile for the life of the process. A host that runs many distinct definitions can bound that by passing a `createValidatorCache()` from `@sozai/schema` as `validators`, and use the same cache for its other schemas:
@@ -220,14 +278,18 @@ const validateToolInput = validators.get(toolInputSchema)
 
 | Schema                                                                      | Compiled on                                              |
 | --------------------------------------------------------------------------- | -------------------------------------------------------- |
-| definition `input`, input-node `schema`, suspend `schema`, pending `schema` | `validators`                                             |
+| definition `input`, input-node `schema`, suspend `schema`, pending `schema`, wait event schemas | `validators`                                             |
 | kind `schema`, `authoringSchema`, `resultSchema`                            | a private bounded cache (`strict: false`) the graph owns |
 - **Dialect and strictness** come from the host's cache: a `2020-12` cache compiles flow authors' schemas as 2020-12, and a `strict: false` cache accepts unknown keywords that the default path reports as `invalid_schema`.
 - **Issue order**: both caches compile snapshots, so validation issues follow sorted key order, in `FlowInputError`, `FlowResumeError` and kind validation issues from `check`.
 - **Kind schemas must be plain JSON**: with `validators`, `createFlowGraph` throws `TypeError` `Kind <kind> schema is not JSON` for a registered kind whose schema is not (an `undefined` property, a `toJSON` method).
-- **Ownership**: the graph never clears or disposes `validators`. Once the host disposes it, `check`, `checkFlows`, `start`, `resume` and `recover` throw `FlowGraphValidatorsError`, and a run in progress rejects its iterator with it at the next data-schema compile: the node is neither failed nor retried, the segment span records `error.type`, and nothing is committed. The last committed state is unchanged: a `running` state continues with `recover`, and a `suspended` state (an interrupted resume) with `resume` and the same event, on a graph with a live cache.
+- **Ownership**: the graph never clears or disposes `validators`. Once the host disposes it, `check`, `checkFlows`, `start`, `resume`, `recover` and `move` throw `FlowGraphValidatorsError`, and a run in progress rejects its iterator with it at the next data-schema compile: the node is neither failed nor retried, the segment span records `error.type`, and nothing is committed. The last committed state is unchanged: a `running` state continues with `recover`, and a `suspended` state (an interrupted resume) with `resume` and the same event, on a graph with a live cache.
 
 ## Persistence and delivery
+
+`maxSteps` (default `1000`) limits steps since the last suspend resume. `steps` remains the run's cumulative total; `resumedAtStep?: number` records that resume's current total in its first committed state. The limit is `steps - (resumedAtStep ?? 0) >= maxSteps`. `recover` and `{ type: 'retry' }` resumes preserve the baseline, so saving and recovering after every commit cannot refresh the budget. States with `resumedAtStep > steps` are refused with `FlowStateError`.
+
+`recursion: 'warn' | 'reject'` defaults to `'warn'`. With `'reject'`, `checkFlows` reports `recursive_call` as an error and `start` refuses the flow set with `FlowDefinitionError` before committing. The diagnostic code, path and message remain the same.
 
 `graph.start()`, `graph.resume()`, and `graph.recover()` return a `FlowRun`. Each `next()` returns one committed `RunState`. Commits include node entry, attempt checkpoints, retry decisions, transitions, and suspensions. `graph.run()` consumes a new run until it ends or suspends.
 

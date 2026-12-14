@@ -14,7 +14,7 @@ const describeSchema = (description: string, extra: Record<string, unknown> = {}
   ...extra,
 })
 
-const segment = {
+const segment: Schema = {
   type: 'string',
   not: { enum: ['__proto__', 'constructor', 'prototype'] },
   description: 'Safe path segment',
@@ -196,7 +196,36 @@ const makeNodeSchema = (params: MakeNodeSchemaParams) => ({
   examples: [{ kind: params.kind }],
 })
 
-export const builtinSchemas = {
+const waitSchema = makeNodeSchema({
+  kind: 'wait',
+  required: ['on'],
+  properties: {
+    on: {
+      type: 'object',
+      minProperties: 1,
+      propertyNames: segment,
+      additionalProperties: {
+        type: 'object',
+        required: ['to'],
+        additionalProperties: false,
+        properties: { to: string, schema: { type: 'object' } },
+      },
+    },
+    prompt: valueReference,
+    data: valueReference,
+    timeout: {
+      type: 'object',
+      required: ['afterMs', 'to'],
+      additionalProperties: false,
+      properties: { afterMs: { type: 'integer', minimum: 1000, maximum: 2147483647 }, to: string },
+    },
+  },
+})
+
+export const builtinSchemas: Record<
+  'branch' | 'set' | 'loop' | 'call' | 'goto' | 'action' | 'wait' | 'input' | 'end',
+  Schema
+> = {
   branch: makeNodeSchema({
     kind: 'branch',
     required: ['cases', 'default'],
@@ -271,6 +300,7 @@ export const builtinSchemas = {
     properties: { name: string, args: values, next: string, onError: string },
     retries: true,
   }) as Schema,
+  wait: waitSchema as Schema,
   input: makeNodeSchema({
     kind: 'input',
     required: ['next'],
@@ -465,6 +495,17 @@ const frame = {
   },
 }
 
+export const pendingEventsSchema: Schema = {
+  type: 'object',
+  minProperties: 1,
+  propertyNames: segment,
+  additionalProperties: {
+    type: 'object',
+    additionalProperties: false,
+    properties: { schema: { type: 'object' } },
+  },
+}
+
 export const runStateSchema = {
   type: 'object',
   required: ['runID', 'revision', 'status', 'frames', 'steps', 'invocation'],
@@ -475,6 +516,7 @@ export const runStateSchema = {
     status: { enum: ['running', 'suspended', 'ended', 'error', 'aborted'] },
     frames: { type: 'array', minItems: 1, items: frame },
     steps: { type: 'integer', minimum: 0 },
+    resumedAtStep: { type: 'integer', minimum: 0 },
     invocation: { type: 'integer', minimum: 0 },
     inFlight: {
       type: 'object',
@@ -501,6 +543,7 @@ export const runStateSchema = {
         reason: { enum: ['suspend', 'retry'] },
         prompt: { $ref: '#/definitions/json' },
         schema: { type: 'object' },
+        events: pendingEventsSchema,
         data: { $ref: '#/definitions/json' },
         deadline: timestamp,
         resumeAt: timestamp,

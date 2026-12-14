@@ -134,7 +134,10 @@ export async function* driveRunner(runner: FlowRunner): AsyncGenerator<RunState,
         }
       }
 
-      if (!attempts && runner.state.steps >= (runner.options.maxSteps ?? 1000)) {
+      if (
+        !attempts &&
+        runner.state.steps - (runner.state.resumedAtStep ?? 0) >= (runner.options.maxSteps ?? 1000)
+      ) {
         yield runner.failure({ code: 'max_steps', nodeID })
         break
       }

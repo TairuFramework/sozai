@@ -80,6 +80,7 @@ export class FlowRunner {
   #logError: (message: string, metadata: Record<string, unknown>) => void
   #warn: (message: string, metadata: Record<string, unknown>) => void
   #state: RunState
+  #resumedAtStep?: number
   #events: EventEmitter<FlowEvents>
   #signal?: AbortSignal
   #mode: FlowRunnerParams['mode']
@@ -123,6 +124,11 @@ export class FlowRunner {
     this.#logError = logError
     this.#warn = warn
     this.#state = clone(initial)
+
+    if (mode === 'resume' && this.#state.pending?.reason === 'suspend') {
+      this.#resumedAtStep = this.#state.steps
+    }
+
     this.#events = new EventEmitter<FlowEvents>()
     this.#signal = signal
     this.#mode = mode
@@ -372,6 +378,11 @@ export class FlowRunner {
   }
 
   commit(next: RunState, close = true): RunState {
+    if (this.#resumedAtStep !== undefined) {
+      next.resumedAtStep = this.#resumedAtStep
+      this.#resumedAtStep = undefined
+    }
+
     next.revision = this.#state.revision + 1
     this.#state = clone(next)
 

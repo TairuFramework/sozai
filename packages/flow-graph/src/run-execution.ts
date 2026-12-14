@@ -1,6 +1,7 @@
 import { raceAttempt } from '@sozai/async'
 import type { JSONValue } from '@sozai/json'
 import { setSpanOnContext, withActiveContext } from '@sozai/otel'
+import { ValidationError } from '@sozai/schema'
 
 import { FlowGraphValidatorsError, FlowNodeFailure } from './errors.js'
 import { evaluateFilter } from './filter.js'
@@ -9,6 +10,7 @@ import type { InternalNodeResult } from './reference-kinds.js'
 import type { PreparedFlow } from './resolver.js'
 import type { FlowRunner } from './run.js'
 import { clone, defaultMeta, required, requireJSON, tracer } from './run-utils.js'
+import { pendingEventsSchema } from './schemas.js'
 import { isCanonicalTimestamp } from './time.js'
 import type { ExecuteContext, NodeKind, ResumeEvent, RunState } from './types.js'
 import type { Scope } from './value.js'
@@ -172,14 +174,26 @@ export class NodeExecutor {
       } else if ('suspend' in result) {
         if (
           !kind.resume ||
+          (result.suspend.events !== undefined &&
+            this.#runner.validatorFor(pendingEventsSchema)(result.suspend.events) instanceof
+              ValidationError) ||
           (result.suspend.deadline && !isCanonicalTimestamp(result.suspend.deadline))
         ) {
           throw new FlowNodeFailure({ code: 'invalid_suspend' })
         }
 
-        if (result.suspend.schema) {
+        const schemas = [
+          result.suspend.schema,
+          ...Object.values(result.suspend.events ?? {}).map((event) => event.schema),
+        ]
+
+        for (const schema of schemas) {
+          if (!schema) {
+            continue
+          }
+
           try {
-            this.#runner.validatorFor(result.suspend.schema)
+            this.#runner.validatorFor(schema)
           } catch (error) {
             if (error instanceof FlowGraphValidatorsError) {
               throw error

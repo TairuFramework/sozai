@@ -141,6 +141,7 @@ function assertStatus(state: RunState, nodeID: string, attempts?: NodeAttempts):
       attempts.retryAt !== state.pending.resumeAt ||
       state.pending.deadline !== undefined ||
       state.pending.schema !== undefined ||
+      state.pending.events !== undefined ||
       state.pending.data !== undefined ||
       state.pending.prompt !== undefined)
   ) {
@@ -246,6 +247,10 @@ export function assertRunStateShape(
 
   const state = value as unknown as RunState
 
+  if (state.resumedAtStep !== undefined && state.resumedAtStep > state.steps) {
+    invalidState('Resume step exceeds total steps.', ['resumedAtStep'])
+  }
+
   assertStack(state, params.maxDepth)
 
   const frame = top(state)
@@ -273,17 +278,29 @@ export function assertRunStateShape(
     invalidState('Pending work does not match active node or time format.', ['pending'])
   }
 
+  const schemas: Array<{ schema: Schema; path: IssuePath }> = []
+
   if (state.pending?.schema) {
+    schemas.push({ schema: state.pending.schema, path: ['pending', 'schema'] })
+  }
+
+  for (const [name, event] of Object.entries(state.pending?.events ?? {})) {
+    if (event.schema) {
+      schemas.push({ schema: event.schema, path: ['pending', 'events', name, 'schema'] })
+    }
+  }
+
+  for (const { schema, path } of schemas) {
     try {
       const compile = params.validatorFor ?? ((schema: Schema) => createValidator(schema))
 
-      compile(state.pending.schema)
+      compile(schema)
     } catch (error) {
       if (error instanceof FlowGraphValidatorsError) {
         throw error
       }
 
-      invalidState('Pending schema cannot be compiled.', ['pending', 'schema'])
+      invalidState('Pending schema cannot be compiled.', path)
     }
   }
 

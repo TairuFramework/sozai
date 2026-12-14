@@ -138,6 +138,23 @@ test('checkFlows reports recursive_call when a flow calls itself', async () => {
   expect(find(warnings, 'recursive_call')[0]?.hint).toContain('maxDepth')
 })
 
+test('reject recursion preserves the diagnostic and prevents start from committing', async () => {
+  const self = flow('self', {
+    c: { kind: 'call', flow: 'self', version: 1, next: 'done' },
+    done: { kind: 'end' },
+  })
+  const warnings = passedWarnings(await makeGraph([self]).checkFlows(self))
+  const graph = makeGraph([self], { recursion: 'reject' })
+  const issues = failedIssues(await graph.checkFlows(self))
+  expect(find(issues, 'recursive_call')).toEqual(
+    find(warnings, 'recursive_call').map((issue) => ({ ...issue, severity: 'error' })),
+  )
+  const run = graph.start({ definition: self })
+  await expect(run.next()).rejects.toBeInstanceOf(FlowDefinitionError)
+  expect(run.getState()).toMatchObject({ revision: 0, steps: 0 })
+  await run.return()
+})
+
 test('checkFlows reports input_mismatch when reference input does not fit the callee', async () => {
   const sum = flow(
     'sum',

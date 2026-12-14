@@ -14,7 +14,7 @@ import {
 } from './reference-kinds.js'
 import { builtinSchemas } from './schemas.js'
 import { toTimestamp } from './time.js'
-import type { Action, NodeKind, RegisteredNodeKind } from './types.js'
+import type { Action, NodeKind, NodeResult, RegisteredNodeKind, WaitNode } from './types.js'
 import type { Path, Value } from './value.js'
 import { writeState } from './value.js'
 
@@ -188,6 +188,57 @@ export function builtinKinds(params: BuiltinKindsParams): Array<RegisteredNodeKi
     },
   }
 
+  const wait: NodeKind<WaitNode> = {
+    kind: 'wait',
+    schema: builtinSchemas.wait,
+    targets: (node) => [
+      ...Object.entries(node.on).map(([name, event]) => ({
+        path: ['on', name, 'to'],
+        id: event.to,
+      })),
+      ...(node.timeout ? [{ path: ['timeout', 'to'], id: node.timeout.to }] : []),
+    ],
+    resultSchema: () => ({
+      type: 'object',
+      properties: { event: { type: 'string' }, value: {}, timeout: { type: 'boolean' } },
+      additionalProperties: false,
+    }),
+    execute: (node, ctx) => ({
+      suspend: {
+        events: Object.fromEntries(
+          Object.entries(node.on).map(([name, event]) => [
+            name,
+            event.schema ? { schema: event.schema } : {},
+          ]),
+        ),
+        ...(node.prompt ? { prompt: ctx.resolve(node.prompt) } : {}),
+        ...(node.data ? { data: ctx.resolve(node.data) } : {}),
+        ...(node.timeout ? { deadline: toTimestamp(now() + node.timeout.afterMs) } : {}),
+      },
+    }),
+    resume: (node, _ctx, event): NodeResult => {
+      if (event.type === 'timeout' && node.timeout) {
+        return { next: node.timeout.to, result: { timeout: true } }
+      }
+
+      if (event.type === 'event' && Object.hasOwn(node.on, event.name)) {
+        const handler = node.on[event.name]
+
+        if (handler) {
+          return {
+            next: handler.to,
+            result: {
+              event: event.name,
+              ...(event.value !== undefined ? { value: event.value } : {}),
+            },
+          }
+        }
+      }
+
+      throw new FlowNodeFailure({ code: 'invalid_suspend' })
+    },
+  }
+
   const input: NodeKind<InputNode> = {
     kind: 'input',
     schema: builtinSchemas.input,
@@ -268,6 +319,7 @@ export function builtinKinds(params: BuiltinKindsParams): Array<RegisteredNodeKi
     loop,
     action,
     input,
+    wait,
     end,
     ...referenceKinds({ references }),
   ] as Array<RegisteredNodeKind>

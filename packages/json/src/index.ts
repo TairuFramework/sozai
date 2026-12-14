@@ -194,6 +194,10 @@ function encodeScalar(scalar: unknown): string | undefined {
 }
 
 function encodeString(value: string): string {
+  if (!/[\uD800-\uDFFF]/.test(value)) {
+    return JSON.stringify(value)
+  }
+
   for (let index = 0; index < value.length; index++) {
     const unit = value.charCodeAt(index)
     if (unit >= 0xd800 && unit <= 0xdbff) {

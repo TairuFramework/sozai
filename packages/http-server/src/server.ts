@@ -40,6 +40,7 @@ export type CreateServerParams = {
   plugins?: Array<AnyHTTPPlugin>
   port?: number | GetPortOptions
   hostname?: string
+  maxHeaderSize?: number
   trustProxy?: TrustProxy
   limits?: { bodyBytes?: number; requestTimeoutMs?: number }
   health?: { livePath?: string; readyPath?: string; checkTimeoutMs?: number; log?: boolean }
@@ -53,6 +54,7 @@ export type CreateServerParams = {
 export type HTTPServerParams = {
   port?: number | GetPortOptions
   hostname?: string
+  maxHeaderSize?: number
   trustMatcher: TrustMatcher
   limits: LimitsTable
   health?: Omit<HealthRoutesParams, 'isShuttingDown'>
@@ -72,6 +74,7 @@ export class HTTPServer extends Disposer {
 
   #port: number | GetPortOptions | undefined
   #hostname: string | undefined
+  #maxHeaderSize: number | undefined
   #trustMatcher: TrustMatcher
   #limits: LimitsTable
   #health: HealthRoutes
@@ -102,6 +105,7 @@ export class HTTPServer extends Disposer {
     })
     this.#port = params.port
     this.#hostname = params.hostname
+    this.#maxHeaderSize = params.maxHeaderSize
     this.#trustMatcher = params.trustMatcher
     this.#limits = params.limits
     this.#health = new HealthRoutes({
@@ -160,7 +164,10 @@ export class HTTPServer extends Disposer {
       throw new Error('Server is disposed')
     }
 
-    const server = createAdaptorServer({ fetch: app.fetch }) as Server
+    const server = createAdaptorServer({
+      fetch: app.fetch,
+      serverOptions: { maxHeaderSize: this.#maxHeaderSize },
+    }) as Server
     server.on('request', (_req, res: ServerResponse) => {
       this.#responses.add(res)
       res.on('close', () => {
@@ -354,6 +361,7 @@ export async function createServer(params: CreateServerParams = {}): Promise<HTT
   const server = new HTTPServer({
     port: params.port,
     hostname: params.hostname,
+    maxHeaderSize: params.maxHeaderSize,
     trustMatcher: createTrustMatcher(params.trustProxy ?? false),
     limits: new LimitsTable({
       defaults: {

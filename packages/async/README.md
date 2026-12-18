@@ -37,6 +37,10 @@ Also provides `sleep` (optionally abortable), `raceSignal` (race a promise again
 and a structured `Interruption` hierarchy (`AbortInterruption`, `CancelInterruption`,
 `DisposeInterruption`, `TimeoutInterruption`) for distinguishing why an operation stopped.
 
+`MaybePromise<T>` (`T | PromiseLike<T>`) types inputs that an async function accepts either
+resolved or pending, so callers can pass a pending value without awaiting it first. Use it for
+inputs only, and only where every reader of the input is already async.
+
 Retry utilities include `RetryBackoff`, `RetryPolicy`, and `RetryDecision`, plus
 `getRetryDelay()` for policy delay calculations, `raceAttempt()` for enforcing attempt timeouts
 and deadlines, and `retry()` for running a retry loop. `assertRetryPolicy()` validates policy

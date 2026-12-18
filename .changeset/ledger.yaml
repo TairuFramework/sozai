@@ -27,6 +27,10 @@
   dir: packages/async
   intents:
     - async-mutex
+"@sozai/async@0.4.7":
+  dir: packages/async
+  intents:
+    - async-maybe-promise
 "@sozai/bytes@0.1.0":
   dir: packages/bytes
   intents:

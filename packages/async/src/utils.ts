@@ -1,5 +1,7 @@
 import { onAbort } from './on-abort.js'
 
+export type MaybePromise<T> = T | PromiseLike<T>
+
 export function toPromise<T = unknown>(execute: () => T | PromiseLike<T>): Promise<T> {
   return Promise.resolve().then(() => execute())
 }

@@ -23,13 +23,17 @@ export type ValidatorFactory = {
   dispose: () => void
 }
 
-const instances = new Map<string, AjvContext>()
+export const DEFAULT_MAX_COMPILES = 256
+
+const instances = new Map<string, SharedAjvContext>()
 
 const validators = new WeakMap<Schema, Map<string, Validator<unknown>>>()
 
 type AjvInstance = Ajv | Ajv2020
 
 type AjvContext = { ajv: AjvInstance; baseline: ReadonlySet<string> }
+
+type SharedAjvContext = AjvContext & { compiles: number }
 
 type CreateAjvParams = {
   draft: '07' | '2020-12'
@@ -55,10 +59,11 @@ function createAjv(params: CreateAjvParams): AjvContext {
 function getAjv(draft: '07' | '2020-12', strict?: boolean | 'log'): AjvContext {
   const key = `${draft}:${strict ?? 'default'}`
   let context = instances.get(key)
-  if (context == null) {
-    context = createAjv({ draft, strict })
+  if (context == null || context.compiles >= DEFAULT_MAX_COMPILES) {
+    context = { ...createAjv({ draft, strict }), compiles: 0 }
     instances.set(key, context)
   }
+  context.compiles++
   return context
 }
 

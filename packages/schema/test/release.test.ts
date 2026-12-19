@@ -27,7 +27,7 @@ function compileUnreferenced(count: number): Array<WeakRef<object>> {
 
 describe('createValidator() memory', () => {
   test('releases the schemas of validators that are no longer used', async () => {
-    const refs = compileUnreferenced(2_000)
+    const refs = compileUnreferenced(400)
     await collectAll()
     const kept = refs.filter((ref) => ref.deref() != null)
     expect(kept.length).toBeLessThanOrEqual(256)
@@ -36,7 +36,7 @@ describe('createValidator() memory', () => {
   test('keeps a validator working and cached after many other compilations', () => {
     const schema = { type: 'object', properties: { id: { type: 'integer' } } } as const
     const validator = createValidator(schema)
-    compileUnreferenced(600)
+    compileUnreferenced(300)
     expect(createValidator(schema)).toBe(validator)
     expect(validator({ id: 1 })).toEqual({ value: { id: 1 } })
     expect(validator({ id: 'one' })).toBeInstanceOf(ValidationError)

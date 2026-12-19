@@ -1,5 +1,11 @@
 # @sozai/schema
 
+## 0.1.9
+
+### Patch Changes
+
+- `createValidator` no longer keeps every compiled schema in memory for the life of the process. The shared Ajv instance is replaced after 256 compilations.
+
 ## 0.1.8
 
 ### Patch Changes

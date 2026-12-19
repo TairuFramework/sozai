@@ -196,3 +196,7 @@
   dir: packages/schema
   intents:
     - schema-cache
+"@sozai/schema@0.1.9":
+  dir: packages/schema
+  intents:
+    - schema-validator-release

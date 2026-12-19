@@ -5,12 +5,12 @@ import type { FromSchema } from 'json-schema-to-ts'
 import type { Schema } from './types.js'
 import {
   createValidatorFactory,
+  DEFAULT_MAX_COMPILES,
   type Validator,
   type ValidatorFactory,
   type ValidatorFactoryOptions,
 } from './validation.js'
 
-const DEFAULT_MAX_COMPILES = 256
 const DEFAULT_MAX_ENTRIES = 64
 
 export type ValidatorCacheOptions = {

@@ -1,5 +1,11 @@
 # @sozai/http-server
 
+## 0.3.1
+
+### Patch Changes
+
+- Expose maxHeaderSize when creating Node HTTP listeners so applications can accept larger signed authorization headers.
+
 ## 0.3.0
 
 ### Minor Changes

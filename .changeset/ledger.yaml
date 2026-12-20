@@ -136,6 +136,10 @@
   dir: packages/http-server
   intents:
     - hono-5
+"@sozai/http-server@0.3.1":
+  dir: packages/http-server
+  intents:
+    - http-header-budget
 "@sozai/json@0.1.1":
   dir: packages/json
   intents:

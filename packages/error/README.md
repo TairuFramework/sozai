@@ -36,6 +36,10 @@ Each check matches the outermost coded error on any branch.
 It then visits `extensions`, `originalError`, `cause`, entries in `errors` and entries in `graphQLErrors`, in that order.
 It visits each uncoded container once and lists direct references to coded errors on each branch.
 
+Use `Errors.isDirect(error, 'VERSION_STALE')` when only the error itself should match.
+Use `getErrorDetails(error)` to read its details or get `undefined` for an uncoded value.
+Both accept plain coded objects and skip nested errors.
+
 WARNING -- never branch on message text, raw codes, class identity or the namespace alone.
 Messages can change and class identity can differ between package copies.
 A namespace identifies the owner and a code covers multiple reasons.

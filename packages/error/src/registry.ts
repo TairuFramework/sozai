@@ -1,6 +1,6 @@
 import { codeFor, type ErrorCategory, REASON_PATTERN } from './categories.js'
 import { CodedError, type CodedErrorParams, PUBLIC } from './codedError.js'
-import { findCodedErrors } from './lookup.js'
+import { codedDetails, findCodedErrors } from './lookup.js'
 
 export type ErrorDefinition = ErrorCategory | { category: ErrorCategory; public?: boolean }
 export type ErrorDefinitions = Record<string, ErrorDefinition>
@@ -15,6 +15,7 @@ export type ErrorRegistry<Reasons extends ErrorDefinitions> = {
   params(reason: keyof Reasons & string, options?: CreateErrorOptions): CodedErrorParams
   create(reason: keyof Reasons & string, options?: CreateErrorOptions): CodedError
   is(error: unknown, ...reasons: Array<keyof Reasons & string>): boolean
+  isDirect(error: unknown, ...reasons: Array<keyof Reasons & string>): boolean
   hasCategory(error: unknown, ...categories: Array<ErrorCategory>): boolean
 }
 
@@ -64,6 +65,10 @@ export function defineErrors<const Reasons extends ErrorDefinitions>(
       return findCodedErrors(error).some((item) => {
         return item.namespace === namespace && matches.some((reason) => reason === item.reason)
       })
+    },
+    isDirect(error, ...matches) {
+      const item = codedDetails(error)
+      return item?.namespace === namespace && matches.some((reason) => reason === item.reason)
     },
     hasCategory(error, ...categories) {
       return findCodedErrors(error).some((item) => {

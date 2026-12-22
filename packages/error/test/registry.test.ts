@@ -4,6 +4,7 @@ import {
   CodedError,
   defineErrors,
   fromErrorObject,
+  getErrorDetails,
   isPublicError,
   toErrorObject,
 } from '../src/index.js'
@@ -123,4 +124,34 @@ test('freezes registry parameters and their data one level deep', () => {
   expect(Object.isFrozen(data)).toBe(false)
   expect(Object.isFrozen(nested)).toBe(false)
   expect(isPublicError(new CodedError(params))).toBe(true)
+})
+
+test('isDirect ignores errors inside wrappers', () => {
+  const inner = Errors.create('CATALOG_PULL_STALE')
+  expect(Errors.isDirect(inner, 'CATALOG_PULL_STALE')).toBe(true)
+  expect(Errors.isDirect(inner, 'VAULT_REPAIR_PENDING')).toBe(false)
+  for (const wrapper of [
+    new Error('failed', { cause: inner }),
+    new AggregateError([inner]),
+    { extensions: inner },
+    { originalError: inner },
+  ]) {
+    expect(Errors.is(wrapper, 'CATALOG_PULL_STALE')).toBe(true)
+    expect(Errors.isDirect(wrapper, 'CATALOG_PULL_STALE')).toBe(false)
+    expect(getErrorDetails(wrapper)).toBeUndefined()
+  }
+})
+
+test('isDirect matches plain error objects only within the registry namespace', () => {
+  const error = { code: 'KB06', message: 'Stale', data: { reason: 'CATALOG_PULL_STALE' } }
+  expect(Errors.isDirect(error, 'VAULT_REPAIR_PENDING', 'CATALOG_PULL_STALE')).toBe(true)
+  expect(Errors.isDirect({ ...error, code: 'KM06' }, 'CATALOG_PULL_STALE')).toBe(false)
+  expect(getErrorDetails(error)).toEqual({
+    error,
+    code: error.code,
+    namespace: 'KB',
+    category: 'conflict',
+    reason: error.data.reason,
+    data: error.data,
+  })
 })

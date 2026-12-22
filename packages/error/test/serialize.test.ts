@@ -42,3 +42,7 @@ test('only serialises the wire fields and discards peer visibility and cause', (
   expect(received.cause).toBeUndefined()
   expect(isPublicError(received)).toBe(false)
 })
+
+test.each(['A'.repeat(60), 'lower', ''])('stores only the code for peer reason %j', (reason) => {
+  expect(formatErrorCode({ code: 'KB06', data: { reason } })).toBe('KB06')
+})

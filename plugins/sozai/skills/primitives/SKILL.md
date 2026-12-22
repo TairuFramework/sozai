@@ -1,7 +1,7 @@
 ---
 
 name: primitives
-description: Use when working with byte arrays, unsigned varints, Option, Result, AsyncResult, or JSON patches in sozai.
+description: Use when working with byte arrays, unsigned varints, coded errors, Option, Result, AsyncResult, or JSON patches in sozai.
 ---
 
 # Sozai primitives
@@ -13,7 +13,7 @@ JSON patches.
 ## Packages
 
 - **@sozai/bytes** - byte-array comparison, concatenation and unsigned varints. → `reference/bytes.md`
-
+- **@sozai/error** - coded errors, reason registries and category checks. → `packages/error/README.md`
 - **@sozai/result** - `Result` for explicit success/failure. → `reference/result.md`
   - `Option` for present/absent. → `reference/result-option.md`
   - `AsyncResult` for promise-returning chains. → `reference/result-async.md`
@@ -22,6 +22,8 @@ JSON patches.
 ## Pick this when
 
 Use `@sozai/bytes` to compare or concatenate byte arrays, or encode and decode unsigned varints. → `reference/bytes.md`
+
+Use `@sozai/error` when callers need to check a thrown error by category or reason.
 
 Use `@sozai/result` when:
 - A synchronous function can fail and callers should handle both outcomes without `try`/`catch` → `Result`, `reference/result.md`

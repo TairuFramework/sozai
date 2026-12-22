@@ -22,10 +22,10 @@ export class CodedError extends Error {
       throw new TypeError('Expected a valid error code and a string reason')
     }
 
-    super(params.message ?? parts.reason, { cause: params.cause })
+    super(params.message ?? parts.reason, params)
     this.name = 'CodedError'
     this.#parts = parts
-    this.#data = params.data
+    this.#data = { ...params.data }
 
     if (params.public === true) {
       Object.defineProperty(this, PUBLIC, { value: true })
@@ -45,7 +45,7 @@ export class CodedError extends Error {
   }
 
   get reason(): string {
-    return this.#data.reason
+    return this.#parts.reason
   }
 
   get data(): ErrorData {

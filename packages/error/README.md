@@ -32,7 +32,7 @@ Subclasses of `CodedError` can pass `Errors.params(reason, options)` to `super`.
 Each check matches the outermost coded error on any branch.
 `findCodedErrors` checks the value itself first.
 It then visits `extensions`, `originalError`, `cause`, entries in `errors` and entries in `graphQLErrors`, in that order.
-It skips cycles.
+It visits each uncoded container once and lists direct references to coded errors on each branch.
 
 WARNING -- never branch on message text, raw codes, class identity or the namespace alone.
 Messages can change and class identity can differ between package copies.
@@ -50,5 +50,6 @@ Serialisation omits the cause and the public marker.
 Validate incoming objects with `isErrorObject`.
 `fromErrorObject` always reconstructs an internal error.
 
-`formatErrorCode` stores the code and reason together as `EX06:VERSION_STALE` in at most 64 characters.
+`formatErrorCode` combines the code and a valid reason in at most 64 characters, as in `EX06:VERSION_STALE`.
+If the reason fails the registry pattern, it returns the bare code.
 `parseErrorCode` returns the code, namespace, category and reason, or `undefined` for invalid input.

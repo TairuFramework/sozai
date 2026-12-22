@@ -23,7 +23,8 @@ export function fromErrorObject({ code, message, data }: ErrorObject): CodedErro
 }
 
 export function formatErrorCode(value: Pick<ErrorObject, 'code' | 'data'>): string {
-  return `${value.code}:${value.data.reason}`
+  const { reason } = value.data
+  return REASON_PATTERN.test(reason) ? `${value.code}:${reason}` : value.code
 }
 
 export function parseErrorCode(value: string): ErrorCodeParts | undefined {

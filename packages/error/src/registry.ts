@@ -43,7 +43,7 @@ export function defineErrors<const Reasons extends ErrorDefinitions>(
       code: codeFor(namespace, category),
       data: { ...options?.data, reason },
       message: options?.message,
-      cause: options?.cause,
+      ...(options && 'cause' in options ? { cause: options.cause } : {}),
       public: typeof definition === 'object' && definition.public === true,
     }
   }

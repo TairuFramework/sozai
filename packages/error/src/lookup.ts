@@ -25,33 +25,33 @@ export function codedDetails(error: unknown): ErrorDetails | undefined {
 
 export function findCodedErrors(error: unknown): Array<ErrorDetails> {
   const results: Array<ErrorDetails> = []
-  const ancestors = new Set<object>()
+  const visited = new Set<object>()
+  const stack = [error]
 
-  function visit(value: unknown): void {
-    if (!isRecord(value) || ancestors.has(value)) {
-      return
+  while (stack.length > 0) {
+    const value = stack.pop()
+    if (!isRecord(value) || visited.has(value)) {
+      continue
     }
 
     const details = codedDetails(value)
     if (details) {
       results.push(details)
-      return
+      continue
     }
 
-    ancestors.add(value)
-    visit(value.extensions)
-    visit(value.originalError)
-    visit(value.cause)
-    if (Array.isArray(value.errors)) {
-      value.errors.forEach(visit)
+    visited.add(value)
+    for (const children of [value.graphQLErrors, value.errors]) {
+      if (Array.isArray(children)) {
+        for (let index = children.length - 1; index >= 0; index--) {
+          stack.push(children[index])
+        }
+      }
     }
-    if (Array.isArray(value.graphQLErrors)) {
-      value.graphQLErrors.forEach(visit)
-    }
-    ancestors.delete(value)
+
+    stack.push(value.cause, value.originalError, value.extensions)
   }
 
-  visit(error)
   return results
 }
 

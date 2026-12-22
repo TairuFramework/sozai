@@ -70,3 +70,31 @@ test('defaults the message to the reason', () => {
     code: 'KB08',
   })
 })
+
+test('copies constructor data', () => {
+  const data = { reason: 'STALE', version: 1 }
+  const error = new CodedError({ code: 'KB06', data })
+
+  data.reason = 'OTHER'
+  data.version = 2
+  expect(error.data).toEqual({ reason: 'STALE', version: 1 })
+})
+
+test('keeps the original reason when exposed data changes', () => {
+  const error = Errors.create('CATALOG_PULL_STALE')
+  error.data.reason = 'OTHER'
+
+  expect(error.reason).toBe('CATALOG_PULL_STALE')
+})
+
+test('omits cause when constructing directly without one', () => {
+  const error = new CodedError({ code: 'KB06', data: { reason: 'STALE' } })
+  expect(Object.hasOwn(error, 'cause')).toBe(false)
+})
+
+test.each([null, 0])('distinguishes an omitted registry cause from %j', (cause) => {
+  const reason = 'CATALOG_PULL_STALE'
+  expect(Errors.create(reason, { cause }).cause).toBe(cause)
+  expect(Object.hasOwn(Errors.params(reason, {}), 'cause')).toBe(false)
+  expect(Object.hasOwn(Errors.create(reason), 'cause')).toBe(false)
+})

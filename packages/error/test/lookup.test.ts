@@ -92,3 +92,40 @@ test('keeps branch order and visits shared errors on each branch', () => {
     'SHARED',
   ])
 })
+
+test('finds a coded error under 50,000 parsed causes', () => {
+  const leaf = JSON.stringify(coded('KB04', 'LEAF'))
+  const error: unknown = JSON.parse(`${'{"cause":'.repeat(50000)}${leaf}${'}'.repeat(50000)}`)
+
+  expect(findCodedErrors(error).map((item) => item.reason)).toEqual(['LEAF'])
+})
+
+test('expands each container once across 50 shared levels', () => {
+  let visits = 0
+  let error: unknown = {
+    get cause() {
+      if (++visits > 1) {
+        throw new Error('Repeated container')
+      }
+
+      return coded('KB04', 'LEAF')
+    },
+  }
+
+  for (let index = 0; index < 50; index++) {
+    error = { originalError: error, cause: error }
+  }
+
+  expect(findCodedErrors(error).map((item) => item.reason)).toEqual(['LEAF'])
+})
+
+test('expands each container once in a dense cycle', () => {
+  const nodes: Array<{ errors: Array<unknown>; cause: unknown }> = []
+  const leaf = coded('KB04', 'LEAF')
+
+  for (let index = 0; index < 6; index++) {
+    nodes.push({ errors: nodes, cause: leaf })
+  }
+
+  expect(findCodedErrors(nodes[0]).length).toBe(nodes.length)
+})

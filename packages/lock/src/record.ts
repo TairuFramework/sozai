@@ -18,9 +18,7 @@ const DARWIN_SYSCTL_PATH = '/usr/sbin/sysctl'
 const DARWIN_BOOT_ID_OID = 'kern.bootsessionuuid'
 
 export type BootIDRead =
-  | { status: 'ok'; bootID: string }
-  | { status: 'unsupported' }
-  | { status: 'failed' }
+  { status: 'ok'; bootID: string } | { status: 'unsupported' } | { status: 'failed' }
 
 function readSource(raw: string): BootIDRead {
   const bootID = raw.trim()

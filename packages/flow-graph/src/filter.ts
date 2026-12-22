@@ -20,10 +20,7 @@ export type ValueFilter = {
 }
 
 export type Filter =
-  | { path: Path; is: ValueFilter }
-  | { and: Array<Filter> }
-  | { or: Array<Filter> }
-  | { not: Filter }
+  { path: Path; is: ValueFilter } | { and: Array<Filter> } | { or: Array<Filter> } | { not: Filter }
 
 const equal = (left: JSONValue, right: JSONValue): boolean => {
   if (left === right) {

@@ -562,7 +562,7 @@ describe('applyPatches()', () => {
   })
 
   describe('error handling edge cases', () => {
-    test('should throw PatchError with correct code for invalid paths', () => {
+    test('throws PatchError with reason PATH_NOT_FOUND', () => {
       const data: Record<string, unknown> = { foo: 1 }
       try {
         applyPatches(data, [{ op: 'replace', path: '/bar', value: 2 }])
@@ -579,7 +579,7 @@ describe('applyPatches()', () => {
       expect(data.foo).toBe(2)
     })
 
-    test('should throw PatchError with correct code for invalid index', () => {
+    test('throws PatchError with reason INVALID_INDEX', () => {
       const data: Record<string, unknown> = { items: [1, 2, 3] }
       try {
         applyPatches(data, [{ op: 'add', path: '/items/10', value: 4 }])
@@ -589,7 +589,7 @@ describe('applyPatches()', () => {
       }
     })
 
-    test('should throw PatchError with correct code for invalid operation', () => {
+    test('throws PatchError with reason INVALID_OPERATION', () => {
       const data: Record<string, unknown> = { foo: 1 }
       try {
         // @ts-expect-error invalid operation

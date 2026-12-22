@@ -11,7 +11,7 @@ Policy-checked outbound HTTP for Node, Electron and React Native/Hermes.
 | `apiKeyAuth` | function | `{ in: 'header' \| 'query', name, value }` applier. Empty names throw `TypeError` |
 | `basicAuth` | function | `{ username, password }` applier (RFC 7617, UTF-8). Empty usernames, colons in usernames and control characters throw `TypeError` |
 | `noAuth` | value | Default no-op `AuthApplier` |
-| `HTTPClientError` | class | Error with `code`, `sent`, optional `status`, `retryAfterMS`, `response` and native `cause` |
+| `HTTPClientError` | class | `CodedError` with `kind`, `reason`, shared `code`, `sent`, optional `status`, `retryAfterMS`, `response` and native `cause` |
 | `AuthApplier` | type | Receives an `AuthTarget` (`{ url: URL, headers: Headers }`), returns void or a promise |
 | `BearerToken`, `BearerTokenProvider`, `APIKeyAuthParams`, `BasicAuthParams` | type | Auth applier parameters |
 | `ResolveHostOptions`, `Sleep` | type | `ResolveHost` options and the injected `sleep` |
@@ -23,8 +23,9 @@ Policy-checked outbound HTTP for Node, Electron and React Native/Hermes.
 | `HTTPRequest` | type | `url`, optional `method`, `headers`, `json`, `body`, `idempotent`, `signal` |
 | `HTTPResponse` | type | `status`, `statusText`, `ok`, `headers`, `url`, buffered `bytes()`, `text()`, `json<T>()` |
 | `HTTPClient` | type | `request()` returns responses including non-2xx. `json<T>()` throws `STATUS` on non-2xx |
-| `HTTPClientErrorCode` | type | Union of the nine codes below |
-| `HTTPClientErrorParams` | type | Constructor object: `code`, `sent`, optional `message`, `status`, `retryAfterMS`, `response`, `cause` |
+| `HTTPClientErrors` | registry | Defines HTTP client reasons and their categories |
+| `HTTPClientErrorKind` | type | Union of the nine kinds below |
+| `HTTPClientErrorParams` | type | Required `kind` and `sent`. Optional `message`, `status`, `retryAfterMS`, `response`, `cause` |
 
 ### Policy defaults
 
@@ -77,7 +78,22 @@ Auth can overwrite caller headers. Query API keys replace the named parameter. A
 
 ### Errors and limits
 
-Codes: `INSECURE_URL`, `ORIGIN_REFUSED`, `ADDRESS_REFUSED`, `TOO_MANY_REDIRECTS`, `TIMEOUT`, `ABORTED`, `NETWORK`, `RESPONSE_TOO_LARGE`, `STATUS`.
+The constructor takes one `HTTPClientErrorParams` object.
+The `kind` field identifies the failure as `INSECURE_URL`, `ORIGIN_REFUSED`, `ADDRESS_REFUSED`, `TOO_MANY_REDIRECTS`, `TIMEOUT`, `ABORTED`, `NETWORK`, `RESPONSE_TOO_LARGE` or `STATUS`.
+The shared `code` identifies the Sozai error category. The `reason` field identifies the exact failure.
+
+For `STATUS`, the HTTP status determines the reason. For example, 429 gives `HTTP_LIMITED`.
+Before fetch starts, `NETWORK` and `TIMEOUT` give `NETWORK_BEFORE_SEND` and `TIMEOUT_BEFORE_SEND`.
+Otherwise the reason matches the kind for non-status errors.
+
+```ts
+import { HTTPClientError, HTTPClientErrors } from '@sozai/http-client'
+
+const error = new HTTPClientError({ kind: 'STATUS', sent: true, status: 429 })
+HTTPClientErrors.is(error, 'HTTP_LIMITED')
+HTTPClientErrors.hasCategory(error, 'limited')
+```
+
 `sent` is false only before any fetch starts for the logical request. It stays true across later hops and attempts.
 True does not prove delivery. Abort `cause` is the caller signal's reason, including during backoff and rate-limit waits.
 `text()` and `json()` require TextDecoder. React Native runtimes without it need a polyfill.

@@ -14,6 +14,12 @@ test('carries kind, sent, status, retryAfterMS, response and cause', () => {
     cause,
   })
   expect(error).toBeInstanceOf(Error)
+  expect(error.data).toStrictEqual({
+    reason: 'HTTP_LIMITED',
+    sent: true,
+    status: 429,
+    retryAfterMS: 2000,
+  })
   expect(error.name).toBe('HTTPClientError')
   expect([error.kind, error.sent, error.status, error.retryAfterMS, error.cause]).toEqual([
     'STATUS',
@@ -53,6 +59,7 @@ test.each(['request refused', ''])('preserves the explicit message %j', (message
 
 test('leaves omitted optional details undefined and preserves sent false', () => {
   const error = new HTTPClientError({ kind: 'ORIGIN_REFUSED', sent: false })
+  expect(error.data).toStrictEqual({ reason: 'ORIGIN_REFUSED', sent: false })
   expect(error.sent).toBe(false)
   expect([error.status, error.retryAfterMS, error.response, error.cause]).toEqual([
     undefined,

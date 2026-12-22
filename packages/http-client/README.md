@@ -188,6 +188,18 @@ Abort errors use the caller signal's reason as `cause`, including aborts during 
 | `RESPONSE_TOO_LARGE` | Declared or observed body exceeds the cap. Includes `status` |
 | `STATUS` | `client.json()` received a non-2xx response. Includes `status` and `response` |
 
+For errors of kind `STATUS`, the HTTP status determines the code and reason.
+
+| Status | Code | Reason |
+| --- | --- | --- |
+| 401 | `SZ03` | `HTTP_UNAUTHENTICATED` |
+| 403 | `SZ04` | `HTTP_DENIED` |
+| 404 | `SZ05` | `HTTP_NOT_FOUND` |
+| 408 | `SZ09` | `HTTP_OUTCOME_UNKNOWN` |
+| 429 | `SZ07` | `HTTP_LIMITED` |
+| Other 4xx | `SZ02` | `HTTP_INVALID` |
+| Outside 4xx or absent | `SZ09` | `HTTP_OUTCOME_UNKNOWN` |
+
 ## Known limits
 
 IPv4-translated (`::ffff:0:a.b.c.d`), 6to4 (`2002::/16`), Teredo (`2001::/32`), `64:ff9b:1::/48` and `192.0.0.0/24` addresses are not refused yet.

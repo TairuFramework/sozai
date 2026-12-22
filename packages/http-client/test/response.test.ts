@@ -9,7 +9,7 @@ test('rejects a declared length over the cap before reading', async () => {
     headers: { 'content-length': '11' },
   })
   await expect(readBody({ response, maxBytes: 10 })).rejects.toMatchObject({
-    code: 'RESPONSE_TOO_LARGE',
+    kind: 'RESPONSE_TOO_LARGE',
     sent: true,
     status: 201,
   })
@@ -30,7 +30,7 @@ test('rejects a streamed body over the cap', async () => {
     }),
   )
   await expect(readBody({ response, maxBytes: 10 })).rejects.toMatchObject({
-    code: 'RESPONSE_TOO_LARGE',
+    kind: 'RESPONSE_TOO_LARGE',
     sent: true,
     status: 200,
   })
@@ -61,7 +61,7 @@ test('buffers a response without a body stream', async () => {
   } as Response
   expect(await readBody({ response, maxBytes: 3 })).toEqual(new Uint8Array([1, 2, 3]))
   await expect(readBody({ response, maxBytes: 2 })).rejects.toMatchObject({
-    code: 'RESPONSE_TOO_LARGE',
+    kind: 'RESPONSE_TOO_LARGE',
     sent: true,
     status: 202,
   })
@@ -106,7 +106,7 @@ test('caps the real body even when content-length understates it', async () => {
     { headers: { 'content-length': '1' } },
   )
   await expect(readBody({ response, maxBytes: 10 })).rejects.toMatchObject({
-    code: 'RESPONSE_TOO_LARGE',
+    kind: 'RESPONSE_TOO_LARGE',
     sent: true,
     status: 200,
   })

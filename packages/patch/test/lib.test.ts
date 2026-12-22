@@ -179,7 +179,7 @@ describe('applyPatches()', () => {
       try {
         applyPatches(data, [{ op: 'test', path: '/foo/bar', value: 2 }])
       } catch (error) {
-        expect((error as PatchError).code).toBe('TEST_FAILED')
+        expect((error as PatchError).reason).toBe('TEST_FAILED')
       }
     })
 
@@ -205,7 +205,7 @@ describe('applyPatches()', () => {
       try {
         applyPatches(data, [{ op: 'test', path: '/foo/baz', value: 1 }])
       } catch (error) {
-        expect((error as PatchError).code).toBe('PATH_NOT_FOUND')
+        expect((error as PatchError).reason).toBe('PATH_NOT_FOUND')
       }
     })
 
@@ -441,7 +441,7 @@ describe('applyPatches()', () => {
         caught = error
       }
       expect(caught).toBeInstanceOf(PatchError)
-      expect((caught as PatchError).code).toBe('INVALID_INDEX')
+      expect((caught as PatchError).reason).toBe('INVALID_INDEX')
       expect(data.items).toEqual([1, 2, 3])
     })
 
@@ -463,7 +463,7 @@ describe('applyPatches()', () => {
       try {
         applyPatches(data, [{ op: 'copy', from: '/foo/nonexistent', path: '/foo/baz' }])
       } catch (error) {
-        expect((error as PatchError).code).toBe('PATH_NOT_FOUND')
+        expect((error as PatchError).reason).toBe('PATH_NOT_FOUND')
       }
     })
 
@@ -495,7 +495,7 @@ describe('applyPatches()', () => {
       try {
         applyPatches(data, [{ op: 'move', from: '/foo/nonexistent', path: '/foo/baz' }])
       } catch (error) {
-        expect((error as PatchError).code).toBe('PATH_NOT_FOUND')
+        expect((error as PatchError).reason).toBe('PATH_NOT_FOUND')
       }
     })
 
@@ -568,7 +568,7 @@ describe('applyPatches()', () => {
         applyPatches(data, [{ op: 'replace', path: '/bar', value: 2 }])
       } catch (error) {
         expect(error).toBeInstanceOf(PatchError)
-        expect((error as PatchError).code).toBe('PATH_NOT_FOUND')
+        expect((error as PatchError).reason).toBe('PATH_NOT_FOUND')
         expect((error as PatchError).name).toBe('PatchError')
       }
     })
@@ -585,7 +585,7 @@ describe('applyPatches()', () => {
         applyPatches(data, [{ op: 'add', path: '/items/10', value: 4 }])
       } catch (error) {
         expect(error).toBeInstanceOf(PatchError)
-        expect((error as PatchError).code).toBe('INVALID_INDEX')
+        expect((error as PatchError).reason).toBe('INVALID_INDEX')
       }
     })
 
@@ -596,7 +596,7 @@ describe('applyPatches()', () => {
         applyPatches(data, [{ op: 'unknown', path: '/foo' }])
       } catch (error) {
         expect(error).toBeInstanceOf(PatchError)
-        expect((error as PatchError).code).toBe('INVALID_OPERATION')
+        expect((error as PatchError).reason).toBe('INVALID_OPERATION')
       }
     })
 

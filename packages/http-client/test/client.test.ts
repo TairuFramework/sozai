@@ -35,7 +35,7 @@ test('refuses before fetch', async () => {
   const fetch = createFakeFetch(() => new Response())
   const client = createHTTPClient({ policy, fetch })
   await expect(client.request({ url: 'https://evil.example/' })).rejects.toMatchObject({
-    code: 'ORIGIN_REFUSED',
+    kind: 'ORIGIN_REFUSED',
     sent: false,
   })
   expect(fetch.calls).toHaveLength(0)
@@ -128,7 +128,7 @@ test('wraps fetch rejections', async () => {
     throw cause
   })
   await expect(createHTTPClient({ policy, fetch }).request({ url })).rejects.toMatchObject({
-    code: 'NETWORK',
+    kind: 'NETWORK',
     sent: true,
     cause,
   })
@@ -163,7 +163,7 @@ test('client.json throws STATUS on !ok', async () => {
   const client = createHTTPClient({ policy, fetch })
   const error = await client.json({ url }).catch((error: unknown) => error)
   expect(error).toBeInstanceOf(HTTPClientError)
-  expect(error).toMatchObject({ code: 'STATUS', status: 500, sent: true })
+  expect(error).toMatchObject({ kind: 'STATUS', status: 500, sent: true })
   if (!(error instanceof HTTPClientError)) throw new Error('Expected HTTPClientError')
   expect(error.response?.text()).toBe('broken')
 })
@@ -172,7 +172,7 @@ test('enforces the response cap through the client', async () => {
   const fetch = createFakeFetch(() => new Response('too big'))
   const client = createHTTPClient({ policy: { ...policy, maxResponseBytes: 3 }, fetch })
   await expect(client.request({ url })).rejects.toMatchObject({
-    code: 'RESPONSE_TOO_LARGE',
+    kind: 'RESPONSE_TOO_LARGE',
     sent: true,
     status: 200,
   })
@@ -194,7 +194,7 @@ test('does not apply auth when the first target is refused', async () => {
     createHTTPClient({ policy, fetch, auth }).request({
       url: 'https://evil.example/',
     }),
-  ).rejects.toMatchObject({ code: 'ORIGIN_REFUSED', sent: false })
+  ).rejects.toMatchObject({ kind: 'ORIGIN_REFUSED', sent: false })
   expect(auth).not.toHaveBeenCalled()
   expect(fetch.calls).toHaveLength(0)
 })

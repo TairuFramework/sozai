@@ -198,7 +198,7 @@ test('reports an abort during the rate-limit wait as not sent', async () => {
   const client = createHTTPClient({ policy, fetch, sleep })
   await client.request({ url })
   await expect(client.request({ url, signal: parent.signal })).rejects.toMatchObject({
-    code: 'ABORTED',
+    kind: 'ABORTED',
     sent: false,
     cause,
   })
@@ -244,7 +244,7 @@ test('keeps the attempt timer running during redirect waits', async () => {
     .request({ url })
     .catch((error: unknown) => error)
   await vi.advanceTimersByTimeAsync(50)
-  expect(await result).toMatchObject({ code: 'TIMEOUT', sent: true })
+  expect(await result).toMatchObject({ kind: 'TIMEOUT', sent: true })
   expect(fetch.calls).toHaveLength(1)
   expect(vi.getTimerCount()).toBe(0)
 })

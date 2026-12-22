@@ -19,7 +19,7 @@ async function promptly<T>(promise: Promise<T>): Promise<T> {
 async function expectLimit(params: ReadResponseBytesParams): Promise<void> {
   const error = await promptly(readResponseBytes(params).catch((cause: unknown) => cause))
   expect(error).toBeInstanceOf(HTTPClientError)
-  expect(error).toMatchObject({ code: 'RESPONSE_TOO_LARGE', sent: true, status: 201 })
+  expect(error).toMatchObject({ kind: 'RESPONSE_TOO_LARGE', sent: true, status: 201 })
   if (params.response.body) expect(params.response.body.locked).toBe(false)
 }
 

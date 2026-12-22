@@ -97,11 +97,11 @@ test.each([
   ['https://evil.example/', 'ORIGIN_REFUSED'],
   ['http://api.example.com/', 'INSECURE_URL'],
   ['https://u:p@api.example.com/', 'INSECURE_URL'],
-])('refuses a hop to %s before applying auth', async (location, code) => {
+])('refuses a hop to %s before applying auth', async (location, kind) => {
   const fetch = createFakeFetch(() => redirect(302, location))
   const auth = vi.fn(bearerAuth('t'))
   await expect(createHTTPClient({ policy, fetch, auth }).request({ url })).rejects.toMatchObject({
-    code,
+    kind,
     sent: true,
   })
   expect(fetch.calls).toHaveLength(1)
@@ -115,7 +115,7 @@ test('refuses a hop to a private address', async () => {
   })
   await expect(
     createHTTPClient({ policy, fetch, resolveHost }).request({ url }),
-  ).rejects.toMatchObject({ code: 'ADDRESS_REFUSED', sent: true })
+  ).rejects.toMatchObject({ kind: 'ADDRESS_REFUSED', sent: true })
   expect(fetch.calls).toHaveLength(1)
   expect(resolveHost.mock.calls.map(([hostname]) => hostname)).toEqual([
     'api.example.com',
@@ -127,7 +127,7 @@ test.each([undefined, 0])('stops after maxRedirects %s', async (maxRedirects) =>
   const fetch = createFakeFetch(() => redirect())
   await expect(
     createHTTPClient({ policy: { ...policy, maxRedirects }, fetch }).request({ url }),
-  ).rejects.toMatchObject({ code: 'TOO_MANY_REDIRECTS', sent: true })
+  ).rejects.toMatchObject({ kind: 'TOO_MANY_REDIRECTS', sent: true })
   expect(fetch.calls).toHaveLength(maxRedirects === 0 ? 1 : 4)
 })
 
@@ -152,7 +152,7 @@ test.each([
   if (allowed) {
     expect((await result).url).toBe(finalURL)
   } else {
-    await expect(result).rejects.toMatchObject({ code: 'ORIGIN_REFUSED', sent: true })
+    await expect(result).rejects.toMatchObject({ kind: 'ORIGIN_REFUSED', sent: true })
   }
   expect(fetch.calls).toHaveLength(1)
 })
@@ -168,7 +168,7 @@ test.each([
     return response
   })
   await expect(createHTTPClient({ policy, fetch }).request({ url })).rejects.toMatchObject({
-    code: 'NETWORK',
+    kind: 'NETWORK',
     sent: true,
   })
   expect(fetch.calls).toHaveLength(1)
@@ -198,7 +198,7 @@ test('cancels the redirect body when the redirect limit is reached', async () =>
   const fetch = createFakeFetch(() => response)
   await expect(
     createHTTPClient({ policy: { ...policy, maxRedirects: 0 }, fetch }).request({ url }),
-  ).rejects.toMatchObject({ code: 'TOO_MANY_REDIRECTS', sent: true })
+  ).rejects.toMatchObject({ kind: 'TOO_MANY_REDIRECTS', sent: true })
   expect(cancel).toHaveBeenCalledTimes(1)
 })
 
@@ -251,7 +251,7 @@ test('drops caller credentials on origin changes and still applies auth on every
 test('wraps an unparseable Location as NETWORK with its TypeError cause', async () => {
   const fetch = createFakeFetch(() => redirect(302, 'https://['))
   await expect(createHTTPClient({ policy, fetch }).request({ url })).rejects.toMatchObject({
-    code: 'NETWORK',
+    kind: 'NETWORK',
     sent: true,
     cause: expect.any(TypeError),
   })
@@ -270,7 +270,7 @@ test.each([false, true])(
       return response
     })
     await expect(createHTTPClient({ policy, fetch }).request({ url })).rejects.toMatchObject({
-      code: 'ORIGIN_REFUSED',
+      kind: 'ORIGIN_REFUSED',
       sent: true,
     })
     expect(cancel).toHaveBeenCalledOnce()

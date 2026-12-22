@@ -2,11 +2,11 @@ import { expect, test, vi } from 'vitest'
 
 import { HTTPClientError } from '../src/errors.js'
 import { checkTarget, resolvePolicy, toURL } from '../src/policy.js'
-import type { HTTPClientErrorCode, RequestPolicy } from '../src/types.js'
+import type { HTTPClientErrorKind, RequestPolicy } from '../src/types.js'
 
-async function expectCode(promise: Promise<void>, code: HTTPClientErrorCode, sent: boolean) {
+async function expectKind(promise: Promise<void>, kind: HTTPClientErrorKind, sent: boolean) {
   await expect(promise).rejects.toBeInstanceOf(HTTPClientError)
-  await expect(promise).rejects.toMatchObject({ code, sent })
+  await expect(promise).rejects.toMatchObject({ kind, sent })
 }
 
 const origins = ['https://api.example.com']
@@ -114,14 +114,14 @@ test.each([
   ['https://u:p@api.example.com/', 'INSECURE_URL'],
   ['https://u:p@other.example.com/', 'INSECURE_URL'],
   ['https://10.0.0.1/', 'ORIGIN_REFUSED'],
-] as Array<[string, HTTPClientErrorCode]>)('refuses %s with %s', async (input, code) => {
+] as Array<[string, HTTPClientErrorKind]>)('refuses %s with %s', async (input, kind) => {
   const policy = resolvePolicy({ origins })
-  await expectCode(checkTarget({ url: new URL(input), policy, sent: false }), code, false)
+  await expectKind(checkTarget({ url: new URL(input), policy, sent: false }), kind, false)
 })
 
 test('reports the sent flag it is given', async () => {
   const policy = resolvePolicy({ origins })
-  await expectCode(
+  await expectKind(
     checkTarget({ url: new URL('https://other.example.com'), policy, sent: true }),
     'ORIGIN_REFUSED',
     true,
@@ -150,7 +150,7 @@ test.each([
 ])('refuses private literals and localhost names: %s', async (origin) => {
   const policy = resolvePolicy({ origins: [origin] })
   const resolveHost = vi.fn(async () => ['93.184.216.34'])
-  await expectCode(
+  await expectKind(
     checkTarget({ url: new URL(`${origin}/`), policy, resolveHost, sent: false }),
     'ADDRESS_REFUSED',
     false,
@@ -164,7 +164,7 @@ test.each(['1.2.3.4..', '.', '..', '...'])(
     const url = new URL(`https://${hostname}/`)
     const policy = resolvePolicy({ origins: [url.origin] })
     const resolveHost = vi.fn(async () => ['93.184.216.34'])
-    await expectCode(
+    await expectKind(
       checkTarget({ url, policy, resolveHost, sent: false }),
       'ADDRESS_REFUSED',
       false,
@@ -179,7 +179,7 @@ test.each(['localhost..', 'a.localhost..', 'localhost...', 'api.example.com..'])
     const url = new URL(`https://${hostname}/`)
     const policy = resolvePolicy({ origins: [url.origin], allowInsecureLoopback: true })
     const resolveHost = vi.fn(async () => ['93.184.216.34'])
-    await expectCode(
+    await expectKind(
       checkTarget({ url, policy, resolveHost, sent: false }),
       'ADDRESS_REFUSED',
       false,
@@ -220,7 +220,7 @@ test.each(['https://127.9.8.7', 'https://[::1]', 'https://localhost.'])(
 test.each(['https://a.localhost', 'https://10.0.0.1', 'https://[::ffff:127.0.0.1]'])(
   'does not exempt other private hosts with the flag: %s',
   async (origin) => {
-    await expectCode(
+    await expectKind(
       checkTarget({
         url: new URL(origin),
         policy: resolvePolicy({ origins: [origin], allowInsecureLoopback: true }),
@@ -250,7 +250,7 @@ test.each([['93.184.216.34', '10.1.2.3'], ['garbage'], ['127.0.0.1']])(
   'refuses resolved private or invalid addresses: %j',
   async (...addresses) => {
     const policy = resolvePolicy({ origins, allowInsecureLoopback: true })
-    await expectCode(
+    await expectKind(
       checkTarget({
         url: new URL('https://api.example.com'),
         policy,
@@ -264,7 +264,7 @@ test.each([['93.184.216.34', '10.1.2.3'], ['garbage'], ['127.0.0.1']])(
 )
 
 test('reports empty resolution as NETWORK with sent false', async () => {
-  await expectCode(
+  await expectKind(
     checkTarget({
       url: new URL('https://api.example.com'),
       policy: resolvePolicy({ origins }),
@@ -286,7 +286,7 @@ test('preserves resolution failure as the NETWORK cause with sent false', async 
     },
     sent: true,
   })
-  await expectCode(promise, 'NETWORK', false)
+  await expectKind(promise, 'NETWORK', false)
   await expect(promise).rejects.toHaveProperty('cause', cause)
 })
 
@@ -318,7 +318,7 @@ test.each(['not a URL', '/relative', 'https://[invalid]'])(
     try {
       toURL(input)
     } catch (error) {
-      expect(error).toMatchObject({ code: 'INSECURE_URL', sent: false })
+      expect(error).toMatchObject({ kind: 'INSECURE_URL', sent: false })
     }
   },
 )
@@ -329,7 +329,7 @@ test.each(['api..example.com', 'a..localhost', 'api...example.com.'])(
     const url = new URL(`https://${hostname}/`)
     const policy = resolvePolicy({ origins: [url.origin], allowInsecureLoopback: true })
     const resolveHost = vi.fn(async () => ['93.184.216.34'])
-    await expectCode(
+    await expectKind(
       checkTarget({ url, policy, resolveHost, sent: false }),
       'ADDRESS_REFUSED',
       false,

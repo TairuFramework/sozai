@@ -9,6 +9,7 @@
     "build:js": "turbo run build:js",
     "build:types": "turbo run build:types",
     "check:comments": "kigu-check-comments check",
+    "check:error-codes": "kigu-check-error-codes check",
     "check:skills": "kigu-check-skills",
     "clean": "pnpm -r build:clean",
     "format": "biome format --write .",

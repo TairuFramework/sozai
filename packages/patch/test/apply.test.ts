@@ -90,7 +90,9 @@ describe('deletePath()', () => {
 
   it('should throw on non-existent paths', () => {
     const obj: Record<string, unknown> = { foo: { bar: 1 } }
-    expect(() => deletePath(obj, '/foo/baz')).toThrow(PatchError)
+    expect(() => deletePath(obj, '/foo/baz')).toThrow(
+      expect.objectContaining({ name: 'PatchError', code: 'SZ02', reason: 'PATH_NOT_FOUND' }),
+    )
   })
 
   it('should not throw on non-existent paths if strict is false', () => {
@@ -100,31 +102,31 @@ describe('deletePath()', () => {
 })
 
 describe('PatchError', () => {
-  it('should have correct name and code', () => {
-    const error = new PatchError('Test message', 'TEST_CODE')
+  it('should have correct name and reason', () => {
+    const error = new PatchError('Test message', 'INVALID_PATH')
     expect(error.name).toBe('PatchError')
-    expect(error.code).toBe('TEST_CODE')
+    expect(error.reason).toBe('INVALID_PATH')
     expect(error.message).toBe('Test message')
   })
 
   it('should be instanceof Error', () => {
-    const error = new PatchError('Test message', 'TEST_CODE')
+    const error = new PatchError('Test message', 'INVALID_PATH')
     expect(error).toBeInstanceOf(Error)
     expect(error).toBeInstanceOf(PatchError)
   })
 
-  it('should have all error codes', () => {
-    const codes = [
+  it('should have all error reasons', () => {
+    const reasons = [
       'INVALID_PATH',
       'INVALID_INDEX',
       'PATH_NOT_FOUND',
-      'PATH_EXISTS',
+      'INVALID_TARGET',
       'TEST_FAILED',
       'INVALID_OPERATION',
-    ]
-    for (const code of codes) {
-      const error = new PatchError('Message', code)
-      expect(error.code).toBe(code)
+    ] as const
+    for (const reason of reasons) {
+      const error = new PatchError('Message', reason)
+      expect(error.reason).toBe(reason)
     }
   })
 })
@@ -142,7 +144,7 @@ describe('own JSON member reads', () => {
           ? { op, from: path, path: '/destination' }
           : { op, path, value: 0 }
       expect(() => applyPatches(data, [patch])).toThrow(
-        expect.objectContaining({ code: 'PATH_NOT_FOUND' }),
+        expect.objectContaining({ reason: 'PATH_NOT_FOUND' }),
       )
       expect(data).toEqual(document)
     }
@@ -160,10 +162,10 @@ describe('own JSON member reads', () => {
   it('does not traverse inherited or primitive members for writes or deletes', () => {
     for (const path of ['/toString/x', '/arr/length/x', '/s/0/x']) {
       expect(() => setPath(structuredClone(document), path, 1)).toThrow(
-        expect.objectContaining({ code: 'PATH_NOT_FOUND' }),
+        expect.objectContaining({ reason: 'PATH_NOT_FOUND' }),
       )
       expect(() => deletePath(structuredClone(document), path)).toThrow(
-        expect.objectContaining({ code: 'PATH_NOT_FOUND' }),
+        expect.objectContaining({ reason: 'PATH_NOT_FOUND' }),
       )
       expect(() => deletePath(structuredClone(document), path, false)).not.toThrow()
     }

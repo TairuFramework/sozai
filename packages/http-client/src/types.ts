@@ -60,7 +60,7 @@ export type HTTPClient = {
   json<T>(request: HTTPRequest): Promise<T>
 }
 
-export type HTTPClientErrorCode =
+export type HTTPClientErrorKind =
   | 'INSECURE_URL'
   | 'ORIGIN_REFUSED'
   | 'ADDRESS_REFUSED'
@@ -72,7 +72,7 @@ export type HTTPClientErrorCode =
   | 'STATUS'
 
 export type HTTPClientErrorParams = {
-  code: HTTPClientErrorCode
+  kind: HTTPClientErrorKind
   sent: boolean
   message?: string
   status?: number

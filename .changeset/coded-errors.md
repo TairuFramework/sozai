@@ -6,4 +6,6 @@
 ---
 
 Add shared error categories, typed registries and serialisation in `@sozai/error`.
-Declare the dependency in `@sozai/http-client`, `@sozai/http-util` and `@sozai/patch`.
+Map HTTP statuses to error categories in `@sozai/http-util`.
+Move the former `HTTPClientError.code` values to `kind` and the former `PatchError.code` values to `reason`.
+Both classes now expose shared error codes.

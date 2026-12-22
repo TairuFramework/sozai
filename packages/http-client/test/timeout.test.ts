@@ -33,7 +33,7 @@ test('times out a hanging fetch', async () => {
   await vi.advanceTimersByTimeAsync(49)
   expect(fetch.calls[0]?.init.signal?.aborted).toBe(false)
   await vi.advanceTimersByTimeAsync(1)
-  expect(await result).toMatchObject({ code: 'TIMEOUT', sent: true })
+  expect(await result).toMatchObject({ kind: 'TIMEOUT', sent: true })
   expect(vi.getTimerCount()).toBe(0)
 })
 
@@ -51,7 +51,7 @@ test.each([false, true])('times out a hanging body read without stream: %s', asy
     .request({ url })
     .catch((error: unknown) => error)
   await vi.advanceTimersByTimeAsync(50)
-  expect(await result).toMatchObject({ code: 'TIMEOUT', sent: true })
+  expect(await result).toMatchObject({ kind: 'TIMEOUT', sent: true })
   if (!noStream) expect(cancel).toHaveBeenCalledOnce()
 })
 
@@ -61,7 +61,7 @@ test('aborts before sending', async () => {
   parent.abort(cause)
   const fetch = hangingFetch()
   const result = createHTTPClient({ policy, fetch }).request({ url, signal: parent.signal })
-  await expect(result).rejects.toMatchObject({ code: 'ABORTED', sent: false, cause })
+  await expect(result).rejects.toMatchObject({ kind: 'ABORTED', sent: false, cause })
   expect(fetch.calls).toHaveLength(0)
   expect(vi.getTimerCount()).toBe(0)
 })
@@ -75,21 +75,21 @@ test('aborts in flight', async () => {
     .catch((error: unknown) => error)
   await vi.advanceTimersByTimeAsync(0)
   parent.abort(cause)
-  expect(await result).toMatchObject({ code: 'ABORTED', sent: true, cause })
+  expect(await result).toMatchObject({ kind: 'ABORTED', sent: true, cause })
   expect(fetch.calls).toHaveLength(1)
   expect(vi.getTimerCount()).toBe(0)
 })
 
 test.each(['NETWORK', 'ABORTED', 'TIMEOUT'] as const)(
   'wraps reader failures as %s with the original cause',
-  async (code) => {
+  async (kind) => {
     const parent = new AbortController()
     const cause = new Error('reader failed')
     const fetch = createFakeFetch((_url, init) => {
       return new Response(
         new ReadableStream({
           start(controller) {
-            if (code === 'NETWORK') controller.error(cause)
+            if (kind === 'NETWORK') controller.error(cause)
             else
               init.signal?.addEventListener('abort', () => controller.error(cause), { once: true })
           },
@@ -99,9 +99,9 @@ test.each(['NETWORK', 'ABORTED', 'TIMEOUT'] as const)(
     const result = createHTTPClient({ policy, fetch })
       .request({ url, signal: parent.signal })
       .catch((error: unknown) => error)
-    await vi.advanceTimersByTimeAsync(code === 'TIMEOUT' ? 50 : 0)
-    if (code === 'ABORTED') parent.abort(cause)
-    expect(await result).toMatchObject({ code, sent: true, cause })
+    await vi.advanceTimersByTimeAsync(kind === 'TIMEOUT' ? 50 : 0)
+    if (kind === 'ABORTED') parent.abort(cause)
+    expect(await result).toMatchObject({ kind, sent: true, cause })
   },
 )
 
@@ -115,7 +115,7 @@ test('never calls AbortSignal.any or AbortSignal.timeout', async () => {
     .request({ url })
     .catch((error: unknown) => error)
   await vi.advanceTimersByTimeAsync(50)
-  expect(await result).toMatchObject({ code: 'TIMEOUT' })
+  expect(await result).toMatchObject({ kind: 'TIMEOUT' })
   expect(any).not.toHaveBeenCalled()
   expect(timeout).not.toHaveBeenCalled()
 })
@@ -134,7 +134,7 @@ test('shares one timeout across redirect hops and body buffering', async () => {
     .request({ url })
     .catch((error: unknown) => error)
   await vi.advanceTimersByTimeAsync(50)
-  expect(await result).toMatchObject({ code: 'TIMEOUT', sent: true })
+  expect(await result).toMatchObject({ kind: 'TIMEOUT', sent: true })
   expect(signals).toHaveLength(2)
   expect(signals[0]).toBe(signals[1])
 })
@@ -153,7 +153,7 @@ test('aborts while checking the first target without sending or applying auth', 
       return ['8.8.8.8']
     },
   }).request({ url, signal: parent.signal })
-  await expect(result).rejects.toMatchObject({ code: 'ABORTED', sent: false, cause })
+  await expect(result).rejects.toMatchObject({ kind: 'ABORTED', sent: false, cause })
   expect(fetch.calls).toHaveLength(0)
   expect(auth).not.toHaveBeenCalled()
 })
@@ -169,7 +169,7 @@ test('does not send when the caller aborts during auth', async () => {
       auth: () => parent.abort(cause),
     }).request({ url, signal: parent.signal }),
   ).rejects.toMatchObject({
-    code: 'ABORTED',
+    kind: 'ABORTED',
     sent: false,
     cause,
   })
@@ -214,7 +214,7 @@ test('uses the caller abort reason even when fetch rejects with a different erro
     .catch((error: unknown) => error)
   await vi.advanceTimersByTimeAsync(0)
   parent.abort(cause)
-  expect(await result).toMatchObject({ code: 'ABORTED', sent: true, cause })
+  expect(await result).toMatchObject({ kind: 'ABORTED', sent: true, cause })
 })
 
 test.each([false, true])('aborts a hanging body read without stream: %s', async (noStream) => {
@@ -235,7 +235,7 @@ test.each([false, true])('aborts a hanging body read without stream: %s', async 
     .catch((error: unknown) => error)
   await vi.advanceTimersByTimeAsync(0)
   parent.abort(cause)
-  expect(await result).toMatchObject({ code: 'ABORTED', sent: true, cause })
+  expect(await result).toMatchObject({ kind: 'ABORTED', sent: true, cause })
   if (!noStream) {
     expect(cancel).toHaveBeenCalledOnce()
     expect(response?.body?.locked).toBe(false)
@@ -282,7 +282,7 @@ test('aborts during backoff', async () => {
       fetch,
       sleep,
     }).request({ url, signal: parent.signal }),
-  ).rejects.toMatchObject({ code: 'ABORTED', sent: true, cause })
+  ).rejects.toMatchObject({ kind: 'ABORTED', sent: true, cause })
   expect(fetch.calls).toHaveLength(1)
   expect(sleep).toHaveBeenCalledWith(expect.any(Number), parent.signal)
   expect(vi.getTimerCount()).toBe(0)
@@ -290,7 +290,7 @@ test('aborts during backoff', async () => {
 
 test.each(['ABORTED', 'TIMEOUT'])(
   'maps a resolver rejection after %s before sending',
-  async (code) => {
+  async (kind) => {
     const parent = new AbortController()
     const cause = new Error('caller cancelled DNS')
     const fetch = hangingFetch()
@@ -300,7 +300,7 @@ test.each(['ABORTED', 'TIMEOUT'])(
       fetch,
       auth,
       resolveHost: async () => {
-        if (code === 'ABORTED') parent.abort(cause)
+        if (kind === 'ABORTED') parent.abort(cause)
         else await new Promise((resolve) => setTimeout(resolve, 50))
         throw new Error('resolver rejection')
       },
@@ -309,9 +309,9 @@ test.each(['ABORTED', 'TIMEOUT'])(
       .catch((error: unknown) => error)
     await vi.advanceTimersByTimeAsync(50)
     expect(await result).toMatchObject({
-      code,
+      kind,
       sent: false,
-      cause: code === 'ABORTED' ? cause : expect.any(Error),
+      cause: kind === 'ABORTED' ? cause : expect.any(Error),
     })
     expect(fetch.calls).toHaveLength(0)
     expect(auth).not.toHaveBeenCalled()
@@ -334,7 +334,7 @@ test.each([false, true])(
         settled = error
       })
     await vi.advanceTimersByTimeAsync(50)
-    expect(settled).toMatchObject({ code: 'TIMEOUT', sent: false })
+    expect(settled).toMatchObject({ kind: 'TIMEOUT', sent: false })
     await result
     expect(fetch.calls).toHaveLength(0)
     expect(vi.getTimerCount()).toBe(0)
@@ -358,13 +358,13 @@ test('aborts a lookup that never settles', async () => {
   await vi.advanceTimersByTimeAsync(0)
   parent.abort(cause)
   await vi.advanceTimersByTimeAsync(0)
-  expect(settled).toMatchObject({ code: 'ABORTED', sent: false, cause })
+  expect(settled).toMatchObject({ kind: 'ABORTED', sent: false, cause })
   await result
   expect(fetch.calls).toHaveLength(0)
   expect(vi.getTimerCount()).toBe(0)
 })
 
-test.each(['TIMEOUT', 'ABORTED'])('bounds a hung bearer token provider with %s', async (code) => {
+test.each(['TIMEOUT', 'ABORTED'])('bounds a hung bearer token provider with %s', async (kind) => {
   const parent = new AbortController()
   const fetch = hangingFetch()
   let settled: unknown
@@ -378,9 +378,9 @@ test.each(['TIMEOUT', 'ABORTED'])('bounds a hung bearer token provider with %s',
       settled = error
     })
   await vi.advanceTimersByTimeAsync(0)
-  if (code === 'ABORTED') parent.abort(new Error('cancel token provider'))
+  if (kind === 'ABORTED') parent.abort(new Error('cancel token provider'))
   await vi.advanceTimersByTimeAsync(50)
-  expect(settled).toMatchObject({ code, sent: false })
+  expect(settled).toMatchObject({ kind, sent: false })
   await result
   expect(fetch.calls).toHaveLength(0)
   expect(vi.getTimerCount()).toBe(0)

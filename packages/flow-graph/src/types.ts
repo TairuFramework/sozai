@@ -244,12 +244,7 @@ export type ResumeParams = {
 }
 
 export type MoveRefusal =
-  | 'not_waiting'
-  | 'nested'
-  | 'in_loop'
-  | 'different_flow'
-  | 'step_missing'
-  | 'invalid_input'
+  'not_waiting' | 'nested' | 'in_loop' | 'different_flow' | 'step_missing' | 'invalid_input'
 
 export type MoveParams = { runState: RunState; definition: FlowDefinition }
 

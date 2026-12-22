@@ -5,12 +5,7 @@ export function canonicalize(value: unknown): string | undefined {
 }
 
 export type JSONValue =
-  | null
-  | boolean
-  | number
-  | string
-  | Array<JSONValue>
-  | { [key: string]: JSONValue }
+  null | boolean | number | string | Array<JSONValue> | { [key: string]: JSONValue }
 
 export function isJSONValue(value: unknown): value is JSONValue {
   return checkJSONValue(value, new Set())

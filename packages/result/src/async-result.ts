@@ -4,11 +4,7 @@ import type { Option } from './option.js'
 import { Result } from './result.js'
 
 export type MappedResult<V, E extends Error = Error> =
-  | V
-  | PromiseLike<V>
-  | Result<V, E>
-  | PromiseLike<Result<V, E>>
-  | AsyncResult<V, E>
+  V | PromiseLike<V> | Result<V, E> | PromiseLike<Result<V, E>> | AsyncResult<V, E>
 
 export class AsyncResult<V, E extends Error = Error> implements PromiseLike<Result<V, E>> {
   static all<V, E extends Error = Error>(

@@ -8,10 +8,7 @@ export const isSafePathSegment = (key: string): boolean =>
 export type Path = Array<string>
 
 export type Value =
-  | { ref: Path }
-  | { value: JSONValue }
-  | { object: Record<string, Value> }
-  | { array: Array<Value> }
+  { ref: Path } | { value: JSONValue } | { object: Record<string, Value> } | { array: Array<Value> }
 
 export type Scope = {
   input: JSONValue

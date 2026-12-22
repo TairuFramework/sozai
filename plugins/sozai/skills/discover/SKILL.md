@@ -8,7 +8,7 @@ description: Use when exploring sozai capabilities - progressive discovery of th
 
 Sozai (素材 - "raw material") is the core-utilities layer of the stack: stable,
 environment-agnostic packages that everything else depends on downward. One exception,
-`@sozai/lock`, is filesystem-based. 22 packages across 5 domains.
+`@sozai/lock`, is filesystem-based. 23 packages across 5 domains.
 
 ## By domain
 
@@ -21,7 +21,7 @@ environment-agnostic packages that everything else depends on downward. One exce
   React Native binding, policy-checked outbound HTTP, and a filesystem-based cross-process mutex. → `/sozai:runtime`
 - **Observability** - LogTape-based namespaced loggers, and OpenTelemetry tracing with W3C
   context propagation and baggage. → `/sozai:observability`
-- **Primitives** - `Option`, `Result`, and `AsyncResult` for explicit success and failure, plus
+- **Primitives** - coded errors, `Option`, `Result`, and `AsyncResult` for explicit success and failure, plus
   JSON-patch diff and apply, byte-array helpers, unsigned varints and hybrid logical clocks.
   → `/sozai:primitives`
 
@@ -30,6 +30,9 @@ environment-agnostic packages that everything else depends on downward. One exce
 - **Moving framed data over a transport** - `@sozai/stream` for JSON Lines framing, `@sozai/codec`
   for the payload. `@sozai/bytes` provides byte-array helpers and unsigned varints.
   `/sozai:dataflow` + `/sozai:validation` + `/sozai:primitives`.
+- **Checking thrown errors** - `@sozai/error` provides `hasCategory` across namespaces.
+  A registry limits `hasCategory` and exact reason checks with `is` to its namespace.
+  Peers can see the message and data of public errors.
 - **Making failure explicit instead of thrown** - `Result` from `@sozai/result`, produced by
   `@sozai/execution` chains. `/sozai:primitives` + `/sozai:dataflow`.
 - **Instrumenting a request path** - `@sozai/otel` for the span, `@sozai/log` for the record,
@@ -55,7 +58,7 @@ depend on `flow`.
 
 **Observability** - `@sozai/log`, `@sozai/otel`
 
-**Primitives** - `@sozai/bytes`, `@sozai/hlc`, `@sozai/result`, `@sozai/patch`
+**Primitives** - `@sozai/bytes`, `@sozai/hlc`, `@sozai/error`, `@sozai/result`, `@sozai/patch`
 
 ## Conventions
 

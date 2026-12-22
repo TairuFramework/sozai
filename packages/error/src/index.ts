@@ -1,0 +1,5 @@
+export type { ErrorCategory, ErrorCodeParts } from './categories.js'
+export { CodedError, type CodedErrorParams, type ErrorData, isPublicError } from './codedError.js'
+export { type ErrorDetails, findCodedErrors, hasCategory } from './lookup.js'
+export * from './registry.js'
+export * from './serialize.js'

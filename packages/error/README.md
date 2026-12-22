@@ -20,7 +20,9 @@ export const Errors = defineErrors('EX', {
 ```
 
 `Errors.create('INDEX_BUSY', { cause })` derives the code and defaults the message to the reason.
-Subclasses of `CodedError` can pass `Errors.params(reason, options)` to `super`.
+Subclasses of `CodedError` can pass `Errors.params(reason, options)` directly to `super` to preserve visibility.
+Spreading or serialising the parameters drops the non-enumerable symbol, and the constructor ignores a `public` field.
+The constructor freezes its shallow copy of `data`.
 
 ## Check errors
 
@@ -51,5 +53,6 @@ Validate incoming objects with `isErrorObject`.
 `fromErrorObject` always reconstructs an internal error.
 
 `formatErrorCode` combines the code and a valid reason in at most 64 characters, as in `EX06:VERSION_STALE`.
+It throws `TypeError` for an invalid code.
 If the reason fails the registry pattern, it returns the bare code.
-`parseErrorCode` returns the code, namespace, category and reason, or `undefined` for invalid input.
+`parseErrorCode` returns the code, namespace, category and optional reason, or `undefined` for invalid input.

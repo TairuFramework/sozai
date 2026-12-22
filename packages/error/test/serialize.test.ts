@@ -23,7 +23,7 @@ test('the stored form round-trips at exactly 64 characters', () => {
   expect(() => defineErrors('KB', { [`${reason}A`]: 'invalid' })).toThrow(TypeError)
 })
 
-test.each(['invalid_grant', 'KB06', 'KB12:X', 'KB00:X', 'KB06:lower', ''])(
+test.each(['invalid_grant', 'KB06:', 'KB12:X', 'KB00:X', 'KB06:lower', ''])(
   'does not parse %j',
   (value) => expect(parseErrorCode(value)).toBeUndefined(),
 )
@@ -45,4 +45,14 @@ test('only serialises the wire fields and discards peer visibility and cause', (
 
 test.each(['A'.repeat(60), 'lower', ''])('stores only the code for peer reason %j', (reason) => {
   expect(formatErrorCode({ code: 'KB06', data: { reason } })).toBe('KB06')
+})
+
+test('parses a stored code without a reason', () => {
+  const stored = formatErrorCode({ code: 'KB06', data: { reason: 'private text' } })
+
+  expect(parseErrorCode(stored)).toEqual({ code: 'KB06', namespace: 'KB', category: 'conflict' })
+})
+
+test('refuses to store an invalid code', () => {
+  expect(() => formatErrorCode({ code: 'KB12', data: { reason: 'A' } })).toThrow(TypeError)
 })

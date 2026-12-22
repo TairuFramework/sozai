@@ -80,9 +80,13 @@ test('copies constructor data', () => {
   expect(error.data).toEqual({ reason: 'STALE', version: 1 })
 })
 
-test('keeps the original reason when exposed data changes', () => {
+test('freezes the exposed data', () => {
   const error = Errors.create('CATALOG_PULL_STALE')
-  error.data.reason = 'OTHER'
+  expect(() => {
+    error.data.reason = 'OTHER'
+  }).toThrow(TypeError)
+
+  expect(Errors.is(error, 'CATALOG_PULL_STALE')).toBe(true)
 
   expect(error.reason).toBe('CATALOG_PULL_STALE')
 })
@@ -97,4 +101,14 @@ test.each([null, 0])('distinguishes an omitted registry cause from %j', (cause) 
   expect(Errors.create(reason, { cause }).cause).toBe(cause)
   expect(Object.hasOwn(Errors.params(reason, {}), 'cause')).toBe(false)
   expect(Object.hasOwn(Errors.create(reason), 'cause')).toBe(false)
+})
+
+test('only the original registry parameters carry visibility', () => {
+  const params = Errors.params('CATALOG_PULL_STALE')
+  const forged = { ...Errors.params('VAULT_REPAIR_PENDING'), public: true }
+
+  expect.soft(isPublicError(new CodedError({ ...params }))).toBe(false)
+  expect.soft(isPublicError(new CodedError(JSON.parse(JSON.stringify(params))))).toBe(false)
+  expect.soft(isPublicError(new CodedError(forged))).toBe(false)
+  expect.soft(isPublicError(new CodedError(JSON.parse(JSON.stringify(forged))))).toBe(false)
 })

@@ -1,5 +1,5 @@
 import { codeFor, type ErrorCategory, REASON_PATTERN } from './categories.js'
-import { CodedError, type CodedErrorParams } from './codedError.js'
+import { CodedError, type CodedErrorParams, PUBLIC } from './codedError.js'
 import { findCodedErrors } from './lookup.js'
 
 export type ErrorDefinition = ErrorCategory | { category: ErrorCategory; public?: boolean }
@@ -39,13 +39,18 @@ export function defineErrors<const Reasons extends ErrorDefinitions>(
     }
 
     const category = typeof definition === 'string' ? definition : definition.category
-    return {
+    const result = {
       code: codeFor(namespace, category),
       data: { ...options?.data, reason },
       message: options?.message,
       ...(options && 'cause' in options ? { cause: options.cause } : {}),
-      public: typeof definition === 'object' && definition.public === true,
     }
+
+    if (typeof definition === 'object' && definition.public === true) {
+      Object.defineProperty(result, PUBLIC, { value: true })
+    }
+
+    return result
   }
 
   return {

@@ -174,6 +174,7 @@ The `data` object contains `reason`, `sent` and any supplied `status` and `retry
 
 `sent: false` means no fetch for the logical request has started. Once any hop or attempt starts fetch, subsequent errors retain `sent: true`.
 `sent: true` does not prove delivery or server-side execution. A timeout or network failure may happen after the server acted.
+Even with `SZ02`, the server may have executed the request when `sent: true`.
 Abort errors use the caller signal's reason as `cause`, including aborts during rate-limit or backoff waits.
 
 | Kind | Meaning |

@@ -7,10 +7,9 @@ export type CodedErrorParams = {
   data: ErrorData
   message?: string
   cause?: unknown
-  public?: boolean
 }
 
-const PUBLIC = Symbol.for('@sozai/error/public')
+export const PUBLIC = Symbol.for('@sozai/error/public')
 
 export class CodedError extends Error {
   #parts: ErrorCodeParts
@@ -25,9 +24,9 @@ export class CodedError extends Error {
     super(params.message ?? parts.reason, params)
     this.name = 'CodedError'
     this.#parts = parts
-    this.#data = { ...params.data }
+    this.#data = Object.freeze({ ...params.data, reason: parts.reason })
 
-    if (params.public === true) {
+    if (isPublicError(params)) {
       Object.defineProperty(this, PUBLIC, { value: true })
     }
   }

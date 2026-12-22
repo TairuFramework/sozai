@@ -30,13 +30,20 @@ export function codeFor(namespace: string, category: ErrorCategory): string {
   return `${namespace}${CATEGORY_NUMBERS[category]}`
 }
 
-export function codeParts(code: unknown, reason: unknown): ErrorCodeParts | undefined {
-  if (typeof code !== 'string' || typeof reason !== 'string' || !/^[A-Z]{2}\d{2}$/.test(code)) {
+export type ParsedErrorCode = Omit<ErrorCodeParts, 'reason'> & { reason?: string }
+
+export function codeParts(code: unknown): ParsedErrorCode | undefined
+export function codeParts(code: unknown, reason: unknown): ErrorCodeParts | undefined
+export function codeParts(code: unknown, ...reasons: [] | [unknown]): ParsedErrorCode | undefined {
+  if (typeof code !== 'string' || !/^[A-Z]{2}\d{2}$/.test(code)) {
     return
   }
 
   const category = CATEGORIES.get(code.slice(2))
   if (category) {
-    return { code, namespace: code.slice(0, 2), category, reason }
+    const parts = { code, namespace: code.slice(0, 2), category }
+    if (reasons.length === 0) return parts
+    const [reason] = reasons
+    if (typeof reason === 'string') return { ...parts, reason }
   }
 }

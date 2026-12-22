@@ -1,4 +1,4 @@
-import { codeParts, type ErrorCodeParts, REASON_PATTERN } from './categories.js'
+import { codeParts, type ParsedErrorCode, REASON_PATTERN } from './categories.js'
 import { CodedError, type ErrorData } from './codedError.js'
 import { codedDetails } from './lookup.js'
 
@@ -23,11 +23,15 @@ export function fromErrorObject({ code, message, data }: ErrorObject): CodedErro
 }
 
 export function formatErrorCode(value: Pick<ErrorObject, 'code' | 'data'>): string {
+  if (!codeParts(value.code)) throw new TypeError('Expected a valid error code')
+
   const { reason } = value.data
   return REASON_PATTERN.test(reason) ? `${value.code}:${reason}` : value.code
 }
 
-export function parseErrorCode(value: string): ErrorCodeParts | undefined {
+export function parseErrorCode(value: string): ParsedErrorCode | undefined {
+  if (value.length === 4) return codeParts(value)
+
   const reason = value.slice(5)
   if (value[4] === ':' && REASON_PATTERN.test(reason)) {
     return codeParts(value.slice(0, 4), reason)

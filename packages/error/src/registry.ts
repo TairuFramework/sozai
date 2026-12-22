@@ -41,7 +41,7 @@ export function defineErrors<const Reasons extends ErrorDefinitions>(
     const category = typeof definition === 'string' ? definition : definition.category
     const result = {
       code: codeFor(namespace, category),
-      data: { ...options?.data, reason },
+      data: Object.freeze({ ...options?.data, reason }),
       message: options?.message,
       ...(options && 'cause' in options ? { cause: options.cause } : {}),
     }
@@ -50,7 +50,7 @@ export function defineErrors<const Reasons extends ErrorDefinitions>(
       Object.defineProperty(result, PUBLIC, { value: true })
     }
 
-    return result
+    return Object.freeze(result)
   }
 
   return {

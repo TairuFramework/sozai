@@ -112,3 +112,15 @@ test('only the original registry parameters carry visibility', () => {
   expect.soft(isPublicError(new CodedError(forged))).toBe(false)
   expect.soft(isPublicError(new CodedError(JSON.parse(JSON.stringify(forged))))).toBe(false)
 })
+
+test('freezes registry parameters and their data one level deep', () => {
+  const nested = { version: 1 }
+  const data = { nested }
+  const params = Errors.params('CATALOG_PULL_STALE', { data })
+
+  expect.soft(Object.isFrozen(params)).toBe(true)
+  expect.soft(Object.isFrozen(params.data)).toBe(true)
+  expect(Object.isFrozen(data)).toBe(false)
+  expect(Object.isFrozen(nested)).toBe(false)
+  expect(isPublicError(new CodedError(params))).toBe(true)
+})

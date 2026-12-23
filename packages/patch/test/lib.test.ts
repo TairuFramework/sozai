@@ -684,7 +684,7 @@ describe('failed patches', () => {
     [{ op: 'remove', path: '/none/a' }, false, 'Cannot remove /none/a'],
   ])('%j reports the path without the value', (patch, strict, message) => {
     const error = patchError(patch, strict)
-    expect(error.code).toBe('INVALID_TARGET')
+    expect(error.reason).toBe('INVALID_TARGET')
     expect(error.message).toContain(message)
     expect(error.message).not.toContain(secret)
     expect(error.message).not.toContain('1234')
@@ -692,7 +692,7 @@ describe('failed patches', () => {
 
   test('a failed test operation reports the path without either value', () => {
     const error = patchError({ op: 'test', path: '/text', value: 'guess' }, true)
-    expect(error.code).toBe('TEST_FAILED')
+    expect(error.reason).toBe('TEST_FAILED')
     expect(error.message).toBe('Test operation failed at path /text')
   })
 })

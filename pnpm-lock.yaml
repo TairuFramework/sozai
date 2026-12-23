@@ -190,8 +190,8 @@ catalogs:
       specifier: ^1.4.1
       version: 1.4.1
     '@kigu/dev':
-      specifier: ^0.4.1
-      version: 0.4.1
+      specifier: ^0.4.2
+      version: 0.4.2
     '@logtape/logtape':
       specifier: ^2.4.3
       version: 2.4.3
@@ -238,7 +238,7 @@ importers:
     devDependencies:
       '@kigu/dev':
         specifier: 'catalog:'
-        version: 0.4.1(@opentelemetry/api@1.10.0)(supports-color@8.1.1)(vite@8.1.3(@types/node@26.6.12)(esbuild@0.28.2)(terser@5.48.0)(tsx@4.23.16)(yaml@2.9.0))
+        version: 0.4.2(@opentelemetry/api@1.10.0)(supports-color@8.1.1)(vite@8.1.3(@types/node@26.6.12)(esbuild@0.28.2)(terser@5.48.0)(tsx@4.23.16)(yaml@2.9.0))
 
   packages/async: {}
 
@@ -258,6 +258,8 @@ importers:
       uint8arrays:
         specifier: 'catalog:'
         version: 6.1.1
+
+  packages/error: {}
 
   packages/event:
     dependencies:
@@ -359,6 +361,9 @@ importers:
       '@sozai/codec':
         specifier: workspace:^
         version: link:../codec
+      '@sozai/error':
+        specifier: workspace:^
+        version: link:../error
       '@sozai/http-util':
         specifier: workspace:^
         version: link:../http-util
@@ -394,7 +399,11 @@ importers:
         specifier: 'catalog:'
         version: 5.0.4
 
-  packages/http-util: {}
+  packages/http-util:
+    dependencies:
+      '@sozai/error':
+        specifier: workspace:^
+        version: link:../error
 
   packages/json:
     dependencies:
@@ -431,6 +440,10 @@ importers:
         version: link:../log
 
   packages/patch:
+    dependencies:
+      '@sozai/error':
+        specifier: workspace:^
+        version: link:../error
     devDependencies:
       '@sozai/golden-testing':
         specifier: workspace:^
@@ -1272,8 +1285,8 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
-  '@kigu/dev@0.4.1':
-    resolution: {integrity: sha512-31ndeRSF79gSic3oTRxJm0oOV6B2gpgRubnw7etIZa3VgsCTXipl7GygJPD+0n9vWOa4b8hbgd0e/l+G4mI6gA==}
+  '@kigu/dev@0.4.2':
+    resolution: {integrity: sha512-t4sVodioelGHWen/zRn9/+1FQ4n4bPEz5Pt/+rJ/fEaRx1L86XiVyCkSniA5R2d4ObQWsiGoIF6puZ3/XZZnkw==}
     hasBin: true
 
   '@logtape/logtape@2.4.3':
@@ -4962,7 +4975,7 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@kigu/dev@0.4.1(@opentelemetry/api@1.10.0)(supports-color@8.1.1)(vite@8.1.3(@types/node@26.6.12)(esbuild@0.28.2)(terser@5.48.0)(tsx@4.23.16)(yaml@2.9.0))':
+  '@kigu/dev@0.4.2(@opentelemetry/api@1.10.0)(supports-color@8.1.1)(vite@8.1.3(@types/node@26.6.12)(esbuild@0.28.2)(terser@5.48.0)(tsx@4.23.16)(yaml@2.9.0))':
     dependencies:
       '@biomejs/biome': 2.6.11
       '@swc/cli': 0.8.2(@swc/core@1.16.32)(supports-color@8.1.1)

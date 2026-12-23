@@ -35,3 +35,10 @@ applyPatches(data, [{ op: 'set', path: '/items/0', value: 0 }])
 
 Standard ops (`add`/`remove`/`replace`/`copy`/`move`/`test`) follow RFC 6902/6901.
 `set` (assign/overwrite) and the non-strict mode are documented non-standard extensions.
+
+## Errors
+
+`PatchError` extends `CodedError`. Every `PatchError` has code `SZ02` and category `invalid`.
+The former `code` values now appear in `reason` and `data.reason`.
+The `PatchErrorReason` type lists the six reasons in the `PatchErrors` registry.
+For example, `PatchErrors.is(error, 'PATH_NOT_FOUND')` checks for a missing path.

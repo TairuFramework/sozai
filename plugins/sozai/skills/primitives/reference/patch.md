@@ -8,7 +8,9 @@ JSON-patch: compute and apply diffs between plain objects.
 | -------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `createPatches(to, from?)`             | function | Compute operations to transform `from` → `to`; `from` defaults to `{}`                                                             |
 | `applyPatches(data, patches, strict?)` | function | Apply patches to `data`; throws `PatchError` on failure                                                                            |
-| `PatchError`                           | class    | Error with `code: string` from a failed patch operation                                                                            |
+| `PatchError` | class | `CodedError` with a shared `code` and a specific `reason` |
+| `PatchErrors` | registry | Defines patch reasons and their categories |
+| `PatchErrorReason` | type | Union of the six patch reasons |
 | `patchAddOperationSchema`              | const    | JSON Schema for `add` — insert into an array (shifting later elements right) or upsert an object key                               |
 | `patchSetOperationSchema`              | const    | JSON Schema for `set` — upsert an object key, or overwrite an array element in place (append if the index equals the array length) |
 | `patchRemoveOperationSchema`           | const    | JSON Schema for `remove`                                                                                                           |
@@ -33,13 +35,14 @@ Notes:
   `data` untouched. In `strict` mode (the default) only `replace`, `remove`, and `move`/`copy`
   (checking `from`) require the path to already exist; `test` always requires it; `add` and `set`
   never check existence, strict or not.
-- `PatchError.code` is one of `INVALID_PATH`, `PATH_NOT_FOUND`, `INVALID_INDEX`, `TEST_FAILED`,
-  `INVALID_OPERATION`.
+- `new PatchError(message, reason)` takes a string and a `PatchErrorReason`.
+  All patch errors share code `SZ02` and category `invalid`.
+  The registry defines `INVALID_PATH`, `PATH_NOT_FOUND`, `INVALID_INDEX`, `TEST_FAILED`, `INVALID_OPERATION` and `INVALID_TARGET`.
 
 ## Example
 
 ```typescript
-import { createPatches, applyPatches, PatchError } from '@sozai/patch'
+import { applyPatches, createPatches, PatchErrors } from '@sozai/patch'
 
 const before = { name: 'Alice', score: 10, tags: ['a'] }
 const after = { name: 'Alice', score: 20, tags: ['a', 'b'] }
@@ -56,10 +59,9 @@ const current = structuredClone(before)
 try {
   applyPatches(current, patches)
   // current: { name: 'Alice', score: 20, tags: ['a', 'b'] }
-} catch (e) {
-  if (e instanceof PatchError) {
-    console.error(e.message, e.code) // e.g. 'PATH_NOT_FOUND'
-  }
+} catch (error) {
+  if (!PatchErrors.is(error, 'PATH_NOT_FOUND')) throw error
+  console.error('The patch refers to a missing path')
 }
 ```
 

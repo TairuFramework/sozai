@@ -1,5 +1,6 @@
 export * from './auth.js'
 export { createHTTPClient } from './client.js'
+export { HTTPClientErrors } from './error-registry.js'
 export * from './errors.js'
 export { type ReadResponseBytesParams, readResponseBytes } from './response.js'
 export * from './types.js'

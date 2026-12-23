@@ -48,7 +48,7 @@ export function createHTTPClient(params: HTTPClientParams): HTTPClient {
       await checkTarget({ url, policy, resolveHost, sent: params.sent, signal })
     } catch (cause) {
       if (signal.aborted) return params.failure(signal.reason)
-      if (cause instanceof HTTPClientError && cause.code === 'NETWORK') {
+      if (cause instanceof HTTPClientError && cause.kind === 'NETWORK') {
         return params.failure(cause.cause)
       }
       throw cause
@@ -96,7 +96,7 @@ export function createHTTPClient(params: HTTPClientParams): HTTPClient {
     let sent = params.sent
     const failure = (cause: unknown) => {
       return new HTTPClientError({
-        code: linked?.timedOut()
+        kind: linked?.timedOut()
           ? 'TIMEOUT'
           : (linked?.signal ?? params.signal)?.aborted
             ? 'ABORTED'
@@ -127,18 +127,18 @@ export function createHTTPClient(params: HTTPClientParams): HTTPClient {
         if (hop instanceof HTTPClientError) return hop
         const { response, sentURL } = hop
         if (response.type === 'opaqueredirect' || response.status === 0) {
-          return new HTTPClientError({ code: 'NETWORK', sent: true })
+          return new HTTPClientError({ kind: 'NETWORK', sent: true })
         }
         const finalURL = response.url && response.url !== sentURL ? response.url : url.href
         if (finalURL !== url.href && !policy.origins.has(new URL(finalURL).origin)) {
           await response.body?.cancel().catch(() => {})
-          throw new HTTPClientError({ code: 'ORIGIN_REFUSED', sent: true })
+          throw new HTTPClientError({ kind: 'ORIGIN_REFUSED', sent: true })
         }
         const location = response.headers.get('location')
         if ([301, 302, 303, 307, 308].includes(response.status) && location !== null) {
           await response.body?.cancel().catch(() => {})
           if (redirects >= policy.maxRedirects) {
-            throw new HTTPClientError({ code: 'TOO_MANY_REDIRECTS', sent: true })
+            throw new HTTPClientError({ kind: 'TOO_MANY_REDIRECTS', sent: true })
           }
           if (
             (response.status === 303 && method !== 'HEAD') ||
@@ -153,7 +153,7 @@ export function createHTTPClient(params: HTTPClientParams): HTTPClient {
           try {
             nextURL = new URL(location, url)
           } catch (cause) {
-            return new HTTPClientError({ code: 'NETWORK', sent: true, cause })
+            return new HTTPClientError({ kind: 'NETWORK', sent: true, cause })
           }
           if (nextURL.origin !== url.origin) {
             headers.delete('authorization')
@@ -233,7 +233,7 @@ export function createHTTPClient(params: HTTPClientParams): HTTPClient {
       })
       let delayMS: number
       if (result instanceof HTTPClientError) {
-        if (!canRetry || (result.code !== 'NETWORK' && result.code !== 'TIMEOUT')) throw result
+        if (!canRetry || (result.kind !== 'NETWORK' && result.kind !== 'TIMEOUT')) throw result
         delayMS = getBackoffDelay({ retry: policy.retry, retryIndex: attempt, random: Math.random })
       } else if ('retryDelayMS' in result) {
         delayMS = result.retryDelayMS
@@ -245,7 +245,7 @@ export function createHTTPClient(params: HTTPClientParams): HTTPClient {
       } catch (cause) {
         if (!request.signal?.aborted) throw cause
         // biome-ignore lint/style/useErrorCause: HTTPClientError takes cause in its single params object.
-        throw new HTTPClientError({ code: 'ABORTED', sent, cause: request.signal.reason })
+        throw new HTTPClientError({ kind: 'ABORTED', sent, cause: request.signal.reason })
       }
     }
   }
@@ -258,7 +258,7 @@ export function createHTTPClient(params: HTTPClientParams): HTTPClient {
       const response = await request({ ...input, headers: Object.fromEntries(headers) })
       if (!response.ok) {
         throw new HTTPClientError({
-          code: 'STATUS',
+          kind: 'STATUS',
           sent: true,
           status: response.status,
           response,

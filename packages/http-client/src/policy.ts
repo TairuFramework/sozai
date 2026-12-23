@@ -82,7 +82,7 @@ export function toURL(input: string | URL): URL {
     return new URL(input)
   } catch (cause) {
     // biome-ignore lint/style/useErrorCause: HTTPClientError takes cause in its single params object.
-    throw new HTTPClientError({ code: 'INSECURE_URL', sent: false, cause })
+    throw new HTTPClientError({ kind: 'INSECURE_URL', sent: false, cause })
   }
 }
 
@@ -98,22 +98,22 @@ export async function checkTarget(params: {
   const hostname = normalizeHostname(url)
   const exempt = !malformedHostname && isExemptLoopback(hostname, policy.allowInsecureLoopback)
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && exempt)) {
-    throw new HTTPClientError({ code: 'INSECURE_URL', sent })
+    throw new HTTPClientError({ kind: 'INSECURE_URL', sent })
   }
   if (url.username !== '' || url.password !== '') {
-    throw new HTTPClientError({ code: 'INSECURE_URL', sent })
+    throw new HTTPClientError({ kind: 'INSECURE_URL', sent })
   }
   if (!policy.origins.has(url.origin)) {
-    throw new HTTPClientError({ code: 'ORIGIN_REFUSED', sent })
+    throw new HTTPClientError({ kind: 'ORIGIN_REFUSED', sent })
   }
   if (malformedHostname) {
-    throw new HTTPClientError({ code: 'ADDRESS_REFUSED', sent })
+    throw new HTTPClientError({ kind: 'ADDRESS_REFUSED', sent })
   }
   if (exempt) return
 
   if (isIPLiteral(hostname)) {
     if (!isPublicAddress(hostname)) {
-      throw new HTTPClientError({ code: 'ADDRESS_REFUSED', sent })
+      throw new HTTPClientError({ kind: 'ADDRESS_REFUSED', sent })
     }
     return
   }
@@ -123,7 +123,7 @@ export async function checkTarget(params: {
     hostname === 'localhost' ||
     hostname.endsWith('.localhost')
   ) {
-    throw new HTTPClientError({ code: 'ADDRESS_REFUSED', sent })
+    throw new HTTPClientError({ kind: 'ADDRESS_REFUSED', sent })
   }
   if (resolveHost === undefined) return
 
@@ -133,12 +133,12 @@ export async function checkTarget(params: {
     addresses = await (signal ? raceSignal(lookup, signal) : lookup)
   } catch (cause) {
     // biome-ignore lint/style/useErrorCause: HTTPClientError takes cause in its single params object.
-    throw new HTTPClientError({ code: 'NETWORK', sent: false, cause })
+    throw new HTTPClientError({ kind: 'NETWORK', sent: false, cause })
   }
   if (addresses.length === 0) {
-    throw new HTTPClientError({ code: 'NETWORK', sent: false })
+    throw new HTTPClientError({ kind: 'NETWORK', sent: false })
   }
   if (addresses.some((address) => !isPublicAddress(address))) {
-    throw new HTTPClientError({ code: 'ADDRESS_REFUSED', sent })
+    throw new HTTPClientError({ kind: 'ADDRESS_REFUSED', sent })
   }
 }

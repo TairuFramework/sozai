@@ -38,6 +38,7 @@
   "dependencies": {
     "@sozai/async": "workspace:^",
     "@sozai/codec": "workspace:^",
+    "@sozai/error": "workspace:^",
     "@sozai/http-util": "workspace:^",
     "@sozai/runtime": "workspace:^"
   },

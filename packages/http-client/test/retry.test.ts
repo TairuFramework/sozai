@@ -30,15 +30,15 @@ test('returns the last response when retries run out', async () => {
   expect(response.status).toBe(503)
   expect(response.text()).toBe('last body')
   expect(fetch.calls).toHaveLength(3)
-  await expect(client.json({ url })).rejects.toMatchObject({ code: 'STATUS', status: 503 })
+  await expect(client.json({ url })).rejects.toMatchObject({ kind: 'STATUS', status: 503 })
   expect(fetch.calls).toHaveLength(6)
 })
 
-test.each(['NETWORK', 'TIMEOUT'])('retries %s then rethrows the last error', async (code) => {
+test.each(['NETWORK', 'TIMEOUT'])('retries %s then rethrows the last error', async (kind) => {
   vi.useFakeTimers()
   const causes: Array<unknown> = []
   const fetch = createFakeFetch((_url, init) => {
-    if (code === 'NETWORK') {
+    if (kind === 'NETWORK') {
       const cause = new TypeError(`network ${fetch.calls.length}`)
       causes.push(cause)
       throw cause
@@ -59,7 +59,7 @@ test.each(['NETWORK', 'TIMEOUT'])('retries %s then rethrows the last error', asy
     .request({ url })
     .catch((error: unknown) => error)
   await vi.advanceTimersByTimeAsync(150)
-  expect(await result).toMatchObject({ code, sent: true, cause: causes[2] })
+  expect(await result).toMatchObject({ kind, sent: true, cause: causes[2] })
   expect(fetch.calls).toHaveLength(3)
   expect(sleep.delays).toEqual([125, 250])
 })
@@ -106,32 +106,32 @@ test('does not retry a POST that timed out and reports it sent', async () => {
     .request({ url, method: 'POST' })
     .catch((error: unknown) => error)
   await vi.advanceTimersByTimeAsync(50)
-  expect(await result).toMatchObject({ code: 'TIMEOUT', sent: true })
+  expect(await result).toMatchObject({ kind: 'TIMEOUT', sent: true })
   expect(fetch.calls).toHaveLength(1)
 })
 
 test.each(['ORIGIN_REFUSED', 'TOO_MANY_REDIRECTS', 'RESPONSE_TOO_LARGE'])(
   'never retries refusals or oversize bodies: %s',
-  async (code) => {
+  async (kind) => {
     const sleep = recordingSleep()
     const fetch = createFakeFetch(() =>
-      code === 'RESPONSE_TOO_LARGE'
+      kind === 'RESPONSE_TOO_LARGE'
         ? new Response('large', { headers: { 'content-length': '100' } })
         : new Response(null, {
             status: 302,
-            headers: { location: code === 'ORIGIN_REFUSED' ? 'https://other.example.com/' : url },
+            headers: { location: kind === 'ORIGIN_REFUSED' ? 'https://other.example.com/' : url },
           }),
     )
     const client = createHTTPClient({
       policy: {
         ...policy,
-        maxRedirects: code === 'TOO_MANY_REDIRECTS' ? 0 : 3,
+        maxRedirects: kind === 'TOO_MANY_REDIRECTS' ? 0 : 3,
         maxResponseBytes: 5,
       },
       fetch,
       sleep,
     })
-    await expect(client.request({ url })).rejects.toMatchObject({ code })
+    await expect(client.request({ url })).rejects.toMatchObject({ kind })
     expect(fetch.calls).toHaveLength(1)
     expect(sleep.delays).toEqual([])
   },
@@ -162,7 +162,7 @@ test('stops at once when Retry-After exceeds the cap', async () => {
   expect((await client.request({ url })).status).toBe(429)
   expect(fetch.calls).toHaveLength(1)
   await expect(client.json({ url })).rejects.toMatchObject({
-    code: 'STATUS',
+    kind: 'STATUS',
     status: 429,
     retryAfterMS: 60000,
   })
@@ -176,7 +176,7 @@ test('reports Retry-After on the final attempt', async () => {
   )
   const sleep = recordingSleep()
   await expect(createHTTPClient({ policy, fetch, sleep }).json({ url })).rejects.toMatchObject({
-    code: 'STATUS',
+    kind: 'STATUS',
     retryAfterMS: 1000,
   })
   expect(fetch.calls).toHaveLength(3)
@@ -212,7 +212,7 @@ test('cancels retried response bodies without reading them', async () => {
   expect(cancel).toHaveBeenCalledOnce()
 })
 
-test.each([new Error('auth failed'), new HTTPClientError({ code: 'NETWORK', sent: false })])(
+test.each([new Error('auth failed'), new HTTPClientError({ kind: 'NETWORK', sent: false })])(
   'never retries auth errors: %s',
   async (cause) => {
     const auth = vi.fn(() => {

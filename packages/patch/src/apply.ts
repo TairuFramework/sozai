@@ -1,3 +1,6 @@
+import { CodedError } from '@sozai/error'
+
+import { type PatchErrorReason, PatchErrors } from './error-registry.js'
 import type { PatchOperation } from './schemas.js'
 
 type StructuredCloneFn = <T>(value: T) => T
@@ -5,13 +8,10 @@ const structuredClone: StructuredCloneFn = (
   globalThis as unknown as { structuredClone: StructuredCloneFn }
 ).structuredClone
 
-export class PatchError extends Error {
-  code: string
-
-  constructor(message: string, code: string) {
-    super(message)
+export class PatchError extends CodedError {
+  constructor(message: string, reason: PatchErrorReason) {
+    super(PatchErrors.params(reason, { message }))
     this.name = 'PatchError'
-    this.code = code
   }
 }
 

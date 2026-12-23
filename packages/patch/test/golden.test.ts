@@ -232,7 +232,7 @@ function patchCases(): Array<GoldenCase> {
       applyPatches(result, patches, strict ?? true)
     } catch (error) {
       if (error instanceof PatchError) {
-        failure = { error: error.name, code: error.code }
+        failure = { error: error.name, code: error.reason }
       } else {
         throw error
       }

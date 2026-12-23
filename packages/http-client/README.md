@@ -70,7 +70,7 @@ The helper returns raw bytes without decoding. Callers choose their decoding and
 An exact-limit body succeeds. An excessive `content-length` rejects before reading.
 Cumulative byte counting also rejects bodies with missing or understated lengths.
 
-Oversize bodies reject with `HTTPClientError`, code `RESPONSE_TOO_LARGE`, `sent: true` and `status: response.status`.
+Oversize bodies reject with `HTTPClientError`, kind `RESPONSE_TOO_LARGE`, `sent: true` and `status: response.status`.
 Here, `sent: true` denotes an existing response, even when the helper runs outside the client.
 The constructor still accepts one `HTTPClientErrorParams` object.
 Aborts reject with `signal.reason`, including an already-aborted signal.
@@ -165,13 +165,19 @@ Policy refusals, redirect overflow, oversized responses, aborts and auth applier
 
 ## Errors and `sent`
 
-`HTTPClientError` exposes `code`, `sent`, optional `status`, `retryAfterMS`, `response` and the native `cause`.
-Its constructor takes one `HTTPClientErrorParams` object.
+`HTTPClientError` extends `CodedError` and exposes `kind`, `sent`, optional `status`, `retryAfterMS`, `response` and the native `cause`.
+Its constructor takes one `HTTPClientErrorParams` object with `kind` in place of the former `code`.
+The shared `code` identifies the category. The `HTTPClientErrors` registry defines each reason.
+For example, a timeout before fetch has code `SZ08` and reason `TIMEOUT_BEFORE_SEND`.
+After fetch starts, a timeout has code `SZ09` and reason `TIMEOUT`.
+The `data` object contains `reason`, `sent` and any supplied `status` and `retryAfterMS`.
+
 `sent: false` means no fetch for the logical request has started. Once any hop or attempt starts fetch, subsequent errors retain `sent: true`.
 `sent: true` does not prove delivery or server-side execution. A timeout or network failure may happen after the server acted.
+Even with `SZ02`, the server may have executed the request when `sent: true`.
 Abort errors use the caller signal's reason as `cause`, including aborts during rate-limit or backoff waits.
 
-| Code | Meaning |
+| Kind | Meaning |
 | --- | --- |
 | `INSECURE_URL` | Unparseable URL, refused scheme or URL user info |
 | `ORIGIN_REFUSED` | Target or platform-followed final origin is undeclared |
@@ -182,6 +188,18 @@ Abort errors use the caller signal's reason as `cause`, including aborts during 
 | `NETWORK` | Lookup or fetch failure, invalid redirect location, opaque redirect or status 0 |
 | `RESPONSE_TOO_LARGE` | Declared or observed body exceeds the cap. Includes `status` |
 | `STATUS` | `client.json()` received a non-2xx response. Includes `status` and `response` |
+
+For errors of kind `STATUS`, the HTTP status determines the code and reason.
+
+| Status | Code | Reason |
+| --- | --- | --- |
+| 401 | `SZ03` | `HTTP_UNAUTHENTICATED` |
+| 403 | `SZ04` | `HTTP_DENIED` |
+| 404 | `SZ05` | `HTTP_NOT_FOUND` |
+| 408 | `SZ09` | `HTTP_OUTCOME_UNKNOWN` |
+| 429 | `SZ07` | `HTTP_LIMITED` |
+| Other 4xx | `SZ02` | `HTTP_INVALID` |
+| Outside 4xx or absent | `SZ09` | `HTTP_OUTCOME_UNKNOWN` |
 
 ## Known limits
 

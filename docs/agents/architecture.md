@@ -19,7 +19,7 @@ to the Expo SDK but is not otherwise a special case.
 `b64uFromJSON` and `b64uToJSON`; it depends downward on `codec` for base64url and UTF-8.
 
 `http-client` provides environment-agnostic, policy-checked outbound HTTP for Node, Electron and React Native/Hermes.
-`http-util` holds its dependency-free helpers for other consumers: IP address parsing and classification, loopback hostnames and `Retry-After`.
+`http-util` holds its shared helpers for other consumers: IP address parsing and classification, loopback hostnames and `Retry-After`.
 
 Two packages are Node-only rather than environment-agnostic. `lock` is filesystem-based
 (`node:fs`); it exists because kokuin's keystores need a cross-process mutex and may only depend

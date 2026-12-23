@@ -24,7 +24,7 @@ export async function readBody(params: ReadResponseBytesParams): Promise<Uint8Ar
   }
   const tooLarge = () => {
     return new HTTPClientError({
-      code: 'RESPONSE_TOO_LARGE',
+      kind: 'RESPONSE_TOO_LARGE',
       sent: true,
       status: response.status,
     })

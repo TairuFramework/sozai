@@ -179,7 +179,7 @@ describe('applyPatches()', () => {
       try {
         applyPatches(data, [{ op: 'test', path: '/foo/bar', value: 2 }])
       } catch (error) {
-        expect((error as PatchError).code).toBe('TEST_FAILED')
+        expect((error as PatchError).reason).toBe('TEST_FAILED')
       }
     })
 
@@ -205,7 +205,7 @@ describe('applyPatches()', () => {
       try {
         applyPatches(data, [{ op: 'test', path: '/foo/baz', value: 1 }])
       } catch (error) {
-        expect((error as PatchError).code).toBe('PATH_NOT_FOUND')
+        expect((error as PatchError).reason).toBe('PATH_NOT_FOUND')
       }
     })
 
@@ -441,7 +441,7 @@ describe('applyPatches()', () => {
         caught = error
       }
       expect(caught).toBeInstanceOf(PatchError)
-      expect((caught as PatchError).code).toBe('INVALID_INDEX')
+      expect((caught as PatchError).reason).toBe('INVALID_INDEX')
       expect(data.items).toEqual([1, 2, 3])
     })
 
@@ -463,7 +463,7 @@ describe('applyPatches()', () => {
       try {
         applyPatches(data, [{ op: 'copy', from: '/foo/nonexistent', path: '/foo/baz' }])
       } catch (error) {
-        expect((error as PatchError).code).toBe('PATH_NOT_FOUND')
+        expect((error as PatchError).reason).toBe('PATH_NOT_FOUND')
       }
     })
 
@@ -495,7 +495,7 @@ describe('applyPatches()', () => {
       try {
         applyPatches(data, [{ op: 'move', from: '/foo/nonexistent', path: '/foo/baz' }])
       } catch (error) {
-        expect((error as PatchError).code).toBe('PATH_NOT_FOUND')
+        expect((error as PatchError).reason).toBe('PATH_NOT_FOUND')
       }
     })
 
@@ -562,13 +562,13 @@ describe('applyPatches()', () => {
   })
 
   describe('error handling edge cases', () => {
-    test('should throw PatchError with correct code for invalid paths', () => {
+    test('throws PatchError with reason PATH_NOT_FOUND', () => {
       const data: Record<string, unknown> = { foo: 1 }
       try {
         applyPatches(data, [{ op: 'replace', path: '/bar', value: 2 }])
       } catch (error) {
         expect(error).toBeInstanceOf(PatchError)
-        expect((error as PatchError).code).toBe('PATH_NOT_FOUND')
+        expect((error as PatchError).reason).toBe('PATH_NOT_FOUND')
         expect((error as PatchError).name).toBe('PatchError')
       }
     })
@@ -579,24 +579,24 @@ describe('applyPatches()', () => {
       expect(data.foo).toBe(2)
     })
 
-    test('should throw PatchError with correct code for invalid index', () => {
+    test('throws PatchError with reason INVALID_INDEX', () => {
       const data: Record<string, unknown> = { items: [1, 2, 3] }
       try {
         applyPatches(data, [{ op: 'add', path: '/items/10', value: 4 }])
       } catch (error) {
         expect(error).toBeInstanceOf(PatchError)
-        expect((error as PatchError).code).toBe('INVALID_INDEX')
+        expect((error as PatchError).reason).toBe('INVALID_INDEX')
       }
     })
 
-    test('should throw PatchError with correct code for invalid operation', () => {
+    test('throws PatchError with reason INVALID_OPERATION', () => {
       const data: Record<string, unknown> = { foo: 1 }
       try {
         // @ts-expect-error invalid operation
         applyPatches(data, [{ op: 'unknown', path: '/foo' }])
       } catch (error) {
         expect(error).toBeInstanceOf(PatchError)
-        expect((error as PatchError).code).toBe('INVALID_OPERATION')
+        expect((error as PatchError).reason).toBe('INVALID_OPERATION')
       }
     })
 
@@ -684,7 +684,7 @@ describe('failed patches', () => {
     [{ op: 'remove', path: '/none/a' }, false, 'Cannot remove /none/a'],
   ])('%j reports the path without the value', (patch, strict, message) => {
     const error = patchError(patch, strict)
-    expect(error.code).toBe('INVALID_TARGET')
+    expect(error.reason).toBe('INVALID_TARGET')
     expect(error.message).toContain(message)
     expect(error.message).not.toContain(secret)
     expect(error.message).not.toContain('1234')
@@ -692,7 +692,7 @@ describe('failed patches', () => {
 
   test('a failed test operation reports the path without either value', () => {
     const error = patchError({ op: 'test', path: '/text', value: 'guess' }, true)
-    expect(error.code).toBe('TEST_FAILED')
+    expect(error.reason).toBe('TEST_FAILED')
     expect(error.message).toBe('Test operation failed at path /text')
   })
 })

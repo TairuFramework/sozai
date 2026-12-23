@@ -1,5 +1,5 @@
 import { EventEmitter } from '@sozai/event'
-import { ValidationError, type Validator } from '@sozai/schema'
+import type { Validator } from '@sozai/schema'
 
 import type { GeneratorDoneValue, GeneratorValue, HandlersEvents, HandlersRecord } from './types.js'
 import { isDoneValue } from './types.js'
@@ -107,8 +107,12 @@ export function createGenerator<
         const state = step?.state ?? value.state
         if (stateValidator != null) {
           const validatedState = stateValidator(state)
-          if (validatedState instanceof ValidationError) {
-            value = { status: 'error', state, error: validatedState }
+          if (validatedState.issues) {
+            value = {
+              status: 'error',
+              state,
+              error: toError(validatedState, 'State validation failed'),
+            }
             return { value, done: true }
           }
         }
@@ -155,8 +159,12 @@ export function createGenerator<
           value = nextValue
           if (stateValidator != null) {
             const validatedOutputState = stateValidator(value.state)
-            if (validatedOutputState instanceof ValidationError) {
-              value = { status: 'error', state: value.state, error: validatedOutputState }
+            if (validatedOutputState.issues) {
+              value = {
+                status: 'error',
+                state: value.state,
+                error: toError(validatedOutputState, 'State validation failed'),
+              }
               return { value, done: true }
             }
           }

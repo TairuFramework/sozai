@@ -164,8 +164,13 @@ export function createValidatorFactory(options?: ValidatorFactoryOptions): Valid
 
 export function assertType<T>(validator: Validator<T>, value: unknown): asserts value is T {
   const result = validator(value)
-  if (result instanceof ValidationError) {
-    throw result
+  if (result.issues) {
+    if (result instanceof Error) {
+      throw result
+    }
+    throw new Error(`Validation failed: ${result.issues[0]?.message ?? 'unknown issue'}`, {
+      cause: result,
+    })
   }
 }
 
@@ -175,7 +180,7 @@ export function asType<T>(validator: Validator<T>, value: unknown): T {
 }
 
 export function isType<T>(validator: Validator<T>, value: unknown): value is T {
-  return !(validator(value) instanceof ValidationError)
+  return !validator(value).issues
 }
 
 function createJSONSchemaConverter(

@@ -59,6 +59,10 @@
   dir: packages/codec
   intents:
     - long-base64-input
+"@sozai/error@0.1.0":
+  dir: packages/error
+  intents:
+    - error-package
 "@sozai/event@0.1.6":
   dir: packages/event
   intents:

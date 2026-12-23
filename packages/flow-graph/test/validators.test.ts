@@ -1,4 +1,10 @@
-import { createValidatorCache, type Schema, type ValidatorCache } from '@sozai/schema'
+import {
+  createValidatorCache,
+  type FromSchema,
+  type Schema,
+  type Validator,
+  type ValidatorCache,
+} from '@sozai/schema'
 import { describe, expect, test } from 'vitest'
 
 import {
@@ -7,6 +13,8 @@ import {
   defineNodeKind,
   type FlowDefinition,
   FlowGraphValidatorsError,
+  FlowInputError,
+  FlowResumeError,
   type NodeResult,
   type RunState,
 } from '../src/index.js'
@@ -391,5 +399,109 @@ describe('disposed host cache', () => {
     await drain(run)
 
     expect(run.getState().status).toBe('aborted')
+  })
+})
+
+describe('validators from another schema copy', () => {
+  function foreignCache(): ValidatorCache {
+    const host = createValidatorCache()
+    return {
+      get: <TSchema extends Schema, TValue = FromSchema<TSchema>>(
+        schema: TSchema,
+      ): Validator<TValue> => {
+        const validate = host.get<TSchema, TValue>(schema)
+        return (value) => {
+          const result = validate(value)
+          return result.issues ? { issues: result.issues } : result
+        }
+      },
+      stats: () => host.stats(),
+      clear: () => host.clear(),
+      dispose: () => host.dispose(),
+      get disposed() {
+        return host.disposed
+      },
+    }
+  }
+
+  test('refuses invalid start input', () => {
+    const graph = createFlowGraph({ validators: foreignCache() })
+    const definition = flow('input', { a: { kind: 'end' } }, { input: objectInput })
+
+    expect(() => graph.start({ definition, input: null })).toThrow(FlowInputError)
+    expect(() => graph.start({ definition, input: { n: 1 } })).not.toThrow()
+  })
+
+  test('refuses invalid callee input', async () => {
+    const callee = flow(
+      'callee',
+      { a: { kind: 'end' } },
+      { input: { ...objectInput, required: ['n'] } },
+    )
+    const caller = flow('caller', {
+      a: { kind: 'call', flow: 'callee', input: { n: { value: 'one' } }, next: 'end' },
+      end: { kind: 'end' },
+    })
+    const graph = createFlowGraph({
+      validators: foreignCache(),
+      resolver: createMapResolver([callee]),
+    })
+
+    expect(await graph.run({ definition: caller })).toMatchObject({
+      status: 'error',
+      error: { code: 'invalid_input' },
+    })
+  })
+
+  test('refuses invalid suspend events', async () => {
+    const graph = createFlowGraph({
+      validators: foreignCache(),
+      kinds: [stepKind(() => ({ suspend: { events: {} } }))],
+    })
+
+    expect(await graph.run({ definition: stepFlow() })).toMatchObject({
+      status: 'error',
+      error: { code: 'invalid_suspend' },
+    })
+  })
+
+  test('refuses an invalid resume value', async () => {
+    const definition = stepFlow()
+    const graph = createFlowGraph({
+      validators: foreignCache(),
+      kinds: [stepKind(() => ({ suspend: { schema: { type: 'number' } } }))],
+      resolver: createMapResolver([definition]),
+    })
+    const { runState } = await graph.run({ definition })
+
+    expect(() => graph.resume({ runState, event: { type: 'value', value: 'one' } })).toThrow(
+      FlowResumeError,
+    )
+  })
+
+  test('refuses an invalid event value', async () => {
+    const definition = flow('wait', {
+      a: { kind: 'wait', on: { go: { to: 'end', schema: { type: 'number' } } } },
+      end: { kind: 'end' },
+    })
+    const graph = createFlowGraph({
+      validators: foreignCache(),
+      resolver: createMapResolver([definition]),
+    })
+    const { runState } = await graph.run({ definition })
+
+    expect(() =>
+      graph.resume({ runState, event: { type: 'event', name: 'go', value: 'one' } }),
+    ).toThrow(FlowResumeError)
+  })
+
+  test('refuses a move when the input no longer matches', async () => {
+    const nodes = { a: { kind: 'wait', on: { go: { to: 'end' } } }, end: { kind: 'end' } }
+    const graph = createFlowGraph({ validators: foreignCache() })
+    const { runState } = await graph.run({ definition: flow('wait', nodes), input: { n: 'one' } })
+
+    expect(
+      graph.move({ runState, definition: flow('wait', nodes, { version: 2, input: objectInput }) }),
+    ).toEqual({ moved: false, reason: 'invalid_input' })
   })
 })

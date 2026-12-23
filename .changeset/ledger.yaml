@@ -88,6 +88,10 @@
   dir: packages/flow-graph
   intents:
     - flow-graph-foreign-validators
+"@sozai/flow@0.3.2":
+  dir: packages/flow
+  intents:
+    - validators-by-issues
 "@sozai/generator@0.2.3":
   dir: packages/generator
   intents:
@@ -192,6 +196,10 @@
   dir: packages/runtime
   intents:
     - runtime-clock
+"@sozai/schema@0.1.10":
+  dir: packages/schema
+  intents:
+    - validators-by-issues
 "@sozai/schema@0.1.3":
   dir: packages/schema
   intents:

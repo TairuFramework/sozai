@@ -512,3 +512,44 @@ describe('events support', () => {
     await first
   })
 })
+
+describe('state validators from another schema copy', () => {
+  const issues = [{ message: 'must be number' }]
+  const foreignError = Object.assign(new Error('Schema validation failed'), { issues })
+  const invalid = { value: 'one' } as unknown as State
+  const isValid = (state: unknown): state is State =>
+    typeof (state as { value: unknown }).value === 'number'
+
+  test('stops on an invalid initial state', async () => {
+    const generator = createGenerator<State, typeof handlers>({
+      stateValidator: (value) => (isValid(value) ? { value } : foreignError),
+      handlers,
+      state: invalid,
+      action: { name: 'add', params: { amount: 2 } },
+    })
+
+    const result = await generator.next()
+
+    expect(result).toEqual({
+      value: { status: 'error', state: invalid, error: foreignError },
+      done: true,
+    })
+  })
+
+  test('stops on an invalid handler state with an Error', async () => {
+    const generator = createGenerator<State, typeof handlers>({
+      stateValidator: (value) => (isValid(value) ? { value } : { issues }),
+      handlers: { ...handlers, subtract: () => ({ status: 'end' as const, state: invalid }) },
+      state: { value: 1 },
+      action: { name: 'subtract', params: { amount: 2 } },
+    })
+
+    const result = await generator.next()
+
+    expect(result).toMatchObject({ value: { status: 'error', state: invalid }, done: true })
+    const { error } = result.value as { error: Error }
+    expect(error).toBeInstanceOf(Error)
+    expect(error.message).toBe('State validation failed')
+    expect(error.cause).toEqual({ issues })
+  })
+})

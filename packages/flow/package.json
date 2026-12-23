@@ -1,6 +1,6 @@
 {
   "name": "@sozai/flow",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Stateful flow execution",
   "keywords": [
     "flow",

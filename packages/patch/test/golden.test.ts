@@ -166,13 +166,13 @@ function patchCases(): Array<GoldenCase> {
       name: 'nonstrict-remove-string-length',
       patches: [{ op: 'remove', path: '/s/length' }],
       strict: false,
-      error: 'TypeError',
+      error: 'INVALID_TARGET',
     },
     {
       name: 'nonstrict-remove-string-index',
       patches: [{ op: 'remove', path: '/s/1' }],
       strict: false,
-      error: 'TypeError',
+      error: 'INVALID_TARGET',
     },
     {
       name: 'nonstrict-remove-string-out-of-range',
@@ -187,12 +187,12 @@ function patchCases(): Array<GoldenCase> {
     {
       name: 'add-null-target',
       patches: [{ op: 'add', path: '/a/b', value: 1 }],
-      error: 'TypeError',
+      error: 'INVALID_TARGET',
     },
     {
       name: 'set-null-target',
       patches: [{ op: 'set', path: '/a/b', value: 1 }],
-      error: 'TypeError',
+      error: 'INVALID_TARGET',
     },
     {
       name: 'replace-null-target',
@@ -203,7 +203,7 @@ function patchCases(): Array<GoldenCase> {
       name: 'nonstrict-replace-null-target',
       patches: [{ op: 'replace', path: '/a/b', value: 1 }],
       strict: false,
-      error: 'TypeError',
+      error: 'INVALID_TARGET',
     },
     {
       name: 'remove-null-target',
@@ -214,12 +214,12 @@ function patchCases(): Array<GoldenCase> {
       name: 'nonstrict-remove-null-target',
       patches: [{ op: 'remove', path: '/a/b' }],
       strict: false,
-      error: 'TypeError',
+      error: 'INVALID_TARGET',
     },
     {
       name: 'add-number-target',
       patches: [{ op: 'add', path: '/x/b', value: 1 }],
-      error: 'TypeError',
+      error: 'INVALID_TARGET',
     },
   ]
   for (const target of targets) {
@@ -227,19 +227,17 @@ function patchCases(): Array<GoldenCase> {
   }
   return fixtures.map(({ name, document, patches, strict, error: expectedError }) => {
     const result = structuredClone(document)
-    let failure: { error: string; code?: string } | undefined
+    let failure: { error: string; code: string } | undefined
     try {
       applyPatches(result, patches, strict ?? true)
     } catch (error) {
       if (error instanceof PatchError) {
         failure = { error: error.name, code: error.reason }
-      } else if (error instanceof TypeError) {
-        failure = { error: 'TypeError' }
       } else {
         throw error
       }
     }
-    expect(failure?.code ?? failure?.error, name).toBe(expectedError)
+    expect(failure?.code, name).toBe(expectedError)
     if (failure) expect(result, `${name}: atomic failure`).toEqual(document)
     return {
       name,

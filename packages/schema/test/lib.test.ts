@@ -724,3 +724,47 @@ describe('factory boolean schemas', () => {
     expect(factory.compiled).toBe(2)
   })
 })
+
+describe('validators from another schema copy', () => {
+  class ForeignValidationError extends Error {
+    issues = [{ message: 'must be number' }]
+  }
+
+  const foreignError = new ForeignValidationError('Schema validation failed')
+  const failWithError: Validator<number> = (value) =>
+    typeof value === 'number' ? { value } : foreignError
+  const failWithIssues: Validator<number> = (value) =>
+    typeof value === 'number' ? { value } : { issues: [{ message: 'must be number' }] }
+
+  test('isType() rejects an invalid value', () => {
+    expect(isType(failWithError, 'one')).toBe(false)
+    expect(isType(failWithIssues, 'one')).toBe(false)
+    expect(isType(failWithIssues, 1)).toBe(true)
+  })
+
+  test('assertType() and asType() throw the error of the other copy', () => {
+    expect(() => assertType(failWithError, 'one')).toThrow(foreignError)
+    expect(() => asType(failWithError, 'one')).toThrow(foreignError)
+    expect(asType(failWithError, 1)).toBe(1)
+  })
+
+  test('assertType() and asType() throw an Error for a plain failure result', () => {
+    const expected = expect.objectContaining({
+      message: 'Validation failed: must be number',
+      cause: { issues: [{ message: 'must be number' }] },
+    })
+    for (const check of [
+      () => assertType(failWithIssues, 'one'),
+      () => asType(failWithIssues, 'one'),
+    ]) {
+      let thrown: unknown
+      try {
+        check()
+      } catch (error) {
+        thrown = error
+      }
+      expect(thrown).toBeInstanceOf(Error)
+      expect(thrown).toEqual(expected)
+    }
+  })
+})

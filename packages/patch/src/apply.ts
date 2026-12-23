@@ -153,7 +153,10 @@ export function setPath(
       target[index] = value
     }
   } else {
-    if (shouldExist && !Object.hasOwn(target as object, lastKey as string)) {
+    if (typeof target !== 'object' || target === null) {
+      throw new PatchError(`Cannot set ${path}: parent is not an object or array`, 'INVALID_TARGET')
+    }
+    if (shouldExist && !Object.hasOwn(target, lastKey)) {
       throw new PatchError(`Path ${path} does not exist`, 'PATH_NOT_FOUND')
     }
     const targetObj = target as Record<string, unknown>
@@ -201,7 +204,14 @@ export function deletePath(
     }
     target.splice(index, 1)
   } else {
-    if (!Object.hasOwn(target as object, lastKey as string) && strict) {
+    if (target === null) {
+      throw new PatchError(`Cannot remove ${path}: parent is null`, 'INVALID_TARGET')
+    }
+    const exists = Object.hasOwn(target, lastKey)
+    if (exists && typeof target === 'string') {
+      throw new PatchError(`Cannot remove ${path}: member is read-only`, 'INVALID_TARGET')
+    }
+    if (!exists && strict) {
       throw new PatchError(`Path ${path} does not exist`, 'PATH_NOT_FOUND')
     }
     const targetObj = target as Record<string, unknown>
@@ -274,10 +284,7 @@ export function applyPatches(
         assertPathExists(working, patch.path)
         const value = getPath(working, patch.path)
         if (!deepEqual(value, patch.value)) {
-          throw new PatchError(
-            `Test operation failed at path ${patch.path}: expected ${JSON.stringify(patch.value)}, got ${JSON.stringify(value)}`,
-            'TEST_FAILED',
-          )
+          throw new PatchError(`Test operation failed at path ${patch.path}`, 'TEST_FAILED')
         }
         break
       }

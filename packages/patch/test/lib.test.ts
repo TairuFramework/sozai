@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { applyPatches, PatchError } from '../src/index.js'
+import { applyPatches, PatchError, type PatchOperation } from '../src/index.js'
 
 describe('applyPatches()', () => {
   test('should apply add operations', () => {
@@ -654,5 +654,45 @@ describe('applyPatches()', () => {
       applyPatches(data, [{ op: 'replace', path: '/value', value: null }])
       expect(data.value).toBe(null)
     })
+  })
+})
+
+describe('failed patches', () => {
+  const secret = 'private text'
+
+  function patchError(patch: PatchOperation, strict: boolean): PatchError {
+    const data = { text: secret, none: null, count: 1234 }
+    try {
+      applyPatches(data, [patch], strict)
+    } catch (error) {
+      expect(error).toBeInstanceOf(PatchError)
+      expect(data).toEqual({ text: secret, none: null, count: 1234 })
+      return error as PatchError
+    }
+    throw new Error('expected the patch to fail')
+  }
+
+  test.each<[PatchOperation, boolean, string]>([
+    [{ op: 'add', path: '/text/a', value: 1 }, true, 'Cannot set /text/a'],
+    [{ op: 'set', path: '/text/length', value: 1 }, true, 'Cannot set /text/length'],
+    [{ op: 'set', path: '/count/a', value: 1 }, true, 'Cannot set /count/a'],
+    [{ op: 'set', path: '/none/a', value: 1 }, true, 'Cannot set /none/a'],
+    [{ op: 'copy', from: '/count', path: '/text/a' }, true, 'Cannot set /text/a'],
+    [{ op: 'move', from: '/count', path: '/text/a' }, true, 'Cannot set /text/a'],
+    [{ op: 'replace', path: '/text/0', value: 'x' }, false, 'Cannot set /text/0'],
+    [{ op: 'remove', path: '/text/length' }, false, 'Cannot remove /text/length'],
+    [{ op: 'remove', path: '/none/a' }, false, 'Cannot remove /none/a'],
+  ])('%j reports the path without the value', (patch, strict, message) => {
+    const error = patchError(patch, strict)
+    expect(error.code).toBe('INVALID_TARGET')
+    expect(error.message).toContain(message)
+    expect(error.message).not.toContain(secret)
+    expect(error.message).not.toContain('1234')
+  })
+
+  test('a failed test operation reports the path without either value', () => {
+    const error = patchError({ op: 'test', path: '/text', value: 'guess' }, true)
+    expect(error.code).toBe('TEST_FAILED')
+    expect(error.message).toBe('Test operation failed at path /text')
   })
 })

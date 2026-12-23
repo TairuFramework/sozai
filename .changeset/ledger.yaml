@@ -188,6 +188,10 @@
   dir: packages/patch
   intents:
     - patch-own-members
+"@sozai/patch@0.1.5":
+  dir: packages/patch
+  intents:
+    - patch-error-values
 "@sozai/runtime-expo@0.3.1":
   dir: packages/runtime-expo
   intents:

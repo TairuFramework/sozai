@@ -1,6 +1,6 @@
 {
   "name": "@sozai/http-util",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Environment-agnostic HTTP helpers: IP address parsing and classification, hostnames and Retry-After",
   "keywords": [
     "http",

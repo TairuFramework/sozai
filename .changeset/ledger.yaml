@@ -120,6 +120,10 @@
   dir: packages/http-client
   intents:
     - http-client-token-bucket
+"@sozai/http-client@0.2.0":
+  dir: packages/http-client
+  intents:
+    - coded-errors
 "@sozai/http-server@0.1.0":
   dir: packages/http-server
   intents:
@@ -152,6 +156,10 @@
   dir: packages/http-server
   intents:
     - http-header-budget
+"@sozai/http-util@0.1.1":
+  dir: packages/http-util
+  intents:
+    - coded-errors
 "@sozai/json@0.1.1":
   dir: packages/json
   intents:
@@ -196,6 +204,10 @@
   dir: packages/patch
   intents:
     - patch-error-values
+"@sozai/patch@0.2.0":
+  dir: packages/patch
+  intents:
+    - coded-errors
 "@sozai/runtime-expo@0.3.1":
   dir: packages/runtime-expo
   intents:

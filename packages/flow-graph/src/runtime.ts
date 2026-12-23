@@ -6,7 +6,6 @@ import { createRuntime } from '@sozai/runtime'
 import {
   createValidatorCache,
   type Schema,
-  ValidationError,
   type Validator,
   type ValidatorCache,
 } from '@sozai/schema'
@@ -126,7 +125,7 @@ export function createFlowGraph(options: FlowGraphOptions = {}): FlowGraph {
 
     const schema = prepared.flow.definition.input
 
-    if (schema && validatorFor(schema)(input) instanceof ValidationError) {
+    if (schema && validatorFor(schema)(input).issues) {
       throw new FlowNodeFailure({ code: 'invalid_input' })
     }
 
@@ -319,7 +318,7 @@ export function createFlowGraph(options: FlowGraphOptions = {}): FlowGraph {
     if (definition.input) {
       const result = validatorFor(definition.input)(input)
 
-      if (result instanceof ValidationError) {
+      if (result.issues) {
         throw new FlowInputError({ issues: result.issues })
       }
     }
@@ -394,10 +393,7 @@ export function createFlowGraph(options: FlowGraphOptions = {}): FlowGraph {
       kinds,
       validInput: () => {
         const input = required(params.runState.frames[0], ['frames', 0]).input
-        return (
-          !prepared.definition.input ||
-          !(validatorFor(prepared.definition.input)(input) instanceof ValidationError)
-        )
+        return !prepared.definition.input || !validatorFor(prepared.definition.input)(input).issues
       },
     })
   }

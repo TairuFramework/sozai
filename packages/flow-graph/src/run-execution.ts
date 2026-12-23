@@ -1,7 +1,6 @@
 import { raceAttempt } from '@sozai/async'
 import type { JSONValue } from '@sozai/json'
 import { setSpanOnContext, withActiveContext } from '@sozai/otel'
-import { ValidationError } from '@sozai/schema'
 
 import { FlowGraphValidatorsError, FlowNodeFailure } from './errors.js'
 import { evaluateFilter } from './filter.js'
@@ -175,8 +174,7 @@ export class NodeExecutor {
         if (
           !kind.resume ||
           (result.suspend.events !== undefined &&
-            this.#runner.validatorFor(pendingEventsSchema)(result.suspend.events) instanceof
-              ValidationError) ||
+            this.#runner.validatorFor(pendingEventsSchema)(result.suspend.events).issues) ||
           (result.suspend.deadline && !isCanonicalTimestamp(result.suspend.deadline))
         ) {
           throw new FlowNodeFailure({ code: 'invalid_suspend' })

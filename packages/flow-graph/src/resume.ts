@@ -1,6 +1,5 @@
 import { isJSONValue } from '@sozai/json'
 import type { Schema, Validator } from '@sozai/schema'
-import { ValidationError } from '@sozai/schema'
 
 import { FlowResumeError } from './errors.js'
 import { required } from './run-utils.js'
@@ -86,7 +85,7 @@ export function validateResumeEvent(params: ValidateResumeEventParams): void {
 
       const result = validatorFor(handler.schema)(event.value)
 
-      if (result instanceof ValidationError) {
+      if (result.issues) {
         throw new FlowResumeError({ issues: result.issues })
       }
     }
@@ -102,7 +101,7 @@ export function validateResumeEvent(params: ValidateResumeEventParams): void {
     if (pending.schema) {
       const result = validatorFor(pending.schema)(event.value)
 
-      if (result instanceof ValidationError) {
+      if (result.issues) {
         throw new FlowResumeError({ issues: result.issues })
       }
     }

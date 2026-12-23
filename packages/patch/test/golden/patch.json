@@ -1300,7 +1300,8 @@
         "strict": false
       },
       "expected": {
-        "error": "TypeError",
+        "error": "PatchError",
+        "code": "INVALID_TARGET",
         "document": {
           "a": null,
           "s": "abc",
@@ -1325,7 +1326,8 @@
         "strict": false
       },
       "expected": {
-        "error": "TypeError",
+        "error": "PatchError",
+        "code": "INVALID_TARGET",
         "document": {
           "a": null,
           "s": "abc",
@@ -1398,7 +1400,8 @@
         ]
       },
       "expected": {
-        "error": "TypeError",
+        "error": "PatchError",
+        "code": "INVALID_TARGET",
         "document": {
           "a": null,
           "s": "abc",
@@ -1423,7 +1426,8 @@
         ]
       },
       "expected": {
-        "error": "TypeError",
+        "error": "PatchError",
+        "code": "INVALID_TARGET",
         "document": {
           "a": null,
           "s": "abc",
@@ -1475,7 +1479,8 @@
         "strict": false
       },
       "expected": {
-        "error": "TypeError",
+        "error": "PatchError",
+        "code": "INVALID_TARGET",
         "document": {
           "a": null,
           "s": "abc",
@@ -1525,7 +1530,8 @@
         "strict": false
       },
       "expected": {
-        "error": "TypeError",
+        "error": "PatchError",
+        "code": "INVALID_TARGET",
         "document": {
           "a": null,
           "s": "abc",
@@ -1550,7 +1556,8 @@
         ]
       },
       "expected": {
-        "error": "TypeError",
+        "error": "PatchError",
+        "code": "INVALID_TARGET",
         "document": {
           "a": null,
           "s": "abc",

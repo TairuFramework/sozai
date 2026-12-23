@@ -84,6 +84,10 @@
   intents:
     - flow-graph-cache
     - flow-graph-waits
+"@sozai/flow-graph@0.3.3":
+  dir: packages/flow-graph
+  intents:
+    - flow-graph-foreign-validators
 "@sozai/generator@0.2.3":
   dir: packages/generator
   intents:

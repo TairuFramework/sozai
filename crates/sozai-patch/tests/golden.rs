@@ -74,10 +74,6 @@ fn golden_patch() {
             .map_err(|e| format!("operation: {e}"))?;
         let outcome = match patch::apply_with(document, &operations, strict) {
             Ok(result) => json!({ "document": result }),
-
-            Err(error) if error.kind == patch::PatchErrorCode::InvalidTarget => {
-                json!({ "error": "TypeError", "document": document })
-            }
             Err(error) => {
                 json!({ "error": "PatchError", "code": error.code(), "document": document })
             }

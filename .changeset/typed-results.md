@@ -58,3 +58,5 @@ Declare expected failures in types, and check that callers handle them.
 - Remove `generate()`. Iterate over the execution with `for await`.
 - Remove `value`, `optional` and `orNull`. Use `orThrow()` or `recover(() => Result.ok(null))`, or await the execution and check `ok`.
 - Remove the type `ExecutionResult`.
+- `then`, `next`, `ifOK` and `ifError` have overloads, so they cannot be called on a union of different execution types. Annotate the variable with one `Execution` type.
+- A callback of `next`, `ifOK` or `ifError` that returns `any` is typed as one that never returns `null`. Give it a return type.

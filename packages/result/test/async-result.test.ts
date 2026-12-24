@@ -1,784 +1,395 @@
+import { lazy } from '@sozai/async'
 import { describe, expect, test } from 'vitest'
 
 import { AsyncResult } from '../src/async-result.js'
 import { Result } from '../src/result.js'
 
+class CustomError extends Error {
+  code: number
+  constructor(message: string, code: number) {
+    super(message)
+    this.name = 'CustomError'
+    this.code = code
+  }
+}
+
+function failureOf<E>(result: Result<unknown, E>): E {
+  if (result.ok) throw new Error('Expected a failure')
+  return result.error
+}
+
+function okOf<V>(value: V): AsyncResult<V, 'gone'> {
+  return AsyncResult.ok(value)
+}
+
+function goneOf<V>(): AsyncResult<V, 'gone'> {
+  return AsyncResult.error('gone')
+}
+
+async function rejectionOf(promise: PromiseLike<unknown>): Promise<unknown> {
+  try {
+    await promise
+  } catch (error) {
+    return error
+  }
+  throw new Error('Expected a rejection')
+}
+
 describe('AsyncResult', () => {
   describe('static methods', () => {
     describe('AsyncResult.ok', () => {
-      test('creates an AsyncResult with a value', async () => {
-        const asyncResult = AsyncResult.ok('test')
-        const result = await asyncResult
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('test')
-      })
-
-      test('creates an AsyncResult with null value', async () => {
-        const asyncResult = AsyncResult.ok(null)
-        const result = await asyncResult
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe(null)
-      })
-
-      test('creates an AsyncResult with undefined value', async () => {
-        const asyncResult = AsyncResult.ok(undefined)
-        const result = await asyncResult
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe(undefined)
-      })
-
-      test('creates an AsyncResult with complex object', async () => {
-        const obj = { id: 1, name: 'test' }
-        const asyncResult = AsyncResult.ok(obj)
-        const result = await asyncResult
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe(obj)
-      })
-
-      test('creates an AsyncResult with number', async () => {
-        const asyncResult = AsyncResult.ok(42)
-        const result = await asyncResult
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe(42)
-      })
-
-      test('creates an AsyncResult with boolean', async () => {
-        const asyncResult = AsyncResult.ok(true)
-        const result = await asyncResult
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe(true)
+      test.each([
+        ['a value', 'test'],
+        ['null value', null],
+        ['undefined value', undefined],
+        ['complex object', { id: 1, name: 'test' }],
+        ['number', 42],
+        ['boolean', true],
+        ['an Error', new Error('carried')],
+      ])('creates an AsyncResult with %s', async (_name, value) => {
+        const result = await AsyncResult.ok(value)
+        expect(result.ok).toBe(true)
+        expect(result.orThrow()).toBe(value)
       })
     })
 
     describe('AsyncResult.error', () => {
-      test('creates an AsyncResult with an error', async () => {
-        const error = new Error('test error')
+      test.each([
+        ['an error', new Error('test error')],
+        ['custom error type', new CustomError('custom error', 404)],
+        ['TypeError', new TypeError('type error')],
+        ['a literal reason', 'gone'],
+        ['null', null],
+        ['undefined', undefined],
+      ])('creates an AsyncResult with %s', async (_name, error) => {
         const result = await AsyncResult.error(error)
-        expect(result.isError()).toBe(true)
-        expect(result.error).toBe(error)
-      })
-
-      test('creates an AsyncResult with custom error type', async () => {
-        class CustomError extends Error {
-          constructor(message: string) {
-            super(message)
-            this.name = 'CustomError'
-          }
-        }
-        const error = new CustomError('custom error')
-        const result = await AsyncResult.error(error)
-        expect(result.isError()).toBe(true)
-        expect(result.error).toBe(error)
-      })
-
-      test('creates an AsyncResult with TypeError', async () => {
-        const error = new TypeError('type error')
-        const result = await AsyncResult.error(error)
-        expect(result.isError()).toBe(true)
-        expect(result.error).toBe(error)
+        expect(result.ok).toBe(false)
+        expect(failureOf(result)).toBe(error)
       })
     })
 
-    describe('AsyncResult.resolve', () => {
-      test('resolves a simple value', async () => {
-        const asyncResult = AsyncResult.resolve('test')
-        const result = await asyncResult
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('test')
+    describe('AsyncResult.attempt', () => {
+      const thrown = new CustomError('boom', 500)
+      const failures: Array<[string, () => Promise<number>]> = [
+        ['a rejection', () => Promise.reject(thrown)],
+        [
+          'an async function that throws before its first await',
+          async () => {
+            throw thrown
+          },
+        ],
+        [
+          'a function that throws',
+          () => {
+            throw thrown
+          },
+        ],
+      ]
+
+      test('returns the value of a sync or async function', async () => {
+        const match = () => 'failed'
+        expect(await AsyncResult.attempt(() => 1, match)).toEqual(Result.ok(1))
+        expect(await AsyncResult.attempt(async () => 1, match)).toEqual(Result.ok(1))
       })
 
-      test('resolves a Promise', async () => {
-        const asyncResult = AsyncResult.resolve(Promise.resolve('test'))
-        const result = await asyncResult
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('test')
+      test.each(failures)('returns the matched error of %s', async (_name, fn) => {
+        const result = await AsyncResult.attempt(fn, (cause) => {
+          return cause instanceof CustomError ? cause : undefined
+        })
+        expect(failureOf(result)).toBe(thrown)
       })
 
-      test('resolves null', async () => {
-        const asyncResult = AsyncResult.resolve(null)
-        const result = await asyncResult
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe(null)
-      })
-
-      test('resolves undefined', async () => {
-        const asyncResult = AsyncResult.resolve(undefined)
-        const result = await asyncResult
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe(undefined)
-      })
-
-      test('resolves falsy values', async () => {
-        expect((await AsyncResult.resolve(0)).isOK()).toBe(true)
-        expect((await AsyncResult.resolve('')).isOK()).toBe(true)
-        expect((await AsyncResult.resolve(false)).isOK()).toBe(true)
-        expect((await AsyncResult.resolve(Number.NaN)).isOK()).toBe(true)
-      })
-
-      test('handles rejected Promise', async () => {
-        const error = new Error('rejected error')
-        const result = await AsyncResult.resolve(Promise.reject(error))
-        expect(result.isError()).toBe(true)
-        expect(result.error).toBe(error)
-      })
-    })
-
-    describe('AsyncResult.from', () => {
-      test('returns the same AsyncResult if input is already an AsyncResult', async () => {
-        const original = AsyncResult.ok('test')
-        const result = AsyncResult.from(original)
-        expect(result).toBe(original)
-        const resolved = await result
-        expect(resolved.isOK()).toBe(true)
-        expect(resolved.value).toBe('test')
-      })
-
-      test('creates AsyncResult.ok for non-error values', async () => {
-        const result = AsyncResult.from('test')
-        const resolved = await result
-        expect(resolved.isOK()).toBe(true)
-        expect(resolved.value).toBe('test')
-      })
-
-      test('creates AsyncResult.ok for null', async () => {
-        const result = AsyncResult.from(null)
-        const resolved = await result
-        expect(resolved.isOK()).toBe(true)
-        expect(resolved.value).toBe(null)
-      })
-
-      test('creates AsyncResult.ok for undefined', async () => {
-        const result = AsyncResult.from(undefined)
-        const resolved = await result
-        expect(resolved.isOK()).toBe(true)
-        expect(resolved.value).toBe(undefined)
-      })
-
-      test('creates AsyncResult.ok for 0', async () => {
-        const result = AsyncResult.from(0)
-        const resolved = await result
-        expect(resolved.isOK()).toBe(true)
-        expect(resolved.value).toBe(0)
-      })
-
-      test('creates AsyncResult.ok for empty string', async () => {
-        const result = AsyncResult.from('')
-        const resolved = await result
-        expect(resolved.isOK()).toBe(true)
-        expect(resolved.value).toBe('')
-      })
-
-      test('creates AsyncResult.ok for false', async () => {
-        const result = AsyncResult.from(false)
-        const resolved = await result
-        expect(resolved.isOK()).toBe(true)
-        expect(resolved.value).toBe(false)
-      })
-
-      test('creates AsyncResult.error for Error instances', async () => {
-        const error = new Error('test error')
-        const result = AsyncResult.from(error)
-        const resolved = await result
-        expect(resolved.isError()).toBe(true)
-        expect(() => resolved.value).toThrow('test error')
-      })
-
-      test('creates AsyncResult.error for custom error types', async () => {
-        class CustomError extends Error {
-          constructor(message: string) {
-            super(message)
-            this.name = 'CustomError'
-          }
-        }
-        const error = new CustomError('custom error')
-        const result = AsyncResult.from(error)
-        const resolved = await result
-        expect(resolved.isError()).toBe(true)
-        expect(() => resolved.value).toThrow('custom error')
-      })
-    })
-
-    describe('AsyncResult.is', () => {
-      test('returns true for AsyncResult instances', () => {
-        const asyncResult = AsyncResult.ok('test')
-        expect(AsyncResult.is(asyncResult)).toBe(true)
-      })
-
-      test('returns true for error AsyncResult instances', () => {
-        const asyncResult = AsyncResult.error(new Error('test'))
-        expect(AsyncResult.is(asyncResult)).toBe(true)
-      })
-
-      test('returns false for non-AsyncResult values', () => {
-        expect(AsyncResult.is('test')).toBe(false)
-        expect(AsyncResult.is(null)).toBe(false)
-        expect(AsyncResult.is(undefined)).toBe(false)
-        expect(AsyncResult.is({})).toBe(false)
-        expect(AsyncResult.is([])).toBe(false)
-        expect(AsyncResult.is(new Error('test'))).toBe(false)
-        expect(AsyncResult.is(Promise.resolve('test'))).toBe(false)
-      })
-    })
-
-    describe('AsyncResult.all', () => {
-      test('resolves all successful values', async () => {
-        const values = ['a', 'b', 'c']
-        const result = await AsyncResult.all(values)
-        expect(result.isOK()).toBe(true)
-        const results = result.value
-        expect(results).toHaveLength(3)
-        expect(results[0]).toEqual(Result.ok('a'))
-        expect(results[1]).toEqual(Result.ok('b'))
-        expect(results[2]).toEqual(Result.ok('c'))
-      })
-
-      test('handles mixed success and failure', async () => {
-        const values = ['a', Promise.reject(new Error('test error')), 'c']
-        const result = await AsyncResult.all(values)
-        expect(result.isOK()).toBe(true)
-        const results = result.value
-        expect(results).toHaveLength(3)
-        expect(results[0]).toEqual(Result.ok('a'))
-        expect(results[1]).toEqual(Result.error(new Error('test error')))
-        expect(results[2]).toEqual(Result.ok('c'))
-      })
-
-      test('handles all failures', async () => {
-        const error1 = new Error('error 1')
-        const error2 = new Error('error 2')
-        const values = [Promise.reject(error1), Promise.reject(error2)]
-        const result = await AsyncResult.all(values)
-        expect(result.isOK()).toBe(true)
-        const results = result.value
-        expect(results).toHaveLength(2)
-        expect(results[0]).toEqual(Result.error(error1))
-        expect(results[1]).toEqual(Result.error(error2))
-      })
-
-      test('handles empty array', async () => {
-        const result = await AsyncResult.all([])
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toEqual([])
+      test.each(failures)('rejects with the identical object for %s', async (_name, fn) => {
+        const attempted = AsyncResult.attempt(fn, () => undefined)
+        expect(await rejectionOf(attempted)).toBe(thrown)
       })
     })
   })
 
   describe('instance methods', () => {
-    describe('value', () => {
+    describe('or', () => {
       test('returns value for AsyncResult.ok', async () => {
-        const asyncResult = AsyncResult.ok('test')
-        const value = await asyncResult.value
-        expect(value).toBe('test')
+        expect(await okOf('test').or('default')).toBe('test')
+        expect(await okOf('test').or(null)).toBe('test')
+      })
+
+      test('returns default value for AsyncResult.error', async () => {
+        expect(await goneOf<string>().or('default')).toBe('default')
+        expect(await goneOf<string>().or(null)).toBe(null)
+      })
+
+      test('handles complex default values', async () => {
+        const defaultObj = { id: 1, name: 'default' }
+        expect(await AsyncResult.error('gone').or(defaultObj)).toBe(defaultObj)
+      })
+    })
+
+    describe('orThrow', () => {
+      test('returns value for AsyncResult.ok', async () => {
+        expect(await AsyncResult.ok('test').orThrow()).toBe('test')
       })
 
       test('throws error for AsyncResult.error', async () => {
         const error = new Error('test error')
-        const asyncResult = AsyncResult.error(error)
-        await expect(asyncResult.value).rejects.toThrow('test error')
-      })
-    })
-
-    describe('optional', () => {
-      test('returns Option.some for AsyncResult.ok', async () => {
-        const asyncResult = AsyncResult.ok('test')
-        const option = await asyncResult.optional
-        expect(option.isSome()).toBe(true)
-        expect(option.orNull).toBe('test')
-      })
-
-      test('returns Option.none for AsyncResult.error', async () => {
-        const asyncResult = AsyncResult.error(new Error('test'))
-        const option = await asyncResult.optional
-        expect(option.isNone()).toBe(true)
-      })
-
-      test('returns Option.some for AsyncResult.ok with null', async () => {
-        const asyncResult = AsyncResult.ok(null)
-        const option = await asyncResult.optional
-        expect(option.isSome()).toBe(true)
-        expect(option.orNull).toBe(null)
-      })
-
-      test('returns Option.some for AsyncResult.ok with undefined', async () => {
-        const asyncResult = AsyncResult.ok(undefined)
-        const option = await asyncResult.optional
-        expect(option.isSome()).toBe(true)
-        expect(option.orNull).toBe(undefined)
-      })
-    })
-
-    describe('orNull', () => {
-      test('returns value for AsyncResult.ok', async () => {
-        const asyncResult = AsyncResult.ok('test')
-        const value = await asyncResult.orNull
-        expect(value).toBe('test')
-      })
-
-      test('returns null for AsyncResult.error', async () => {
-        const asyncResult = AsyncResult.error(new Error('test'))
-        const value = await asyncResult.orNull
-        expect(value).toBe(null)
-      })
-    })
-
-    describe('or', () => {
-      test('returns value for AsyncResult.ok', async () => {
-        const asyncResult = AsyncResult.ok('test')
-        const value = await asyncResult.or('default')
-        expect(value).toBe('test')
-      })
-
-      test('returns default value for AsyncResult.error', async () => {
-        const asyncResult = AsyncResult.error(new Error('test'))
-        const result = await asyncResult.or('default')
-        expect(result).toBe('default')
-      })
-
-      test('handles complex default values', async () => {
-        const asyncResult = AsyncResult.error(new Error('test'))
-        const defaultObj = { id: 1, name: 'default' }
-        const result = await asyncResult.or(defaultObj)
-        expect(result).toEqual(defaultObj)
+        expect(await rejectionOf(AsyncResult.error(error).orThrow())).toBe(error)
       })
     })
 
     describe('map', () => {
       test('applies function to value for AsyncResult.ok', async () => {
-        const asyncResult = AsyncResult.ok('test')
-        const mapped = asyncResult.map((value) => value.toUpperCase())
-        const result = await mapped
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('TEST')
+        expect(await okOf('test').map((value) => value.toUpperCase())).toEqual(Result.ok('TEST'))
       })
 
-      test('returns AsyncResult.error for AsyncResult.error', async () => {
-        const error = new Error('test')
-        const asyncResult = AsyncResult.error<string>(error)
-        const mapped = asyncResult.map((value) => value.toUpperCase())
-        const result = await mapped
-        expect(result.isError()).toBe(true)
-        expect(result.error).toBe(error)
+      test('returns the same result for AsyncResult.error', async () => {
+        const failed = goneOf<string>()
+        expect(await failed.map((value) => value.toUpperCase())).toBe(await failed)
       })
 
       test('handles function returning Promise', async () => {
-        const asyncResult = AsyncResult.ok('test')
-        const mapped = asyncResult.map((value) => Promise.resolve(value.toUpperCase()))
-        const result = await mapped
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('TEST')
+        const mapped = okOf('123').map((str) => Promise.resolve(Number.parseInt(str, 10)))
+        expect(await mapped).toEqual(Result.ok(123))
       })
 
-      test('handles function returning Result.ok', async () => {
-        const asyncResult = AsyncResult.ok('test')
-        const mapped = asyncResult.map((value) => Result.ok(value.toUpperCase()))
-        const result = await mapped
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('TEST')
+      test('keeps a returned Result or AsyncResult as the value', async () => {
+        const failure = Result.error('x')
+        const sync = await AsyncResult.ok(1).map(() => failure)
+        expect(sync.ok).toBe(true)
+        expect(sync.orThrow()).toBe(failure)
+
+        const async = await AsyncResult.ok(1).map(() => AsyncResult.error('x'))
+        expect(async.ok).toBe(true)
+        expect(async.orThrow()).toEqual(failure)
       })
 
-      test('handles function returning Result.error', async () => {
-        const asyncResult = AsyncResult.ok('test')
-        const mapped = asyncResult.map(() => Result.error(new Error('mapped error')))
-        const result = await mapped
-        expect(result.isError()).toBe(true)
-        expect(() => result.value).toThrow('mapped error')
-      })
-
-      test('handles function returning AsyncResult.ok', async () => {
-        const asyncResult = AsyncResult.ok('test')
-        const mapped = asyncResult.map((value) => AsyncResult.ok(value.toUpperCase()))
-        const result = await mapped
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('TEST')
-      })
-
-      test('handles function returning AsyncResult.error', async () => {
-        const asyncResult = AsyncResult.ok('test')
-        const mapped = asyncResult.map(() => AsyncResult.error(new Error('async mapped error')))
-        const result = await mapped
-        expect(result.isError()).toBe(true)
-        expect(() => result.value).toThrow('async mapped error')
-      })
-
-      test('handles function throwing error', async () => {
-        const error = new Error('thrown error')
-        const asyncResult = AsyncResult.ok('test')
-        const mapped = asyncResult.map(() => {
-          throw error
-        })
-        const result = await mapped
-        expect(result.isError()).toBe(true)
-        expect(result.error).toBe(error)
+      test('keeps a returned Error as the value', async () => {
+        const value = new Error('carried')
+        expect(
+          await AsyncResult.ok(1)
+            .map(() => value)
+            .orThrow(),
+        ).toBe(value)
       })
 
       test('handles complex transformation', async () => {
-        const asyncResult = AsyncResult.ok({ id: 1, name: 'test' })
-        const mapped = asyncResult.map((obj) => ({ ...obj, name: obj.name.toUpperCase() }))
-        const result = await mapped
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toEqual({ id: 1, name: 'TEST' })
+        const mapped = AsyncResult.ok({ id: 1, name: 'test' }).map((obj) => ({
+          ...obj,
+          name: obj.name.toUpperCase(),
+        }))
+        expect(await mapped).toEqual(Result.ok({ id: 1, name: 'TEST' }))
+      })
+    })
+
+    describe('andThen', () => {
+      test('continues with a Result, a promise of one or an AsyncResult', async () => {
+        const asyncResult = okOf('test')
+        expect(await asyncResult.andThen((value) => Result.ok(value.length))).toEqual(Result.ok(4))
+        expect(await asyncResult.andThen(async (value) => Result.ok(value.length))).toEqual(
+          Result.ok(4),
+        )
+        expect(await asyncResult.andThen((value) => AsyncResult.ok(value.length))).toEqual(
+          Result.ok(4),
+        )
       })
 
-      test('preserves error type when mapping error result', async () => {
-        class CustomError extends Error {
-          constructor(message: string) {
-            super(message)
-            this.name = 'CustomError'
-          }
-        }
-        const asyncResult = AsyncResult.error<string>(new CustomError('custom error'))
-        const mapped = asyncResult.map((value) => value.toUpperCase())
-        const result = await mapped
-        expect(result.isError()).toBe(true)
-        expect(result.error).toBeInstanceOf(CustomError)
+      test('continues with a failure', async () => {
+        const failure = Result.error('denied')
+        expect(await okOf('test').andThen(() => failure)).toBe(failure)
+        expect(await okOf('test').andThen(() => AsyncResult.error('denied'))).toEqual(failure)
       })
 
-      test('handles async function with different return types', async () => {
-        const asyncResult = AsyncResult.ok('123')
-        const mapped = asyncResult.map((str) => Promise.resolve(Number.parseInt(str, 10)))
-        const result = await mapped
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe(123)
+      test('returns the same result for AsyncResult.error', async () => {
+        const failed = goneOf<string>()
+        expect(await failed.andThen((value) => Result.ok(value.length))).toBe(await failed)
       })
     })
 
     describe('mapError', () => {
-      test('recovers from error to success value', async () => {
-        const originalError = new Error('original error')
-        const asyncResult = AsyncResult.error<string>(originalError)
-        const mapped = asyncResult.mapError(() => AsyncResult.ok('recovered value'))
-        const result = await mapped
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('recovered value')
-      })
-
-      test('returns AsyncResult.ok for AsyncResult.ok', async () => {
-        const asyncResult = AsyncResult.ok('test')
-        const mapped = asyncResult.mapError(() => AsyncResult.ok('fallback value'))
-        const result = await mapped
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('test')
+      test('replaces the error', async () => {
+        const replacement = new TypeError('replaced')
+        const mapped = await AsyncResult.error(new Error('first')).mapError(() => replacement)
+        expect(failureOf(mapped)).toBe(replacement)
       })
 
       test('handles function returning Promise', async () => {
-        const originalError = new Error('original error')
-        const asyncResult = AsyncResult.error<string>(originalError)
-        const mapped = asyncResult.mapError(() =>
-          Promise.resolve(Result.ok('async recovered value')),
+        const mapped = goneOf<string>().mapError(async (error) => `was ${error}`)
+        expect(await mapped).toEqual(Result.error('was gone'))
+      })
+
+      test('returns the same result for AsyncResult.ok', async () => {
+        const succeeded = okOf('test')
+        expect(await succeeded.mapError(() => 'other')).toBe(await succeeded)
+      })
+    })
+
+    describe('recover', () => {
+      test('recovers with a Result, a promise of one or an AsyncResult', async () => {
+        const failed = goneOf<string>()
+        const recovered = Result.ok('recovered value')
+        expect(await failed.recover(() => Result.ok('recovered value'))).toEqual(recovered)
+        expect(await failed.recover(async () => Result.ok('recovered value'))).toEqual(recovered)
+        expect(await failed.recover(() => AsyncResult.ok('recovered value'))).toEqual(recovered)
+      })
+
+      test('replaces a failure with another one', async () => {
+        const failed = goneOf<string>()
+        expect(await failed.recover(() => Result.error('denied'))).toEqual(Result.error('denied'))
+        expect(await failed.recover(() => AsyncResult.error('denied'))).toEqual(
+          Result.error('denied'),
         )
-        const result = await mapped
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('async recovered value')
-      })
-
-      test('handles function returning Result.ok', async () => {
-        const originalError = new Error('original error')
-        const asyncResult = AsyncResult.error<string>(originalError)
-        const mapped = asyncResult.mapError(() => Result.ok('recovered value'))
-        const result = await mapped
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('recovered value')
-      })
-
-      test('handles function returning Result.error', async () => {
-        const originalError = new Error('original error')
-        const asyncResult = AsyncResult.error<string>(originalError)
-        const mapped = asyncResult.mapError(() => Result.error(new Error('mapped error')))
-        const result = await mapped
-        expect(result.isError()).toBe(true)
-        expect(result.error?.message).toBe('mapped error')
-      })
-
-      test('handles function returning AsyncResult.ok', async () => {
-        const originalError = new Error('original error')
-        const asyncResult = AsyncResult.error<string>(originalError)
-        const mapped = asyncResult.mapError(() => AsyncResult.ok('recovered value'))
-        const result = await mapped
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('recovered value')
-      })
-
-      test('handles function returning AsyncResult.error', async () => {
-        const originalError = new Error('original error')
-        const asyncResult = AsyncResult.error<string>(originalError)
-        const mapped = asyncResult.mapError(() =>
-          AsyncResult.error(new Error('async mapped error')),
-        )
-        const result = await mapped
-        expect(result.isError()).toBe(true)
-        expect(result.error?.message).toBe('async mapped error')
-      })
-
-      test('handles function throwing error', async () => {
-        const originalError = new Error('original error')
-        const thrownError = new Error('thrown error')
-        const asyncResult = AsyncResult.error<string>(originalError)
-        const mapped = asyncResult.mapError(() => {
-          throw thrownError
-        })
-        const result = await mapped
-        expect(result.isError()).toBe(true)
-        expect(result.error).toBe(thrownError)
-      })
-
-      test('handles complex recovery transformation', async () => {
-        const originalError = new Error('original error')
-        const asyncResult = AsyncResult.error<string>(originalError)
-        const mapped = asyncResult.mapError(() => AsyncResult.ok('recovered complex value'))
-        const result = await mapped
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('recovered complex value')
-      })
-
-      test('preserves value when mapping ok result', async () => {
-        const asyncResult = AsyncResult.ok('test value')
-        const mapped = asyncResult.mapError(() => AsyncResult.ok('fallback value'))
-        const result = await mapped
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('test value')
-      })
-
-      test('handles async function with same return type', async () => {
-        const originalError = new Error('original error')
-        const asyncResult = AsyncResult.error<string>(originalError)
-        const mapped = asyncResult.mapError(() =>
-          Promise.resolve(Result.ok('async recovered value')),
-        )
-        const result = await mapped
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('async recovered value')
-      })
-
-      test('handles error recovery with same value type', async () => {
-        const originalError = new Error('original error')
-        const asyncResult = AsyncResult.error<string>(originalError)
-        const mapped = asyncResult.mapError(() => AsyncResult.ok('recovered string value'))
-        const result = await mapped
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('recovered string value')
-      })
-
-      test('handles async error recovery with same value type', async () => {
-        const originalError = new Error('original error')
-        const asyncResult = AsyncResult.error<string>(originalError)
-        const mapped = asyncResult.mapError(() =>
-          Promise.resolve(Result.ok('async recovered string')),
-        )
-        const result = await mapped
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('async recovered string')
       })
 
       test('uses error information in recovery', async () => {
-        const originalError = new Error('database connection failed')
-        const asyncResult = AsyncResult.error<string>(originalError)
-        const mapped = asyncResult.mapError((error) => AsyncResult.ok(`fallback: ${error.message}`))
-        const result = await mapped
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('fallback: database connection failed')
+        const recovered = AsyncResult.error(new CustomError('custom error', 404)).recover((error) =>
+          AsyncResult.ok(`error ${error.code}: ${error.message}`),
+        )
+        expect(await recovered).toEqual(Result.ok('error 404: custom error'))
       })
 
-      test('handles null error recovery', async () => {
-        // @ts-expect-error - null is not an error
-        const asyncResult = AsyncResult.error<string>(null)
-        const mapped = asyncResult.mapError(() => AsyncResult.ok('recovered from null error'))
-        const result = await mapped
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('recovered from null error')
+      test('recovers from null and undefined errors', async () => {
+        expect(await AsyncResult.error(null).recover((e) => Result.ok([e]))).toEqual(
+          Result.ok([null]),
+        )
+        expect(await AsyncResult.error(undefined).recover((e) => Result.ok([e]))).toEqual(
+          Result.ok([undefined]),
+        )
       })
 
-      test('handles undefined error recovery', async () => {
-        // @ts-expect-error - undefined is not an error
-        const asyncResult = AsyncResult.error<string>(undefined)
-        const mapped = asyncResult.mapError(() => AsyncResult.ok('recovered from undefined error'))
-        const result = await mapped
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('recovered from undefined error')
+      test('returns the same result for AsyncResult.ok', async () => {
+        const succeeded = okOf('test')
+        expect(await succeeded.recover(() => Result.ok('fallback'))).toBe(await succeeded)
+      })
+    })
+
+    describe('a throw in a callback rejects with it unchanged', () => {
+      const thrown = { reason: 'not an error' }
+      const fail = (): never => {
+        throw thrown
+      }
+
+      test.each([
+        ['map', () => okOf(1).map(fail)],
+        ['andThen', () => okOf(1).andThen(fail)],
+        ['mapError', () => goneOf<number>().mapError(fail)],
+        ['recover', () => goneOf<number>().recover(fail)],
+      ])('%s', async (_name, run) => {
+        expect(await rejectionOf(run())).toBe(thrown)
       })
 
-      test('handles custom error types in recovery', async () => {
-        class CustomError extends Error {
-          code: number
-          constructor(message: string, code: number) {
-            super(message)
-            this.name = 'CustomError'
-            this.code = code
-          }
-        }
-        const originalError = new CustomError('custom error', 404)
-        const asyncResult = AsyncResult.error<string>(originalError)
-        const mapped = asyncResult.mapError((error) => {
-          const customError = error as CustomError
-          return AsyncResult.ok(`error ${customError.code}: ${customError.message}`)
-        })
-        const result = await mapped
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('error 404: custom error')
+      test('and skips the callbacks after it', async () => {
+        let called = false
+        const chained = okOf(1)
+          .map(fail)
+          .recover(() => {
+            called = true
+            return Result.ok(2)
+          })
+        expect(await rejectionOf(chained)).toBe(thrown)
+        expect(called).toBe(false)
       })
     })
   })
 
   describe('edge cases and integration', () => {
     test('chaining map operations', async () => {
-      const asyncResult = AsyncResult.ok('hello world')
-      const mapped = asyncResult
+      const mapped = okOf('hello world')
         .map((str) => str.split(' '))
         .map((words) => words.join('-'))
         .map((str) => str.toUpperCase())
-
-      const result = await mapped
-      expect(result.isOK()).toBe(true)
-      expect(result.value).toBe('HELLO-WORLD')
+      expect(await mapped).toEqual(Result.ok('HELLO-WORLD'))
     })
 
     test('chaining with AsyncResult.error in middle', async () => {
-      const asyncResult = AsyncResult.ok('hello world')
-      const mapped = asyncResult
+      const mapped = okOf('hello world')
         .map((str) => str.split(' '))
-        .map(() => AsyncResult.error<Array<string>>(new Error('middle error')))
-        .map((words) => words.join('-'))
-      const result = await mapped
-      expect(result.isError()).toBe(true)
-      expect(result.error).toBeInstanceOf(Error)
-    })
-
-    test('chaining with thrown error in middle', async () => {
-      const error = new Error('thrown middle error')
-      const asyncResult = AsyncResult.ok('hello world')
-      const mapped = asyncResult
-        .map((str) => str.split(' '))
-        .map(() => {
-          throw error
+        .andThen((words): AsyncResult<Array<string>, 'middle'> => {
+          return words.length > 1 ? AsyncResult.error('middle') : AsyncResult.ok(words)
         })
-        .map((words: Array<string>) => words.join('-'))
-
-      const result = await mapped
-      expect(result.isError()).toBe(true)
-      expect(result.error).toBe(error)
-    })
-
-    test('map with different return types', async () => {
-      const asyncResult = AsyncResult.ok('123')
-      const mapped = asyncResult.map((str) => Number.parseInt(str, 10))
-      const result = await mapped
-      expect(result.isOK()).toBe(true)
-      expect(result.value).toBe(123)
-    })
-
-    test('map with async-like operations', async () => {
-      const asyncResult = AsyncResult.ok({ id: 1, data: 'test' })
-      const mapped = asyncResult.map((obj) => ({ ...obj, processed: true }))
-      const result = await mapped
-      expect(result.isOK()).toBe(true)
-      expect(result.value).toEqual({ id: 1, data: 'test', processed: true })
-    })
-
-    test('AsyncResult.ok with falsy values', async () => {
-      expect((await AsyncResult.ok(0)).isOK()).toBe(true)
-      expect((await AsyncResult.ok('')).isOK()).toBe(true)
-      expect((await AsyncResult.ok(false)).isOK()).toBe(true)
-      expect((await AsyncResult.ok(Number.NaN)).isOK()).toBe(true)
-    })
-
-    test('AsyncResult.from with falsy values', async () => {
-      expect((await AsyncResult.from(0)).isOK()).toBe(true)
-      expect((await AsyncResult.from('')).isOK()).toBe(true)
-      expect((await AsyncResult.from(false)).isOK()).toBe(true)
-      expect((await AsyncResult.from(Number.NaN)).isOK()).toBe(true)
-    })
-
-    test('optional property with complex objects', async () => {
-      const complexObj = { id: 1, nested: { value: 'test' } }
-      const asyncResult = AsyncResult.ok(complexObj)
-      const option = await asyncResult.optional
-      expect(option.isSome()).toBe(true)
-      expect(option.orNull).toBe(complexObj)
+        .map((words) => words.join('-'))
+      expect(await mapped).toEqual(Result.error('middle'))
     })
 
     test('error propagation through map chain', async () => {
-      const asyncResult = AsyncResult.error<string>(new Error('initial error'))
-      const mapped = asyncResult
+      const failed = goneOf<string>()
+      const mapped = failed
         .map((value) => value.toUpperCase())
         .map((value) => value.split(''))
         .map((chars) => chars.join('-'))
-
-      const result = await mapped
-      expect(result.isError()).toBe(true)
-      expect(result.error).toBeInstanceOf(Error)
+      expect(await mapped).toBe(await failed)
     })
 
-    test('type safety with generic constraints', async () => {
-      const asyncResult: AsyncResult<string, Error> = AsyncResult.ok('test')
-      const result = await asyncResult
-      if (result.isOK()) {
-        expect(result.value).toBe('test')
+    test('AsyncResult.ok with falsy values', async () => {
+      for (const value of [0, '', false, Number.NaN]) {
+        expect((await AsyncResult.ok(value)).ok).toBe(true)
       }
     })
 
-    test('Promise-like behavior', async () => {
-      const asyncResult = AsyncResult.ok('test')
-      const result = await asyncResult
-      expect(result.isOK()).toBe(true)
-      expect(result.value).toBe('test')
-    })
-
     test('handles error result in constructor', async () => {
-      const error = new Error('constructor error')
-      const asyncResult = new AsyncResult(Promise.resolve(Result.error(error)))
-      const result = await asyncResult
-      expect(result.isError()).toBe(true)
-      expect(result.error).toBe(error)
+      const result = Result.error(new Error('constructor error'))
+      expect(await new AsyncResult(Promise.resolve(result))).toBe(result)
     })
   })
 })
 
-describe('AsyncResult semantics', () => {
-  test('a non-Error thrown in map becomes a normalized Error', async () => {
-    const result = await AsyncResult.ok<number>(1).map(() => {
-      throw 'oops'
+describe('eager and lazy results', () => {
+  class Task<V, E> extends AsyncResult<V, E> {
+    constructor(run: () => Promise<Result<V, E>>) {
+      super(lazy(run), { lazy: true })
+    }
+  }
+
+  async function flush(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+
+  test('an eager result runs its callbacks without being awaited', async () => {
+    const calls: Array<number> = []
+    AsyncResult.ok(1)
+      .map((value) => value + 1)
+      .map((value) => calls.push(value))
+    await flush()
+    expect(calls).toEqual([2])
+  })
+
+  test('a lazy result and those derived from it run only when awaited, once', async () => {
+    const calls: Array<string> = []
+    const task = new Task<number, 'gone'>(async () => {
+      calls.push('run')
+      return Result.error('gone')
     })
-    expect(result.isError()).toBe(true)
-    expect(result.error).toBeInstanceOf(Error)
-    expect(result.error?.cause).toBe('oops')
+    const derived = task
+      .map((value) => value + 1)
+      .andThen((value) => Result.ok(value))
+      .mapError((error) => {
+        calls.push('mapError')
+        return `was ${error}`
+      })
+      .recover((error) => {
+        calls.push('recover')
+        return Result.ok(error)
+      })
+    await flush()
+    expect(calls).toEqual([])
+    expect(derived).not.toBeInstanceOf(Task)
+
+    expect(await derived).toEqual(Result.ok('was gone'))
+    expect(await derived).toBe(await derived)
+    expect(await task).toEqual(Result.error('gone'))
+    expect(calls).toEqual(['run', 'mapError', 'recover'])
   })
 
-  test('a non-Error thrown in mapError stays an error', async () => {
-    const result = await AsyncResult.error<number>(new Error('first')).mapError(() => {
-      throw 'oops'
-    })
-    expect(result.isOK()).toBe(false)
-    expect(result.error).toBeInstanceOf(Error)
-    expect(result.error?.cause).toBe('oops')
-  })
-
-  test('map returning a bare Error keeps it as an OK value, like the sync Result', async () => {
-    const value = new Error('carried')
-    const result = await AsyncResult.ok<number>(1).map(() => value)
-    expect(result.isOK()).toBe(true)
-    expect(result.value).toBe(value)
-  })
-
-  test('mapError returning a bare Error replaces the error', async () => {
-    const replacement = new TypeError('replaced')
-    const result = await AsyncResult.error<number>(new Error('first')).mapError(() => replacement)
-    expect(result.isError()).toBe(true)
-    expect(result.error).toBe(replacement)
-  })
-
-  test('mapError recovers when the callback returns AsyncResult.ok', async () => {
-    const result = await AsyncResult.error<number>(new Error('first')).mapError(() =>
-      AsyncResult.ok<number>(2),
+  test.each([
+    ['or', (task: Task<number, never>) => task.or(0)],
+    ['orThrow', (task: Task<number, never>) => task.orThrow()],
+  ])('%s starts a lazy result', async (_name, start) => {
+    let runs = 0
+    const promise = start(
+      new Task<number, never>(async () => {
+        runs++
+        return Result.ok(1)
+      }),
     )
-    expect(result.isOK()).toBe(true)
-    expect(result.value).toBe(2)
-  })
-
-  test('all() normalizes non-Error rejection reasons', async () => {
-    const results = await AsyncResult.all<number>([Promise.resolve(1), Promise.reject('oops')])
-    expect(results.value[0]?.isOK()).toBe(true)
-    const errored = results.value[1]
-    expect(errored?.isError()).toBe(true)
-    expect(errored?.error).toBeInstanceOf(Error)
-    expect(errored?.error?.cause).toBe('oops')
+    await flush()
+    expect(runs).toBe(1)
+    expect(await promise).toBe(1)
   })
 })

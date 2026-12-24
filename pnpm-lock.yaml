@@ -457,6 +457,10 @@ importers:
       '@sozai/async':
         specifier: workspace:^
         version: link:../async
+    devDependencies:
+      '@sozai/error':
+        specifier: workspace:^
+        version: link:../error
 
   packages/runtime: {}
 

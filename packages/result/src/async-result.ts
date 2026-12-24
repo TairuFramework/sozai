@@ -1,70 +1,49 @@
-import { toPromise } from '@sozai/async'
+import { lazy, toPromise } from '@sozai/async'
 
-import type { Option } from './option.js'
-import { Result } from './result.js'
+import { ErrorResult, Result, type Uninterrupted } from './result.js'
 
-export type MappedResult<V, E extends Error = Error> =
-  V | PromiseLike<V> | Result<V, E> | PromiseLike<Result<V, E>> | AsyncResult<V, E>
+export type AsyncResultOptions = {
+  lazy?: boolean
+}
 
-export class AsyncResult<V, E extends Error = Error> implements PromiseLike<Result<V, E>> {
-  static all<V, E extends Error = Error>(
-    values: Iterable<V | PromiseLike<V>>,
-  ): AsyncResult<Array<Result<V, E>>, never> {
-    const inputs = Array.from(values).map((value) => toPromise(() => value))
-    const promise = Promise.allSettled(inputs).then((results) => {
-      return results.map((result) => {
-        return result.status === 'fulfilled'
-          ? Result.ok<V, E>(result.value)
-          : Result.toError<V, E>(result.reason)
-      })
-    })
-    return AsyncResult.resolve(promise)
+export class AsyncResult<V, E> implements PromiseLike<Result<V, E>> {
+  static ok<V>(value: V): AsyncResult<V, never> {
+    return new AsyncResult<V, never>(Promise.resolve(Result.ok(value)))
   }
 
-  static from<V, E extends Error = Error>(value: unknown): AsyncResult<V, E> {
-    return AsyncResult.is<V, E>(value)
-      ? value
-      : value instanceof Error
-        ? AsyncResult.error<V, E>(value as E)
-        : AsyncResult.resolve(value as V)
+  static error<const E>(error: E): AsyncResult<never, E> {
+    return new AsyncResult<never, E>(Promise.resolve(Result.error(error)))
   }
 
-  static is<V, E extends Error = Error>(value: unknown): value is AsyncResult<V, E> {
-    return value instanceof AsyncResult
-  }
-
-  static ok<V, E extends Error = Error>(value: V): AsyncResult<V, E> {
-    return new AsyncResult(Promise.resolve(Result.ok(value)))
-  }
-
-  static error<V, E extends Error = Error>(error: E): AsyncResult<V, E> {
-    return new AsyncResult(Promise.resolve(Result.error(error)))
-  }
-
-  static resolve<V, E extends Error = Error>(value: V | PromiseLike<V>): AsyncResult<V, E> {
-    return new AsyncResult(
-      toPromise(() => value)
-        .then(Result.from<V, E>)
-        .catch(Result.toError<V, E>),
+  static attempt<V, const E>(
+    fn: () => V | PromiseLike<V>,
+    match: (cause: unknown) => E | undefined,
+  ): AsyncResult<V, E> {
+    return new AsyncResult<V, E>(
+      toPromise(fn).then(
+        (value) => Result.ok(value),
+        (cause) => {
+          const error = match(cause)
+          if (error === undefined) throw cause
+          return new ErrorResult(error)
+        },
+      ),
     )
   }
 
+  #lazy: boolean
   #promise: Promise<Result<V, E>>
 
-  constructor(promise: Promise<Result<V, E>>) {
+  constructor(promise: Promise<Result<V, E>>, options: AsyncResultOptions = {}) {
+    this.#lazy = options.lazy ?? false
     this.#promise = promise
   }
 
-  get value(): Promise<V> {
-    return this.#promise.then((self) => self.value)
-  }
-
-  get optional(): Promise<Option<V>> {
-    return this.#promise.then((self) => self.optional)
-  }
-
-  get orNull(): Promise<V | null> {
-    return this.#promise.then((self) => self.orNull)
+  #derive<OutV, OutE>(
+    fn: (result: Result<V, E>) => Promise<Result<OutV, OutE>>,
+  ): AsyncResult<OutV, OutE> {
+    const run = () => this.#promise.then(fn)
+    return new AsyncResult(this.#lazy ? lazy(run) : run(), { lazy: this.#lazy })
   }
 
   // biome-ignore lint/suspicious/noThenProperty: expected behavior
@@ -75,41 +54,42 @@ export class AsyncResult<V, E extends Error = Error> implements PromiseLike<Resu
     return this.#promise.then(onfulfilled, onrejected)
   }
 
-  or(defaultValue: V): Promise<V> {
-    return this.#promise.then((self) => self.or(defaultValue))
+  map<OutV>(fn: (value: V) => OutV | PromiseLike<OutV>): AsyncResult<OutV, E> {
+    return this.#derive<OutV, E>(async (result) => {
+      return result.ok ? Result.ok(await fn(result.value)) : result
+    })
   }
 
-  map<OutV, OutE extends Error = Error>(
-    fn: (value: V) => MappedResult<OutV, OutE>,
+  andThen<OutV = never, OutE = never>(
+    fn: (value: V) => Result<OutV, OutE> | PromiseLike<Result<OutV, OutE>>,
   ): AsyncResult<OutV, E | OutE> {
-    return new AsyncResult(
-      this.#promise.then((self) => {
-        if (self.isError()) {
-          return self as unknown as Result<OutV, E | OutE>
-        }
-        return toPromise(() => fn(self.value))
-          .then((result) =>
-            Result.is<OutV, OutE>(result) ? result : Result.ok<OutV, OutE>(result as OutV),
-          )
-          .catch(Result.toError<OutV, OutE>)
-      }),
-    )
+    return this.#derive<OutV, E | OutE>(async (result) => {
+      return result.ok ? await fn(result.value) : result
+    })
   }
 
-  mapError<OutE extends Error = Error>(
-    fn: (error: E) => OutE | Result<V, OutE> | PromiseLike<Result<V, OutE>> | AsyncResult<V, OutE>,
-  ): AsyncResult<V, E | OutE> {
-    return new AsyncResult(
-      this.#promise.then((self) => {
-        if (self.isOK()) {
-          return self as unknown as Result<V, E | OutE>
-        }
-        return toPromise(() => fn(self.error as E))
-          .then((result) =>
-            Result.is<V, OutE>(result) ? result : Result.error<V, OutE>(result as OutE),
-          )
-          .catch(Result.toError<V, OutE>)
-      }),
-    )
+  mapError<const OutE>(fn: (error: E) => OutE | PromiseLike<OutE>): AsyncResult<V, OutE> {
+    return this.#derive<V, OutE>(async (result) => {
+      return result.ok ? result : new ErrorResult(await fn(result.error))
+    })
+  }
+
+  recover<OutV = never, OutE = never>(
+    fn: (error: E) => Result<OutV, OutE> | PromiseLike<Result<OutV, OutE>>,
+  ): AsyncResult<V | OutV, OutE> {
+    return this.#derive<V | OutV, OutE>(async (result) => {
+      return result.ok ? result : await fn(result.error)
+    })
+  }
+
+  or<OwnV, OwnE, D>(
+    this: AsyncResult<OwnV, OwnE>,
+    fallback: D & Uninterrupted<OwnE>,
+  ): Promise<OwnV | D> {
+    return this.then((result) => result.or(fallback))
+  }
+
+  orThrow<OwnV>(this: AsyncResult<OwnV, Error>): Promise<OwnV> {
+    return this.then((result) => result.orThrow())
   }
 }

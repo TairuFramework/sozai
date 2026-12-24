@@ -202,6 +202,31 @@ test('the failures are inferred next to a retry', async () => {
   expect(await new Execution(context)).toEqual(Result.error('denied'))
 })
 
+test('a step with a retry adds its failures to those of the chain', async () => {
+  const policy = { maxAttempts: 2 }
+  const first = new Execution<number, 'busy'>(() => Result.ok(1))
+
+  const inferred = first.ifOK(() => ({
+    execute: () => Result.error('late'),
+    retry: {
+      policy,
+      retryable: (error) => {
+        expectType<'late' | TimeoutInterruption>()(error, true)
+        return false
+      },
+    },
+  }))
+  expectType<Execution<number, 'busy' | 'late'>>()(inferred, true)
+  expect(await inferred).toEqual(Result.error('late'))
+
+  const declared = first.ifOK<never, 'late'>(() => ({
+    execute: () => Result.error('late'),
+    retry: { policy, retryable: (error: 'late' | TimeoutInterruption) => error !== 'late' },
+  }))
+  expectType<Execution<number, 'busy' | 'late'>>()(declared, true)
+  expect(await declared).toEqual(Result.error('late'))
+})
+
 const HubErrors = defineErrors('HB', {
   RATE: 'limited',
   DOWN: 'unavailable',

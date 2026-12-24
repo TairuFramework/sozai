@@ -551,3 +551,18 @@ test('the retry of a step does not cover the next step', async () => {
   expect(result).toEqual(Result.error('late'))
   expect(next).toHaveBeenCalledTimes(1)
 })
+
+test('a later step is retried on its own', async () => {
+  const first = vi.fn<ExecuteFn<number, Failure>>(() => Result.ok(1))
+  const later = vi
+    .fn<ExecuteFn<string, 'late'>>(() => Result.ok('done'))
+    .mockReturnValueOnce(Result.error('late'))
+    .mockReturnValueOnce(Result.error('late'))
+  const execution = new Execution<number, Failure>(first).ifOK(() => ({
+    execute: later,
+    retry: { policy: { maxAttempts: 3 }, retryable: always },
+  }))
+  expect(await run(execution)).toEqual(Result.ok('done'))
+  expect(first).toHaveBeenCalledTimes(1)
+  expect(later).toHaveBeenCalledTimes(3)
+})

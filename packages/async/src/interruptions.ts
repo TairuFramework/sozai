@@ -14,6 +14,8 @@ export class Interruption extends Error {
 }
 
 export class AbortInterruption extends Interruption {
+  declare name: 'AbortInterruption'
+
   constructor(options: InterruptionOptions = {}) {
     super(options)
     this.name = 'AbortInterruption'
@@ -21,6 +23,8 @@ export class AbortInterruption extends Interruption {
 }
 
 export class CancelInterruption extends Interruption {
+  declare name: 'CancelInterruption'
+
   constructor(options: InterruptionOptions = {}) {
     super(options)
     this.name = 'CancelInterruption'
@@ -28,6 +32,8 @@ export class CancelInterruption extends Interruption {
 }
 
 export class DisposeInterruption extends Interruption {
+  declare name: 'DisposeInterruption'
+
   constructor(options: InterruptionOptions = {}) {
     super(options)
     this.name = 'DisposeInterruption'
@@ -35,6 +41,8 @@ export class DisposeInterruption extends Interruption {
 }
 
 export class TimeoutInterruption extends Interruption {
+  declare name: 'TimeoutInterruption'
+
   constructor(options: InterruptionOptions = {}) {
     super(options)
     this.name = 'TimeoutInterruption'

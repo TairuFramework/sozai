@@ -231,3 +231,14 @@ describe('InterruptionOptions type', () => {
     expect(interruption.cause).toBe(options.cause)
   })
 })
+
+test('interruptions are told apart by their name type', () => {
+  const error = new TimeoutInterruption() as TimeoutInterruption | AbortInterruption
+  if (error.name === 'TimeoutInterruption') {
+    const timeout: TimeoutInterruption = error
+    expect(timeout).toBeInstanceOf(TimeoutInterruption)
+  }
+  // @ts-expect-error an abort is not a timeout
+  const wrong: TimeoutInterruption = new AbortInterruption()
+  expect(wrong.name).toBe('AbortInterruption')
+})

@@ -70,6 +70,7 @@ function load(read: () => Promise<string>): AsyncResult<string, StoreError> {
 
 The second function returns the failure, or `undefined` for an error that it does not recognise.
 `attempt` throws an unrecognised error again, unchanged. An `AsyncResult` then rejects.
+The second function must be synchronous, also for `AsyncResult.attempt`. To accept every error, return a value that is never `undefined`, such as `(cause) => ({ cause })`.
 
 Use `Result.attempt` for a synchronous function and `AsyncResult.attempt` for an async one.
 `Result.attempt` does not compile with an async function, unless that function is already typed `() => void`.
@@ -109,6 +110,15 @@ const checked = Result.ok('sozai').andThen((name): Result<string, NameError> => 
 ```
 
 `Option<V>` holds a value that may be absent. Create one with `Option.of(value)` and check it with `isSome()` or `isNone()`.
+
+## Testing
+
+`expect(result.ok).toBe(false)` does not narrow the type, so use `assert` from `vitest` before you read `error`:
+
+```ts
+assert(!result.ok)
+expect(result.error).toBe('out-of-range')
+```
 
 ## When to use which
 

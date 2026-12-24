@@ -81,6 +81,17 @@ function parse(text: string): Result<unknown, 'invalid-json'> {
 `Result.attempt` does not compile with an async function, because it would miss the rejection.
 It cannot refuse an async function that is already typed `() => void`. Use `AsyncResult.attempt` for async work.
 
+`match` must be synchronous, also for `AsyncResult.attempt`. To accept every cause, return a value that is never `undefined`, such as `(cause) => ({ cause })`.
+
+### Testing
+
+`expect(result.ok).toBe(false)` does not narrow the type, so use `assert` from `vitest` before you read `error`:
+
+```typescript
+assert(!result.ok)
+expect(result.error).toBe('not-finite')
+```
+
 ### Rules
 
 - `or` and `toOption` do not compile if the failure may be an `Interruption`, or is `Error`, `unknown` or a type parameter. They would hide a cancellation or a timeout. Use `recover`.

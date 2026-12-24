@@ -24,6 +24,31 @@ Subclasses of `CodedError` can pass `Errors.params(reason, options)` directly to
 Spreading or serialising the parameters drops the non-enumerable symbol, and the constructor ignores a `public` field.
 The constructor freezes its shallow copy of `data`.
 
+### Write a subclass
+
+Pass the parameters to `super` whole, not as a spread or a copy of some fields.
+A copy loses the local mark, so `match` and `isLocalError` no longer recognise the error.
+
+If the class must never show its message and data to a peer, pass `{ public: false }` as the second argument.
+The error stays local, but it is not public, even if the registry defines the reason as public:
+
+```ts
+import { CodedError, type CodedErrorParams, isPublicError } from '@sozai/error'
+
+class RequestError extends CodedError {
+  constructor(params: CodedErrorParams) {
+    super(params, { public: false })
+    this.name = 'RequestError'
+  }
+}
+
+const error = new RequestError(Errors.params('VERSION_STALE'))
+Errors.match(error, 'VERSION_STALE') // error
+isPublicError(error) // false
+```
+
+The option cannot make an error public. Only the registry can.
+
 ## Check errors
 
 - Use `hasCategory(error, 'unavailable')` across namespaces.

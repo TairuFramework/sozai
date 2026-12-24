@@ -64,7 +64,7 @@ All times are whole milliseconds. With an invalid policy, the execution rejects 
 
 The retry does not wait for a delay that would reach the total time. It ends at once. The total time uses a monotonic clock, so a change of the system time does not affect it.
 
-For a failed `result`, `getRetryExhaustion` tells why the retry ended. It gives `undefined` for any other failure or interruption:
+For a failed `result`, `getRetryExhaustion` tells why the retry ended. It gives `undefined` for other failures and interruptions. If a step returns the timeout of a nested execution whose own retry ran out, it reports that inner retry:
 
 ```typescript
 const reason = getRetryExhaustion(result.error)?.reason // 'attempts', 'total_timeout' or undefined

@@ -81,6 +81,16 @@ test('gives nothing for a RetryExhaustedError that a step declares or throws', a
   expect(getRetryExhaustion(caught)).toBeUndefined()
 })
 
+test('reports the retry of a nested execution whose timeout a step returns', async () => {
+  const outer = retried(() => retried(hang, { maxAttempts: 2, attemptTimeoutMs: 50 }), {
+    maxAttempts: 5,
+  })
+  expect(getRetryExhaustion(await failureOf(outer))).toMatchObject({
+    attempts: 2,
+    reason: 'attempts',
+  })
+})
+
 const exhausted = new RetryExhaustedError({ attempts: 2, reason: 'attempts' })
 const timeout = new TimeoutInterruption({ cause: exhausted })
 

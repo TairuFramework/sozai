@@ -48,7 +48,7 @@ await execution.recover(() => Result.ok(undefined)) // Result<string | undefined
 - `abort` after the end does nothing.
 - `isAborted`, `isTimedOut` and the other flags describe the signal, not the result. If the `signal` of the constructor aborts after the end, `isAborted` becomes `true` and the result stays.
 
-In a function that returns a promise, `params.signal?.throwIfAborted()` directly after the `await` of the execution rethrows the caller's own abort reason, not an `AbortInterruption` around it.
+In a function that returns a promise, return the value of an `ok` result first. Then `params.signal?.throwIfAborted()` rethrows the caller's own abort reason, not an `AbortInterruption` around it. Before that check, it would also throw away a success if the caller aborts just after it.
 
 A nested execution is not cancelled with the outer one, unless you pass it the signal of the outer step:
 

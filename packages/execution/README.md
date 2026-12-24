@@ -130,7 +130,7 @@ A timed-out attempt may have run. Return `false` for it if the operation is not 
 Only the retry's own attempt timeout can be retried, not a `TimeoutInterruption` that the step throws or returns.
 For coded errors, `retryByCategory` builds `retryable` from one decision per category.
 
-If the last attempt times out or the total time runs out, the failure is a `TimeoutInterruption`. `getRetryExhaustion` tells which one it was:
+If the attempts run out and the last one timed out, or the total time runs out, the failure is a `TimeoutInterruption`. `getRetryExhaustion` tells which one it was:
 
 ```ts
 import { type Execution, getRetryExhaustion } from '@sozai/execution'

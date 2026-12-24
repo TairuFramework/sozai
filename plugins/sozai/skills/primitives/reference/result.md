@@ -62,7 +62,7 @@ chained.or(null) // null
 - Name `E` in every signature. It has no default.
 - Use a coded error from `@sozai/error` when the failure may be thrown, logged or sent on. Name its type with `RegistryError`.
 - Use a literal reason, such as `'not-finite'`, for a local verdict.
-- Do not use a plain `Error` subclass next to another one. TypeScript cannot tell two classes apart if neither has members of its own.
+- Do not use a plain `Error` subclass next to another one. Subclasses with the same shape are one type for TypeScript, so it cannot check that each one is handled.
 - Do not add a `default` to a `switch` on the failure. It hides a failure that is added later. In a `void` function, TypeScript accepts a missing case even without a `default`.
 
 ### Recognising thrown errors

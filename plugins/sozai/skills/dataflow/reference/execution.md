@@ -22,6 +22,7 @@ An `Execution` is a step or a chain of steps:
 | `NextFn`                                                    | type     | `(result: Result<V, E \| Interruption>) => Executable<OutV, OutE> \| null`            |
 | `ExecutionRetry`                                            | type     | `{ policy, retryable, onRetry? }`                                                     |
 | `retryByCategory`                                           | function | Build a `retryable` from one decision per error category                              |
+| `getRetryExhaustion`                                        | function | The `RetryExhaustedError` of a retry that ran out, or `undefined`                     |
 | `CategoryDecisions`, `CategoryDecision`, `DecisionByOrigin` | type     | The argument of `retryByCategory` and its parts                                       |
 
 The package also exports the types that its signatures use, such as `Result`, `Interruption` and `RetryPolicy`.

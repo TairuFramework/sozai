@@ -98,7 +98,8 @@ new Execution((signal) => inner(signal)) // `inner` is aborted too
 
 ## Retry
 
-A step object can carry a retry rule. `retryable` must decide about every declared failure and about a timed-out attempt:
+A step object can carry a retry rule. `retryable` must decide about every declared failure and about a timed-out attempt.
+TypeScript checks this only for failures that it can tell apart, such as coded errors or literals. Plain `Error` subclasses with the same shape are one type.
 
 ```ts
 import { TimeoutInterruption } from '@sozai/async'
@@ -126,7 +127,30 @@ function loadDoc(execute: ExecuteFn<Doc, 'busy' | 'denied'>): Execution<Doc, 'bu
 ```
 
 A timed-out attempt may have run. Return `false` for it if the operation is not safe to repeat.
+Only the retry's own attempt timeout can be retried, not a `TimeoutInterruption` that the step throws or returns.
 For coded errors, `retryByCategory` builds `retryable` from one decision per category.
+
+If the last attempt times out or the total time runs out, the failure is a `TimeoutInterruption`. `getRetryExhaustion` tells which one it was:
+
+```ts
+import { type Execution, getRetryExhaustion } from '@sozai/execution'
+
+async function whyItEnded(execution: Execution<unknown, unknown>): Promise<string> {
+  const result = await execution
+  if (result.ok) return 'done'
+  switch (getRetryExhaustion(result.error)?.reason) {
+    case 'attempts':
+      return 'the last attempt timed out'
+    case 'total_timeout':
+      return 'the total time ran out'
+    default:
+      return 'another failure or interruption'
+  }
+}
+```
+
+The total time uses a monotonic clock, so a change of the system time does not affect it.
+The `RetryExhaustedError` has the last failure as its `cause`, with everything in the `cause` of that failure. Take care when you log it.
 
 Do not retry a single step inside a transaction. Repeat the whole transaction, from outside its callback.
 

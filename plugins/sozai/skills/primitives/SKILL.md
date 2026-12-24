@@ -7,8 +7,9 @@ description: Use when working with byte arrays, unsigned varints, coded errors, 
 # Sozai primitives
 
 Typed wrappers and JSON patching. `Result` and `AsyncResult` declare the expected failures of a
-function in its type, so TypeScript checks that callers handle them. Unexpected errors are still
-thrown. `Option` holds a value that may be absent. `@sozai/patch` diffs and applies JSON patches.
+function in its type, so TypeScript checks that callers handle them. This needs failures that it can
+tell apart, such as coded errors or literals. Unexpected errors are still thrown. `Option` holds a
+value that may be absent. `@sozai/patch` diffs and applies JSON patches.
 
 ## Packages
 

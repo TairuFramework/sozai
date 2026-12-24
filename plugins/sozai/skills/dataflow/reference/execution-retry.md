@@ -31,11 +31,11 @@ function loadDoc(execute: ExecuteFn<Doc, 'busy' | 'denied'>): Execution<Doc, 'bu
 }
 ```
 
-- `retryable` returns `true`, `false` or `{ afterMs }`. It must decide about every declared failure, so a new one does not compile until someone decides.
+- `retryable` returns `true`, `false` or `{ afterMs }`. It must decide about every declared failure, so a new one does not compile until someone decides. This needs failures that TypeScript can tell apart, such as coded errors or literals. Plain `Error` subclasses with the same shape are one type.
 - `{ afterMs }` retries after at least that delay. It can only lengthen the delay of the policy, also beyond `maxMs`.
 - `retryable` also gets a `TimeoutInterruption` for a timed-out attempt. That attempt may have run. Return `false` if the operation is not safe to repeat.
 - Each attempt calls `execute` again with its own signal.
-- A thrown error and a returned interruption are never retried.
+- A thrown error and a returned interruption are never retried. This includes a `TimeoutInterruption` from the step itself: only the retry's own attempt timeout can be retried.
 - `onRetry` is called with `{ attempt, delayMs, error }` after a failed attempt, before the delay of the next one.
 
 ## Policy
@@ -62,9 +62,15 @@ All times are whole milliseconds. With an invalid policy, the execution rejects 
 | The attempts run out and the last one timed out                         | A `TimeoutInterruption` with a `RetryExhaustedError` as `cause`, whose `reason` is `'attempts'`      |
 | The total time of the policy runs out, or the next delay would reach it | A `TimeoutInterruption` with a `RetryExhaustedError` as `cause`, whose `reason` is `'total_timeout'` |
 
-The retry does not wait for a delay that would reach the total time. It ends at once.
+The retry does not wait for a delay that would reach the total time. It ends at once. The total time uses a monotonic clock, so a change of the system time does not affect it.
 
-The `cause` of the `RetryExhaustedError` is the last error that `retryable` received: a declared failure, or the `TimeoutInterruption` of an attempt.
+For a failed `result`, `getRetryExhaustion` tells why the retry ended. It gives `undefined` for any other failure or interruption:
+
+```typescript
+const reason = getRetryExhaustion(result.error)?.reason // 'attempts', 'total_timeout' or undefined
+```
+
+The `cause` of the `RetryExhaustedError` is the last error that `retryable` received: a declared failure, or the `TimeoutInterruption` of an attempt. It comes with everything in its own `cause`, so take care when you log it.
 If `retryable` received none, the `cause` is the `TimeoutInterruption` of the total time. With `totalTimeoutMs: 0`, no attempt runs and there is no `cause`.
 `isTimedOut` stays `false` when an attempt timeout or the total time of the policy ends the execution.
 

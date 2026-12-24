@@ -1,6 +1,7 @@
 # @sozai/result
 
 Typed results: a function declares its expected failures, and TypeScript checks that callers handle them.
+This needs failures that TypeScript can tell apart, such as coded errors or literals.
 
 ## Installation
 
@@ -52,7 +53,7 @@ A result holds expected failures. An unexpected error is thrown, and no method c
 - a literal reason, such as `'not-a-number'`, for a local verdict.
 
 Do not use a plain `Error` subclass next to another one.
-TypeScript cannot tell two classes apart if neither has members of its own.
+Subclasses with the same shape are one type for TypeScript, so it cannot check that each one is handled.
 
 `attempt` turns the errors that you recognise into failures:
 

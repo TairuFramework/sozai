@@ -1,3 +1,4 @@
+import { getEventListeners } from 'node:events'
 import {
   AbortInterruption,
   CancelInterruption,
@@ -972,6 +973,18 @@ describe('Execution', () => {
       expect(cleanup).toHaveBeenCalledTimes(1)
     })
 
+    test.each([undefined, null])('a setup that resolves to %s rejects', async (setup) => {
+      const error = new TypeError(
+        'The setup of an execution step must resolve to a function or an object with execute',
+      )
+      const invalid = Promise.resolve(setup as never)
+
+      await expect(new Execution(invalid).execute()).rejects.toThrow(error)
+      await expect(new Execution(() => Result.ok(1)).next(() => invalid).execute()).rejects.toThrow(
+        error,
+      )
+    })
+
     test('an error in Result.ok is a value', async () => {
       const error = new Error('x')
       const result = await new Execution(() => Result.ok(error))
@@ -1096,6 +1109,127 @@ describe('Execution', () => {
   })
 
   describe('interruptions', () => {
+    describe('an abort after the earlier step settled, when the callback returns null', () => {
+      test.each([
+        ['a success', () => Result.ok(1)],
+        ['a declared failure', () => Result.error('gone')],
+      ])('interrupts after %s', async (_, execute) => {
+        const parent = new Execution<number, string>(execute)
+        await parent
+        const child = parent.next(() => null)
+        child.abort('stop')
+
+        const result = await child
+        assertError(result)
+        expect(result.error).toBeInstanceOf(AbortInterruption)
+        expect(result.error).toMatchObject({ cause: 'stop' })
+        expect(child.isAborted).toBe(true)
+        expect(parent.isAborted).toBe(false)
+      })
+
+      test('interrupts a skipped ifError', async () => {
+        const parent = new Execution(() => Result.ok(1))
+        await parent
+        const child = parent.ifError(() => () => Result.ok(2))
+        child.abort()
+
+        const result = await child
+        assertError(result)
+        expect(result.error).toBe(child.signal.reason)
+      })
+
+      test('interrupts when it comes right after the start', async () => {
+        const parent = new Execution(() => Result.ok(1))
+        await parent
+        const child = parent.next(() => null)
+        const settled = child.execute()
+        child.abort()
+
+        const result = await settled
+        assertError(result)
+        expect(result.error).toBe(child.signal.reason)
+      })
+
+      test('interrupts with a cancellation', async () => {
+        const parent = new Execution(() => Result.ok(1))
+        await parent
+        const child = parent.next(() => null)
+        child.cancel('stop')
+
+        const result = await child
+        assertError(result)
+        expect(result.error).toBeInstanceOf(CancelInterruption)
+        expect(result.error.cause).toBe('stop')
+      })
+
+      test('interrupts when the signal of the chain aborts', async () => {
+        const controller = new AbortController()
+        const parent = new Execution(() => Result.ok(1), { signal: controller.signal })
+        await parent
+        const child = parent.next(() => null)
+        controller.abort('stop')
+
+        const result = await child
+        assertError(result)
+        expect(result.error).toBeInstanceOf(AbortInterruption)
+        expect(result.error.cause).toBe('stop')
+      })
+
+      test('keeps an earlier interruption', async () => {
+        const parent = new Execution(() => Result.ok(1))
+        parent.cancel('first')
+        const earlier = await parent
+        const child = parent.next(() => null)
+        child.abort('second')
+
+        expect(await child).toBe(earlier)
+      })
+    })
+
+    test('aborting one of two branches interrupts both while their parent runs', async () => {
+      const parent = new Execution(() => okAfter(1, 1000))
+      const step = vi.fn(() => Result.ok(2))
+      const aborted = parent.ifOK(() => step)
+      const sibling = parent.ifOK(() => step)
+      const settled = Promise.all([aborted, sibling])
+      await sleep(5)
+      aborted.abort('stop')
+
+      for (const result of await settled) {
+        assertError(result)
+        expect(result.error).toBeInstanceOf(AbortInterruption)
+        expect(result.error.cause).toBe('stop')
+      }
+      expect(step).not.toHaveBeenCalled()
+    })
+
+    test.each([
+      ['a success', () => Result.ok(1)],
+      ['a declared failure', () => Result.error('gone')],
+      ['a throw', () => Promise.reject(new Error('bug'))],
+      ['an abort', undefined],
+    ])('no listener is left after %s', async (_, outcome) => {
+      const chain = new AbortController()
+      const own = new AbortController()
+      const work = defer<Result<number, string>>()
+      const execution = new Execution<number, string>(
+        { execute: () => work.promise, signal: own.signal },
+        { signal: chain.signal },
+      )
+      const count = () =>
+        [chain.signal, own.signal, execution.signal].map(
+          (signal) => getEventListeners(signal, 'abort').length,
+        )
+      const settled = Promise.allSettled([execution.execute()])
+      await sleep(5)
+      expect(count()).toEqual([0, 1, 1])
+
+      if (outcome === undefined) execution.abort()
+      else work.resolve(outcome())
+      await settled
+      expect(count()).toEqual([0, 0, 0])
+    })
+
     test('an external abort reaches a running step and any later one', async () => {
       const controller = new AbortController()
       let received: AbortSignal | undefined

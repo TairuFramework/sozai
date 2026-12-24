@@ -16,6 +16,10 @@ import type { Executable, ExecutionOptions, NextFn } from './types.js'
 
 function noop() {}
 
+function toInterruption(reason: unknown): Interruption {
+  return reason instanceof Interruption ? reason : new AbortInterruption({ cause: reason })
+}
+
 type Chain = ExecutionOptions & { deadline?: number }
 
 type Following<V, E> = {
@@ -88,10 +92,13 @@ export class Execution<V, E = never>
       if (executable != null) {
         return await this.#runStep(executable)
       }
-      if (source.previous.isAborted) {
-        this.#controller.abort(source.previous.signal.reason)
+      if (!prior.ok && prior.error instanceof Interruption) {
+        if (source.previous.isAborted) {
+          this.#controller.abort(source.previous.signal.reason)
+        }
+        return prior
       }
-      return prior
+      return this.#signal.aborted ? Result.error(toInterruption(this.#signal.reason)) : prior
     } finally {
       this.#settled = true
     }
@@ -133,6 +140,11 @@ export class Execution<V, E = never>
       const resolved = await executable
       if (this.#settled) return promise
       const step = typeof resolved === 'function' ? { execute: resolved } : resolved
+      if (typeof step?.execute !== 'function') {
+        throw new TypeError(
+          'The setup of an execution step must resolve to a function or an object with execute',
+        )
+      }
 
       const stepSignal = step.signal
       releases.push(onAbort(stepSignal, () => this.#controller.abort(stepSignal?.reason)))
@@ -149,16 +161,7 @@ export class Execution<V, E = never>
       return result
     }
 
-    releases.push(
-      onAbort(signal, () => {
-        const { reason } = signal
-        succeed(
-          Result.error(
-            reason instanceof Interruption ? reason : new AbortInterruption({ cause: reason }),
-          ),
-        )
-      }),
-    )
+    releases.push(onAbort(signal, () => succeed(Result.error(toInterruption(signal.reason)))))
     if (chain.timeout !== undefined) {
       chain.deadline ??= getDeadline(chain.timeout)
       if (!this.#settled) {

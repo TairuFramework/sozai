@@ -32,14 +32,14 @@ Import the classes themselves from `@sozai/result` and `@sozai/async`, for examp
 | Member                                  | Kind     | Description                                                                                    |
 | --------------------------------------- | -------- | ---------------------------------------------------------------------------------------------- |
 | `next(fn)`                              | method   | Add a step. `fn` gets the current result and returns the step, or `null` to keep the result    |
-| `ifOK(fn)`                              | method   | Add a step that runs only after a success                                                      |
-| `ifError(fn)`                           | method   | Add a step that runs only after a failure or an interruption                                   |
+| `ifOK(fn)`                              | method   | Add a step that runs only after a success. `null` as in `next`                                 |
+| `ifError(fn)`                           | method   | Add a step that runs only after a failure or an interruption. `null` as in `next`              |
 | `execute()`                             | method   | Start it and return `Promise<Result<V, E \| Interruption>>`                                    |
 | `for await (… of execution)`            | iterator | Yield the result of each step that ran, as `Result<unknown, unknown>`                          |
 | `map`, `andThen`, `mapError`, `recover` | method   | As on `AsyncResult`. They stay lazy and return an `AsyncResult`, not an `Execution`            |
 | `or(fallback)`                          | method   | Does not compile on an `Execution`, because it would hide an interruption. Use `recover` first |
 | `orThrow()`                             | method   | Start it and return a promise of the value. Compiles only if every failure is an `Error`       |
-| `abort(reason?)`                        | method   | Abort this execution and the ones before it in the chain                                       |
+| `abort(reason?)`                        | method   | Abort this execution and the ones before it in the chain. Only `undefined` means no reason     |
 | `cancel(cause?)`                        | method   | Abort with a `CancelInterruption`                                                              |
 | `signal`                                | getter   | The `AbortSignal` of this execution                                                            |
 | `isAborted`                             | getter   | `true` if the signal is aborted                                                                |

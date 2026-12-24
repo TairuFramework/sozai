@@ -14,10 +14,10 @@ Declare expected failures in types, and check that callers handle them.
 `@sozai/error`:
 
 - `CodedError`, `CodedErrorParams` and `ErrorRegistry` carry the namespace in their types, and the two error types also carry the reason and category.
-- Add `RegistryError`, `IssuedParams`, `isLocalError`, and the registry methods `match` and `matchAny`.
+- Add `RegistryError`, `IssuedParams`, `IssuedCode`, `isLocalError`, and the registry methods `match` and `matchAny`, which need at least one reason.
 - `let error = new CodedError(…)` infers the literal reason. Annotate the variable to assign an error with another reason to it.
 - A function without a return type that returns `create(…)` now has that exact error as its type. Annotate it to keep a wider type.
-- An exported spread of `params(…)` needs a type annotation.
+- Replacing `code` in a spread of `params(…)` gives an error with any category and namespace.
 - `typeof CodedError` no longer accepts a subclass.
 
 `@sozai/result`:
@@ -47,8 +47,13 @@ Declare expected failures in types, and check that callers handle them.
 - **Breaking:** `timeout: 0` interrupts before the step starts. It meant no timeout before. Use `undefined` for no timeout.
 - **Breaking:** `cleanup` runs once, when its own step settles.
 - **Breaking:** a step object that declares fewer failures is refused where more are declared. Declare it as `ExecuteContext<V, E>` with all the failures.
+- **Breaking:** if the callback of `next`, `ifOK` or `ifError` cannot return `null`, the value or the failures that it replaces are no longer in the type.
+- **Breaking:** a `timeout` of `NaN` rejects with a `RangeError`.
+- **Breaking:** an execution is refused as a step. Return it from a function: `() => execution`.
 - **Breaking:** `map` and `mapError` stay lazy, and `or` does not compile on an execution.
 - Fix the `timeout` of the constructor to cover the whole chain, not only the first step.
+- Fix `abort(null)` to keep `null` as the reason.
+- Fix the iteration to yield the result of every step that ran, also if two steps return the same object.
 - Add `retry` to step objects, and `retryByCategory`.
 - Remove `generate()`. Iterate over the execution with `for await`.
 - Remove `value`, `optional` and `orNull`. Use `orThrow()` or `recover(() => Result.ok(null))`, or await the execution and check `ok`.

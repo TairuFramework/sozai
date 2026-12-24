@@ -22,7 +22,7 @@ Await it to get the `Result`. It rejects only for unexpected errors.
 | `.then(onfulfilled, onrejected)`     | method | Makes `await` work                                                                                                   |
 | `AsyncResultOptions`                 | type   | `{ lazy?: boolean }`                                                                                                 |
 
-The callbacks of `map`, `andThen`, `mapError` and `recover` may be async. An error that a callback throws rejects the result.
+The callbacks of `map`, `andThen`, `mapError` and `recover` may be async. A promise as the new value or failure is awaited, also in the type. An error that a callback throws rejects the result.
 
 Check `value instanceof AsyncResult` to recognise one. It gives `AsyncResult<unknown, unknown>`.
 

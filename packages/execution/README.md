@@ -81,6 +81,21 @@ const cancelled = await pending // a failure with a CancelInterruption
 `signal` and `timeout` in the second argument of the constructor cover the whole chain.
 `signal` and `timeout` in a step object, `{ execute, signal, timeout }`, cover only that step.
 
+A callback that cannot return `null` replaces what it handles, also in the type.
+After `ifOK`, the value is only that of the new step. After `ifError`, the failures are only those of the new step.
+
+A nested execution is not cancelled with the outer one, unless you pass it the signal of the outer step:
+
+```ts
+import { Execution } from '@sozai/execution'
+import { Result } from '@sozai/result'
+
+const inner = (signal?: AbortSignal) => new Execution(() => Result.ok(1), { signal })
+
+new Execution(() => inner()) // `inner` runs on after an abort
+new Execution((signal) => inner(signal)) // `inner` is aborted too
+```
+
 ## Retry
 
 A step object can carry a retry rule. `retryable` must decide about every declared failure and about a timed-out attempt:

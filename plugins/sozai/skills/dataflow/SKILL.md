@@ -7,15 +7,16 @@ description: Use when working with Web Streams, async utilities, typed events, g
 # Sozai dataflow
 
 Streaming, async, events, generators, and stateful flow — Web Streams creation and
-transformation, deferred promises and disposers, typed event emitters, async-generator state
-machines, emitter and stream adapters, and chainable cancellable execution.
+transformation, deferred promises and disposers, typed event emitters, typed state machines,
+async-generator workflows, emitter and stream adapters, and chainable cancellable execution.
 
 ## Packages
 
 - **@sozai/stream** — Web Streams creation, transformation, JSON Lines. → `reference/stream.md`
 - **@sozai/async** — deferred promises, lazy evaluation, `Disposer`, interruptions. → `reference/async.md`
 - **@sozai/event** — typed event emitter with stream bridging. → `reference/event.md`
-- **@sozai/flow** — async-generator state machine. → `reference/flow.md`
+- **@sozai/state** — typed state machine with observable changes. → `reference/state.md`
+- **@sozai/flow** — async-generator workflow runner. → `reference/flow.md`
 - **@sozai/flow-graph** — independent JSON flow definitions with resumable state and retries. → `reference/flow-graph.md`
 - **@sozai/generator** — emitter/stream → async generator adapters. → `reference/generator.md`
 - **@sozai/execution** — chainable, cancellable async execution with `Result`. → `reference/execution.md`
@@ -28,7 +29,8 @@ machines, emitter and stream adapters, and chainable cancellable execution.
   `await using` resource cleanup with structured cancellation/timeout → `@sozai/async`
 - Doing type-safe pub/sub within a module, or bridging events to/from a `ReadableStream` →
   `@sozai/event`
-- Modelling a multi-step state machine where each step can dispatch the next action, with typed
+- Holding state in a closure whose valid changes depend on its current status → `@sozai/state`
+- Running a multi-step workflow where each step can dispatch the next action, with typed
   state transitions → `@sozai/flow`
 - Persisting an inspectable flow definition and resuming it in another process → `@sozai/flow-graph`
 - Consuming an event channel or `ReadableStream` with `for await`, or driving an `AsyncIterator`

@@ -1,6 +1,6 @@
 # @sozai/flow-graph
 
-Use `createFlowGraph()` for JSON flow definitions that can be checked, persisted, and resumed. Node kinds execute directly. Use `@sozai/flow` for code-defined state machines.
+Use `createFlowGraph()` for JSON flow definitions that can be checked, persisted, and resumed. Node kinds execute directly. Use `@sozai/flow` for code-defined workflows.
 
 | Export                                           | Purpose                                                                                                                         |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |

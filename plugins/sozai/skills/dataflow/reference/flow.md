@@ -1,6 +1,6 @@
 # @sozai/flow
 
-Async-generator state machine. Define typed handler functions and iterate through state transitions.
+Async-generator workflow runner. Define typed handler functions and iterate through state transitions.
 
 ## Exports
 
@@ -22,7 +22,7 @@ action name resolves `flow.next()` normally with `{ status: 'error', error: Miss
 rather than throwing, so a `try`/`catch` around `next()` will not see it — check `value.status`
 instead. The generator implements `AsyncDisposable`, so `await using` also works for cleanup.
 
-## Example: state machine with `createFlow`
+## Example: workflow with `createFlow`
 
 ```typescript
 import { createFlow } from '@sozai/flow'

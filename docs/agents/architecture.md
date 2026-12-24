@@ -6,7 +6,7 @@ packages with no upward dependencies.
 ## Packages
 
 async, bytes, cache, codec, error, event, execution, flow, flow-graph, generator, hlc, http-client, http-server, http-util, json, lock, log, otel, patch,
-result, runtime, schema, stream - the stable group. Every package versions independently, via pnpm's native
+result, runtime, schema, state, stream - the stable group. Every package versions independently, via pnpm's native
 versioning (`pnpm change` / `pnpm version -r`); `versioning.fixed` in `pnpm-workspace.yaml` is
 unset, so there is no lock between them and versions legitimately diverge. `runtime-expo` is bound
 to the Expo SDK but is not otherwise a special case.
@@ -27,7 +27,8 @@ downward. `http-server` wraps Hono on `@hono/node-server` so that HTTP services 
 one lifecycle (dependency-ordered setup, health checks, graceful shutdown) and one plugin contract.
 
 `flow-graph` executes node kinds directly and uses `async` for attempt timeouts and retries.
-It does not depend on `flow`, which provides a separate code-defined state machine.
+It does not depend on `flow`, which provides a separate code-defined workflow runner.
+`state` holds one typed state with compiler-checked transitions, and reports changes through `event`.
 
 ## Position in the stack
 

@@ -10,7 +10,7 @@ One typed state for a long-lived object, with transitions checked by the compile
 | `Machine` | type | `transition`, `getState`, `subscribe`, `events`, `readable` |
 | `StateSource` | type | The read-only part of a machine, for code that only observes |
 | `StateChange` | type | `{ state, previous }`, the payload of the `change` event |
-| `AnyState`, `MachineParams`, `SharedTarget`, `StateIn` | type | Building blocks of the signatures above |
+| `AnyState`, `MachineParams`, `SharedTarget`, `StateIn`, `Transition` | type | Building blocks of the signatures above |
 
 ## When to use
 

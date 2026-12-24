@@ -1,6 +1,6 @@
 # @sozai/flow
 
-Async-generator state machine execution: define typed handlers and iterate through state transitions.
+Async-generator workflow execution: define typed handlers and iterate through state transitions.
 
 ## Installation
 

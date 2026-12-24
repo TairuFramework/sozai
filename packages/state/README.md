@@ -101,7 +101,7 @@ A machine can be passed as a read-only `StateSource<State>`.
 | Listener added or removed during an event | Counts from the next event delivered |
 | Same function subscribed twice | Two independent subscriptions |
 | Listener throws or rejects | Other listeners still run. The failure is logged at error level once all listeners of that event have settled |
-| `readable()` | The first read gives the state at that moment. Each later read waits for a change since the previous read and gives the latest state. Intermediate states are skipped |
+| `readable()` | The first read gives the state when the stream serves it, so a change made right after calling `read()` may already be included. Each later read waits for a change since the previous read and gives the latest state. Intermediate states are skipped |
 | `readable()` cancelled or aborted | The stream closes and a pending read ends |
 
 To receive every change instead of the latest state, use `events.readable('change')`, which buffers without limit.
@@ -112,4 +112,5 @@ To receive every change instead of the latest state, use `events.readable('chang
 - States are neither frozen nor copied. Changes to nested objects are not observed.
 - With several source statuses, `next` can return `state` unchanged only if each status may move to the others. Return `undefined` instead. To update data and keep the status, use one call per status.
 - A helper that is generic over the source status does not compile. Type its parameter as a union instead, such as `(from: 'idle' | 'failed')`.
+- Do not hand a `readable()` stream from one reader to another while a read is pending: the new reader may first get one outdated state. Cancel the stream and open a new one.
 - TypeScript does not report an extra property in an object returned from `next`, or a missing case in a `switch` on `status` in a function that returns `void`.

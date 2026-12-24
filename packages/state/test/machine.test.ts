@@ -93,15 +93,17 @@ describe('listeners', () => {
   test('a change made by a listener applies at once and is delivered in order', () => {
     const { machine } = createSync()
     const seen: Array<string> = []
+    let appliedAtOnce = ''
     machine.events.on('change', ({ state }) => {
       seen.push(`a:${state.status}`)
       if (state.status === 'syncing') {
         machine.transition('syncing', () => ({ status: 'closed' }))
-        expect(machine.getState().status).toBe('closed')
+        appliedAtOnce = machine.getState().status
       }
     })
     machine.events.on('change', ({ state }) => void seen.push(`b:${state.status}`))
     machine.transition('idle', () => ({ status: 'syncing', count: 0 }))
+    expect(appliedAtOnce).toBe('closed')
     expect(seen).toEqual(['a:syncing', 'b:syncing', 'a:closed', 'b:closed'])
   })
 
@@ -111,9 +113,9 @@ describe('listeners', () => {
     let offRemoved = () => {}
     machine.subscribe(() => {
       if (machine.getState().status !== 'syncing') return
+      machine.transition('syncing', () => ({ status: 'closed' }))
       offRemoved()
       machine.events.on('change', ({ state }) => void seen.push(`added:${state.status}`))
-      machine.transition('syncing', () => ({ status: 'closed' }))
     })
     offRemoved = machine.events.on('change', ({ state }) => {
       seen.push(`removed:${state.status}`)

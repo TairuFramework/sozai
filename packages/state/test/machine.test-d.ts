@@ -43,6 +43,8 @@ machine.getState().status = 'failed'
 machine.events.on('change', (change) => {
   // @ts-expect-error - event states are readonly
   change.state.status = 'idle'
+  // @ts-expect-error - later listeners receive the same change
+  change.state = change.previous
 })
 
 // @ts-expect-error - type arguments are required
@@ -60,6 +62,13 @@ export const reopenable: Machine<SyncState, ReopenEdges> = machine
 type LooseState = Exclude<SyncState, { status: 'failed' }> | { status: 'failed' }
 // @ts-expect-error - a machine cannot lose required data
 export const loose: Machine<LooseState, SyncEdges> = machine
+// @ts-expect-error - a copy cannot gain edges either
+export const reopenableCopy: Machine<SyncState, ReopenEdges> = { ...machine }
+// @ts-expect-error - a copy cannot lose required data either
+export const looseCopy: Machine<LooseState, SyncEdges> = { ...machine }
+// @ts-expect-error - the transition function alone cannot gain edges
+export const reopen: Machine<SyncState, ReopenEdges>['transition'] = machine.transition
+export const copy: Machine<SyncState, SyncEdges> = { ...machine }
 
 type DraftState = { status: 'empty' } | { status: 'waiting' | 'editing'; text: string }
 type DraftEdges = { empty: 'waiting'; waiting: 'editing'; editing: 'empty' }

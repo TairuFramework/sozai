@@ -168,7 +168,7 @@ export class EventEmitter<Events extends Record<string, unknown>>
           (data) => {
             if (!isClosed) controller.enqueue(data)
           },
-          { filter: options.filter, signal },
+          { filter: (data) => !isClosed && (options.filter?.(data) ?? true), signal },
         )
         unsubscribeAbort = onAbort(signal, () => {
           off()

@@ -20,6 +20,16 @@ describe('EventEmitter abort integration', () => {
     await expect(emitter.once('ping', { signal: controller.signal })).rejects.toThrow('gone')
   })
 
+  test('readable() does not run its filter when its signal aborts during delivery', async () => {
+    const controller = new AbortController()
+    const emitter = new EventEmitter<{ ping: number }>()
+    emitter.on('ping', () => controller.abort())
+    const filter = vi.fn(() => true)
+    emitter.readable('ping', { signal: controller.signal, filter })
+    await emitter.emit('ping', 1)
+    expect(filter).not.toHaveBeenCalled()
+  })
+
   test('readable() skips an event when its signal aborts during delivery', async () => {
     const controller = new AbortController()
     const emitter = new EventEmitter<{ ping: number }>()

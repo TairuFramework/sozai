@@ -2,7 +2,10 @@ import { onAbort } from '@sozai/async'
 import { EventEmitter, type EventsSource } from '@sozai/event'
 import type { Logger } from '@sozai/log'
 
-export type StateChange<State> = { state: Readonly<State>; previous: Readonly<State> }
+export type StateChange<State> = {
+  readonly state: Readonly<State>
+  readonly previous: Readonly<State>
+}
 
 export type StateSource<State, Change extends StateChange<State> = StateChange<State>> = {
   getState(): Readonly<State>

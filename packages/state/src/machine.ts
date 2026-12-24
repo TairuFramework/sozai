@@ -23,6 +23,16 @@ export type SharedTarget<
     : never
 }[Status]
 
+export type Transition<
+  in out State extends AnyState,
+  in out Edges extends Record<State['status'], State['status']>,
+> = <From extends State['status']>(
+  from: From | ReadonlyArray<From>,
+  next: (
+    state: Readonly<StateIn<State, From>>,
+  ) => Readonly<StateIn<State, SharedTarget<State['status'], Edges, From>>> | undefined,
+) => boolean
+
 export type Machine<
   in out State extends AnyState,
   in out Edges extends Record<State['status'], State['status']>,
@@ -31,12 +41,7 @@ export type Machine<
   subscribe(listener: () => void): () => void
   events: EventsSource<{ change: StateChange<State> }>
   readable(options?: { signal?: AbortSignal }): ReadableStream<Readonly<State>>
-  transition<From extends State['status']>(
-    from: From | ReadonlyArray<From>,
-    next: (
-      state: Readonly<StateIn<State, From>>,
-    ) => Readonly<StateIn<State, SharedTarget<State['status'], Edges, From>>> | undefined,
-  ): boolean
+  transition: Transition<State, Edges>
 }
 
 export type MachineParams<State extends AnyState, Edges> = [Edges] extends [never]

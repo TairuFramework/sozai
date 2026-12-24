@@ -13,7 +13,7 @@ type AsyncResultConstructor = {
   attempt<V, const E>(
     fn: () => V | PromiseLike<V>,
     match: (cause: unknown) => E | undefined,
-  ): AsyncResult<V, Exclude<E, undefined>>
+  ): AsyncResult<Awaited<V>, Exclude<E, undefined>>
 }
 
 export type AsyncResult<V, E> = AsyncResultClass<V, E>

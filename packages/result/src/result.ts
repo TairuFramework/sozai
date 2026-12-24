@@ -15,6 +15,18 @@ import {
 
 export type Synchronous<T> = T extends PromiseLike<unknown> ? never : T
 
+type SynchronousValue =
+  | string
+  | number
+  | bigint
+  | boolean
+  | symbol
+  | null
+  | undefined
+  // biome-ignore lint/suspicious/noConfusingVoidType: a function that returns nothing has this return type
+  | void
+  | (object & { then?: never })
+
 type AnyInterruption =
   Interruption | AbortInterruption | CancelInterruption | DisposeInterruption | TimeoutInterruption
 
@@ -54,8 +66,8 @@ export const Result = {
   is(value: unknown): value is Result<unknown, unknown> {
     return value instanceof ResultMethods
   },
-  attempt<V, const E>(
-    fn: () => V & Synchronous<V>,
+  attempt<V, const E, OwnV = SynchronousValue>(
+    fn: () => V & Synchronous<V> & Synchronous<OwnV>,
     match: (cause: unknown) => E | undefined,
   ): Result<V, Exclude<E, undefined>> {
     try {

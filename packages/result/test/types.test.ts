@@ -1,4 +1,9 @@
-import { AbortInterruption, type Interruption, type TimeoutInterruption } from '@sozai/async'
+import {
+  AbortInterruption,
+  CancelInterruption,
+  type Interruption,
+  TimeoutInterruption,
+} from '@sozai/async'
 import { defineErrors, type RegistryError } from '@sozai/error'
 import { expect, test } from 'vitest'
 
@@ -425,4 +430,152 @@ test('match may take its failures from the expected type', () => {
   )
   expect(sync.ok).toBe(true)
   expect(async).toBeInstanceOf(AsyncResult)
+})
+
+test('or refuses a subclass of an interruption with members of its own', () => {
+  class SlowInterruption extends TimeoutInterruption {
+    waitedMs = 5
+  }
+  const slow = numberOr(new SlowInterruption())
+  // @ts-expect-error a subclass of TimeoutInterruption is declared
+  expect(slow.or(3)).toBe(3)
+  // @ts-expect-error a subclass of TimeoutInterruption is declared
+  expect(slow.toOption().orNull).toBeNull()
+})
+
+test('then without a callback keeps the failures', async () => {
+  const busy: AsyncResult<number, 'busy'> = AsyncResult.error('busy')
+  expectType<Promise<Result<number, 'busy'>>>()(busy.then(), true)
+  expectType<Promise<Result<number, 'busy'>>>()(busy.then(null), true)
+  expectType<Promise<Result<number, 'busy'>>>()(busy.then(undefined, null), true)
+
+  // @ts-expect-error busy is declared
+  const promise: Promise<Result<number, never>> = busy.then()
+  // @ts-expect-error busy is declared
+  const fromNull: Promise<Result<number, never>> = busy.then(null)
+  // @ts-expect-error busy is declared
+  const fromUndefined: Promise<Result<number, never>> = busy.then(undefined, () => Result.ok(1))
+  // @ts-expect-error busy is declared
+  const awaited: Result<number, never> = await busy.then()
+  expect(await Promise.all([promise, fromNull, fromUndefined])).toEqual([awaited, awaited, awaited])
+
+  type Hidden = Result<number, never>
+  // @ts-expect-error busy is declared
+  const explicit: Promise<Hidden> = busy.then<Hidden>()
+  // @ts-expect-error busy is declared
+  const explicitNull: Promise<Hidden> = busy.then<Hidden>(null)
+  // @ts-expect-error busy is declared
+  const explicitUndefined: Promise<Hidden> = busy.then<Hidden>(undefined)
+  // @ts-expect-error two type arguments need a callback
+  const explicitBoth: Promise<Hidden> = busy.then<Hidden, never>()
+  expect(await Promise.all([explicit, explicitNull, explicitUndefined, explicitBoth])).toHaveLength(
+    4,
+  )
+})
+
+test('then with a callback gives what the callbacks return', async () => {
+  const busy: AsyncResult<number, 'busy'> = AsyncResult.error('busy')
+  expectType<Promise<boolean>>()(
+    busy.then((result) => {
+      expectType<Result<number, 'busy'>>()(result, true)
+      return result.ok
+    }),
+    true,
+  )
+  expectType<Promise<number | string>>()(
+    busy.then(
+      async () => 1,
+      () => 'thrown',
+    ),
+    true,
+  )
+  expectType<Promise<Result<number, 'busy'> | string>>()(
+    busy.then(undefined, () => 'thrown'),
+    true,
+  )
+  expect(await busy.then(null, () => 'thrown')).toEqual(Result.error('busy'))
+
+  const literal: Promise<'a' | 'b'> = busy.then(() => 'a')
+  const field: Promise<{ status: 'a' | 'b' }> = busy.then(() => ({ status: 'a' }))
+  const tuple: Promise<[number, string]> = busy.then((result) => [result.ok ? 1 : 2, 'x'])
+  expect(await Promise.all([literal, field, tuple])).toEqual(['a', { status: 'a' }, [2, 'x']])
+})
+
+test('an async result can be used like a promise of its result', async () => {
+  type Expected = Result<number, 'busy'>
+  const busy: AsyncResult<number, 'busy'> = AsyncResult.error('busy')
+  const text = AsyncResult.ok('x')
+
+  expectType<Expected>()(await busy, true)
+  expectType<Awaited<typeof busy>>()(await busy, true)
+  expectType<[Expected, Result<string, never>]>()(await Promise.all([busy, text]), true)
+  expectType<Array<Expected>>()(await Promise.all([busy].map((result) => result)), true)
+  expectType<Expected>()(await Promise.race([busy]), true)
+  expectType<Expected>()(await Promise.resolve(busy), true)
+
+  const like: PromiseLike<Expected> = busy
+  const returned = async () => busy
+  const declared = async (): Promise<Expected> => busy
+  expectType<Promise<Expected>>()(returned(), true)
+  // @ts-expect-error busy is declared
+  const hidden: PromiseLike<Result<number, never>> = busy
+  // @ts-expect-error busy is declared
+  const hiddenReturn = async (): Promise<Result<number, never>> => busy
+  expect(await Promise.all([like, returned(), declared(), hidden, hiddenReturn()])).toEqual(
+    Array.from({ length: 5 }, () => Result.error('busy')),
+  )
+})
+
+test('a promise in a generic callback is awaited in the type', async () => {
+  function replace<E>(error: E) {
+    return AsyncResult.error('busy').mapError(() => error)
+  }
+  const replaced = replace(Promise.resolve(new CancelInterruption()))
+  expectType<AsyncResult<never, CancelInterruption>>()(replaced, true)
+  // @ts-expect-error the awaited failure is an interruption
+  expect(await replaced.or(3)).toBe(3)
+
+  function put<V>(value: V) {
+    return AsyncResult.ok('x').map(() => value)
+  }
+  expectType<AsyncResult<number, never>>()(put(Promise.resolve(1)), true)
+  expect(await put(Promise.resolve(1))).toEqual(Result.ok(1))
+
+  function load<V>(value: V) {
+    return AsyncResult.attempt(
+      () => value,
+      () => undefined,
+    )
+  }
+  expectType<AsyncResult<number, never>>()(load(Promise.resolve(1)), true)
+  expect(await load(Promise.resolve(1))).toEqual(Result.ok(1))
+})
+
+test('Result.attempt refuses an async function behind explicit type arguments', () => {
+  function neverCalled(typed: () => void, opaque: () => unknown) {
+    const none = () => undefined
+    // @ts-expect-error a rejection would be missed
+    Result.attempt<unknown, never>(async () => 1, none)
+    // @ts-expect-error a rejection would be missed
+    Result.attempt<void, never>(async () => {}, none)
+    expectType<Result<void, never>>()(Result.attempt(typed, none), true)
+    expectType<Result<void, never>>()(Result.attempt<void, never>(typed, none), true)
+    expectType<Result<void, never>>()(
+      Result.attempt<void, never>(() => {}, none),
+      true,
+    )
+    expectType<Result<unknown, never>>()(Result.attempt(opaque, none), true)
+    expectType<Result<unknown, never>>()(
+      Result.attempt<unknown, never>(() => new Map(), none),
+      true,
+    )
+    expectType<Result<number, 'x'>>()(
+      Result.attempt<number, 'x'>(
+        () => 1,
+        () => 'x',
+      ),
+      true,
+    )
+  }
+  expect(neverCalled).toBeTypeOf('function')
 })

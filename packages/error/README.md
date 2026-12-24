@@ -47,6 +47,7 @@ Errors.match(error, 'VERSION_STALE') // error
 isPublicError(error) // false
 ```
 
+The option must reach the constructor of `CodedError` itself. A class between must accept it and pass it on.
 The option cannot make an error public. Only the registry can.
 
 ## Check errors

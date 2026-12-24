@@ -60,6 +60,7 @@ async function loadAll(reads: Array<() => Promise<Doc>>): Promise<Array<Result<D
 ### Rules
 
 - The rules of `reference/result.md` for `or`, for declared return types and for failure types also apply here.
+- The `match` callback of `AsyncResult.attempt` must be synchronous, unlike the callbacks of `map`, `andThen`, `mapError` and `recover`. An async one does not compile. In a generic wrapper, give it the return type `Synchronous<E> | undefined`.
 - `AsyncResult.attempt` starts `fn` without waiting for an `await`. `fn` runs in a microtask, so not before the current code gives up control.
 - With `lazy: true`, `map`, `andThen`, `mapError` and `recover` do nothing until someone awaits their result. `or` and `orThrow` return a promise, so they start the work. An `Execution` is lazy in this way.
 

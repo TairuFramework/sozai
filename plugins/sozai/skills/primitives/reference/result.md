@@ -25,7 +25,7 @@ Unexpected errors are thrown, and no method catches them.
 | `.orThrow()`                   | method   | The value, or throw the error. Compiles only if every failure is an `Error`                          |
 | `.toOption()`                  | method   | An `Option` of the value                                                                             |
 | `OKResult`, `ErrorResult`      | class    | The two sides of the union. Create them with `Result.ok` and `Result.error`                          |
-| `Synchronous`, `Uninterrupted` | type     | The checks behind `Result.attempt`, `or` and `toOption`                                              |
+| `Synchronous`, `Uninterrupted` | type     | The checks behind `attempt`, `or` and `toOption`                                                     |
 
 ### Example
 

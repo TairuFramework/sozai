@@ -1,9 +1,9 @@
 # state -- typed state machines for closure-held state
 
-**Status:** complete (`createMachine`; `createStore` follows separately)
+**Status:** complete
 **Date:** 2026-12-24
 **Packages:** `@sozai/state` (new, 0.1.0), `@sozai/event` (patch)
-**Follow-on:** [createStore](../next/2026-12-24-state-store.md)
+**Follow-on:** [createStore](2026-12-24-state-store.complete.md)
 
 ## Why
 

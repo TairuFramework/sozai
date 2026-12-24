@@ -1,8 +1,8 @@
-import { AbortInterruption, type Interruption } from '@sozai/async'
+import { AbortInterruption, type Interruption, type TimeoutInterruption } from '@sozai/async'
 import { defineErrors, type RegistryError } from '@sozai/error'
 import { expect, test } from 'vitest'
 
-import { AsyncResult, type ErrorResult, type OKResult, Result } from '../src/index.js'
+import { AsyncResult, ErrorResult, OKResult, type Option, Result } from '../src/index.js'
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
@@ -303,4 +303,126 @@ test('Result.is does not claim the types of the result', () => {
   const value: unknown = Result.ok(1)
   if (!Result.is(value)) throw new Error('Expected a result')
   expectType<OKResult<unknown> | ErrorResult<unknown>>()(value, true)
+})
+
+test('instanceof leaves the value and the error unknown', () => {
+  function neverCalled(value: unknown, result: Result<number, 'gone'>) {
+    if (value instanceof OKResult) {
+      expectType<OKResult<unknown>>()(value, true)
+      // @ts-expect-error the value is unknown
+      const wrong: number = value.value
+      return wrong
+    }
+    if (value instanceof ErrorResult) {
+      expectType<ErrorResult<unknown>>()(value, true)
+      // @ts-expect-error the error is unknown
+      const wrong: string = value.error
+      return wrong
+    }
+    if (value instanceof AsyncResult) {
+      expectType<AsyncResult<unknown, unknown>>()(value, true)
+      // @ts-expect-error the failure may be an interruption
+      value.or(3)
+    }
+    if (result instanceof OKResult) {
+      expectType<OKResult<number>>()(result, true)
+    }
+  }
+  expect(neverCalled).toBeTypeOf('function')
+})
+
+test('the classes keep their names and accept type arguments', () => {
+  expect([OKResult.name, ErrorResult.name, AsyncResult.name]).toEqual([
+    'OKResult',
+    'ErrorResult',
+    'AsyncResult',
+  ])
+
+  class Task<V> extends AsyncResult<V, 'gone' | Interruption> {}
+  const task = new Task<number>(Promise.resolve(Result.ok(1)))
+  const wider: AsyncResult<unknown, 'gone' | 'late' | Interruption> = task
+  expect(wider).toBeInstanceOf(AsyncResult)
+})
+
+test('or refuses a type that only one interruption class fits', () => {
+  function neverCalled(
+    timeout: Result<number, { name: 'TimeoutInterruption' }>,
+    abort: Result<number, { name: 'AbortInterruption' }>,
+    cancel: Result<number, { name: 'CancelInterruption' }>,
+    dispose: Result<number, { name: 'DisposeInterruption' }>,
+    subclass: Result<number, TimeoutInterruption | 'gone'>,
+    other: Result<number, { name: 'NotFound' }>,
+  ) {
+    // @ts-expect-error a TimeoutInterruption fits
+    timeout.or(3)
+    // @ts-expect-error an AbortInterruption fits
+    abort.or(3)
+    // @ts-expect-error a CancelInterruption fits
+    cancel.or(3)
+    // @ts-expect-error a DisposeInterruption fits
+    dispose.or(3)
+    // @ts-expect-error a TimeoutInterruption is declared
+    subclass.or(3)
+    return other.or(3)
+  }
+  expect(neverCalled).toBeTypeOf('function')
+})
+
+test('toOption needs failures that cannot hold an interruption', () => {
+  expectType<Option<number>>()(numberOr('gone').toOption(), true)
+  expectType<Option<number>>()(numberOr(StoreErrors.create('GONE')).toOption(), true)
+  expectType<Option<number>>()(Result.ok(1).toOption(), true)
+  expectType<Option<never>>()(Result.error('gone').toOption(), true)
+
+  function neverCalled<E>(
+    error: Result<number, Error>,
+    unknown: Result<number, unknown>,
+    interruption: Result<number, Interruption | 'gone'>,
+    timeout: Result<number, TimeoutInterruption>,
+    parameter: Result<number, E>,
+  ) {
+    // @ts-expect-error an Error may be an interruption
+    error.toOption()
+    // @ts-expect-error unknown may be an interruption
+    unknown.toOption()
+    // @ts-expect-error an interruption is declared
+    interruption.toOption()
+    // @ts-expect-error a TimeoutInterruption is declared
+    timeout.toOption()
+    // @ts-expect-error a type parameter may be an interruption
+    parameter.toOption()
+  }
+  expect(neverCalled).toBeTypeOf('function')
+})
+
+test('a match that never matches declares no failure', () => {
+  const none = () => undefined
+  expectType<Result<number, never>>()(
+    Result.attempt(() => 1, none),
+    true,
+  )
+  expectType<AsyncResult<number, never>>()(
+    AsyncResult.attempt(() => 1, none),
+    true,
+  )
+})
+
+test('match may take its failures from the expected type', () => {
+  function attemptAll<E>(match: (cause: unknown) => E | undefined) {
+    const sync: Result<number, E> = Result.attempt(() => 1, match)
+    const async: AsyncResult<number, E> = AsyncResult.attempt(() => 1, match)
+    return { sync, async }
+  }
+  expect(attemptAll(() => 'gone').sync).toEqual(Result.ok(1))
+
+  const sync: Result<number, { reason: 'gone' }> = Result.attempt(
+    () => 1,
+    (cause) => (cause ? { reason: 'gone' } : undefined),
+  )
+  const async: AsyncResult<number, { reason: 'gone' }> = AsyncResult.attempt(
+    () => 1,
+    (cause) => (cause ? { reason: 'gone' } : undefined),
+  )
+  expect(sync.ok).toBe(true)
+  expect(async).toBeInstanceOf(AsyncResult)
 })

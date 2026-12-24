@@ -377,6 +377,39 @@ describe('eager and lazy results', () => {
     expect(calls).toEqual(['run', 'mapError', 'recover'])
   })
 
+  test('a lazy source that rejects runs once, however often it is awaited', async () => {
+    const thrown = new Error('bug')
+    let runs = 0
+    const task = new Task<number, 'gone'>(async () => {
+      runs++
+      throw thrown
+    })
+    const derived = task.map((value) => value + 1)
+    expect(await rejectionOf(task)).toBe(thrown)
+    expect(await rejectionOf(task)).toBe(thrown)
+    expect(await rejectionOf(derived)).toBe(thrown)
+    expect(await rejectionOf(derived)).toBe(thrown)
+    expect(runs).toBe(1)
+  })
+
+  test('a derived lazy result that is never awaited leaves no unhandled rejection', async () => {
+    const unhandled: Array<unknown> = []
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason)
+    }
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      const thrown = new Error('bug')
+      const task = new Task<number, 'gone'>(() => Promise.reject(thrown))
+      task.map((value) => value + 1).recover(() => Result.ok(0))
+      expect(await rejectionOf(task)).toBe(thrown)
+      await flush()
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
+  })
+
   test.each([
     ['or', (task: Task<number, never>) => task.or(0)],
     ['orThrow', (task: Task<number, never>) => task.orThrow()],

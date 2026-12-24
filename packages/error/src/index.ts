@@ -3,6 +3,7 @@ export {
   CodedError,
   type CodedErrorParams,
   type ErrorData,
+  type IssuedParams,
   isLocalError,
   isPublicError,
 } from './codedError.js'

@@ -28,8 +28,9 @@ Declare expected failures in types, and check that callers handle them.
 - **Breaking:** `or` does not compile if the failure may be an `Interruption`, or is `Error`, `unknown` or a type parameter. Use `recover`.
 - Add `andThen`, `recover`, `orThrow`, `toOption`, `Result.attempt` and `AsyncResult.attempt`.
 - Remove `isOK()` and `isError()`. Use `ok`.
-- Remove `optional`. Use `toOption()`, after `await` for an `AsyncResult`.
+- Remove `optional`. Use `toOption()`, after `await` for an `AsyncResult`. It does not compile for the same failures as `or`.
 - Remove `orNull` of `Result` and `AsyncResult`. Use `or(null)`. `Option` keeps `orNull`.
+- Where `optional` or `orNull` was used with a failure that may be an `Interruption` or is `Error`, use `recover(() => Result.ok(null))` instead.
 - Remove `value` of `AsyncResult`. Use `orThrow()`.
 - Remove `Result.from` and `Result.toError`. Use `Result.ok`, `Result.error` or `Result.attempt`.
 - Remove `AsyncResult.from` and `AsyncResult.resolve`. Use `AsyncResult.attempt`.
@@ -43,9 +44,12 @@ Declare expected failures in types, and check that callers handle them.
 - **Breaking:** an execution rejects with an error that a step, `cleanup`, or a callback of `next`, `ifOK` or `ifError` throws.
 - **Breaking:** an abort with a reason that is not an `Interruption` gives an `AbortInterruption` with that reason as its `cause`.
 - **Breaking:** the `signal` of a step object covers only that step.
+- **Breaking:** `timeout: 0` interrupts before the step starts. It meant no timeout before. Use `undefined` for no timeout.
+- **Breaking:** `cleanup` runs once, when its own step settles.
+- **Breaking:** a step object that declares fewer failures is refused where more are declared. Declare it as `ExecuteContext<V, E>` with all the failures.
 - **Breaking:** `map` and `mapError` stay lazy, and `or` does not compile on an execution.
 - Fix the `timeout` of the constructor to cover the whole chain, not only the first step.
 - Add `retry` to step objects, and `retryByCategory`.
 - Remove `generate()`. Iterate over the execution with `for await`.
-- Remove `value`, `optional` and `orNull`. Use `orThrow()`, or await the execution and check `ok`.
+- Remove `value`, `optional` and `orNull`. Use `orThrow()` or `recover(() => Result.ok(null))`, or await the execution and check `ok`.
 - Remove the type `ExecutionResult`.

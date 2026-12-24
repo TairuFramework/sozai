@@ -30,8 +30,7 @@ Use `@sozai/result` when:
 - A value may be absent, such as `Map.get` or nullable config → `Option`, `reference/result-option.md`
 - An async operation can fail in expected ways → `AsyncResult`, `reference/result-async.md`
 
-Keep throwing for bugs and unexpected failures, out of a transaction callback, and from an RPC handler.
-For I/O that needs a retry, a timeout or cancellation, use `@sozai/execution` → `/sozai:dataflow`
+For I/O that needs a retry, a timeout or cancellation, and for when to keep throwing → `/sozai:dataflow`
 
 Use `@sozai/patch` when diffing two JSON-serialisable objects or replaying a stored set of
 operations onto one - optimistic state updates, event-sourcing deltas, syncing state across

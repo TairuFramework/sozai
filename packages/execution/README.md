@@ -49,6 +49,7 @@ The result is a `Result<V, E | Interruption>`, because any execution can be abor
 An error that a step throws is unexpected: the execution rejects with it, and later steps do not run.
 
 An `Execution` is an `AsyncResult`, so it also has `map`, `andThen`, `mapError`, `recover` and `orThrow`.
+`orThrow` compiles only if every declared failure is an `Error`.
 `or` does not compile on it, because it would hide an interruption.
 If a failure does not matter, say so with `recover`, and await it:
 
@@ -124,4 +125,4 @@ Do not retry a single step inside a transaction. Repeat the whole transaction, f
 
 - [The execution reference](../../plugins/sozai/skills/dataflow/reference/execution.md) describes all exports. [Outcomes](../../plugins/sozai/skills/dataflow/reference/execution-outcomes.md) covers errors, timeouts and cancellation, and [retry](../../plugins/sozai/skills/dataflow/reference/execution-retry.md) covers the retry rules. They are part of the `sozai:dataflow` skill.
 - [The `@sozai/result` README](../result/README.md) says when to use a `Result`, an `Execution` or a thrown error.
-- Do not subclass `Execution` in another package. Lint checks recognise it by class name and package.
+- Do not subclass `Execution` in another package.

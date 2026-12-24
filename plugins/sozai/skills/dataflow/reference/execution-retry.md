@@ -32,21 +32,40 @@ function loadDoc(execute: ExecuteFn<Doc, 'busy' | 'denied'>): Execution<Doc, 'bu
 ```
 
 - `retryable` returns `true`, `false` or `{ afterMs }`. It must decide about every declared failure, so a new one does not compile until someone decides.
+- `{ afterMs }` retries after at least that delay. It can only lengthen the delay of the policy, also beyond `maxMs`.
 - `retryable` also gets a `TimeoutInterruption` for a timed-out attempt. That attempt may have run. Return `false` if the operation is not safe to repeat.
 - Each attempt calls `execute` again with its own signal.
 - A thrown error and a returned interruption are never retried.
 - `onRetry` is called with `{ attempt, delayMs, error }` after a failed attempt, before the delay of the next one.
 
+## Policy
+
+| Field                 | Description                                                                                                                                        |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `maxAttempts`         | The number of attempts, from 1 to 100. It includes the first one                                                                                   |
+| `attemptTimeoutMs?`   | The time limit of each attempt                                                                                                                     |
+| `totalTimeoutMs?`     | The time limit of all attempts and the delays between them                                                                                         |
+| `backoff?`            | The delay before each new attempt. Without it there is no delay                                                                                    |
+| `backoff.initialMs`   | The delay after the first attempt                                                                                                                  |
+| `backoff.multiplier?` | The growth of the delay after each further attempt, at least 1. Default: 2                                                                         |
+| `backoff.maxMs?`      | The longest delay of the backoff. Default: 2,147,483,647, the longest delay of a timer                                                             |
+| `backoff.jitter?`     | `true` for a random delay between 0 and the full one, or `{ ratio }`, from 0 to 1, to lengthen or shorten it by up to that share. Default: `false` |
+
+All times are whole milliseconds. With an invalid policy, the execution rejects with a `RangeError` and runs no attempt.
+
 ## How a retry ends
 
-| Event                                           | Result                                                                                               |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `retryable` returns `false`                     | The failure, or the `TimeoutInterruption` of the attempt                                             |
-| The attempts run out and the last one failed    | That failure, not wrapped                                                                            |
-| The attempts run out and the last one timed out | A `TimeoutInterruption` with a `RetryExhaustedError` as `cause`, whose `reason` is `'attempts'`      |
-| The total time of the policy runs out           | A `TimeoutInterruption` with a `RetryExhaustedError` as `cause`, whose `reason` is `'total_timeout'` |
+| Event                                                                   | Result                                                                                               |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `retryable` returns `false`                                             | The failure, or the `TimeoutInterruption` of the attempt                                             |
+| The attempts run out and the last one failed                            | That failure, not wrapped                                                                            |
+| The attempts run out and the last one timed out                         | A `TimeoutInterruption` with a `RetryExhaustedError` as `cause`, whose `reason` is `'attempts'`      |
+| The total time of the policy runs out, or the next delay would reach it | A `TimeoutInterruption` with a `RetryExhaustedError` as `cause`, whose `reason` is `'total_timeout'` |
 
-The `cause` of the `RetryExhaustedError` is the last failure, or a `TimeoutInterruption` if no attempt failed before.
+The retry does not wait for a delay that would reach the total time. It ends at once.
+
+The `cause` of the `RetryExhaustedError` is the last error that `retryable` received: a declared failure, or the `TimeoutInterruption` of an attempt.
+If `retryable` received none, the `cause` is the `TimeoutInterruption` of the total time. With `totalTimeoutMs: 0`, no attempt runs and there is no `cause`.
 `isTimedOut` stays `false` when an attempt timeout or the total time of the policy ends the execution.
 
 ## Step objects and their failures

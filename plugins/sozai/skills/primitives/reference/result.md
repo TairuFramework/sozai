@@ -88,7 +88,7 @@ It cannot refuse an async function that is already typed `() => void`. Use `Asyn
 - Return a failure from a function with another value type unchanged: `if (!loaded.ok) return loaded`.
 - A `Result` with a literal reason can be assigned to `{ ok: true; value: V } | { ok: false; error: E }` before sending. A coded error does not survive JSON: convert it with `toErrorObject` first.
 - Nothing reports `if (result.ok)` without a failure branch. Handle the failure, or say that it does not matter.
-- Do not subclass `OKResult`, `ErrorResult`, `AsyncResult` or `Execution` in another package. Lint checks recognise them by class name and package.
+- Do not subclass `OKResult`, `ErrorResult`, `AsyncResult` or `Execution` in another package.
 - `Result.is` and `instanceof` do not recognise a result from another copy of the package. Reading `ok`, `value` and `error` still works.
 
 See the `sozai:dataflow` skill, `reference/execution-outcomes.md`, for when to use a `Result`, an `Execution` or a thrown error.

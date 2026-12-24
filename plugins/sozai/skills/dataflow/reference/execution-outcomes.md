@@ -40,7 +40,7 @@ await execution.recover(() => Result.ok(undefined)) // Result<string | undefined
 - `signal` and `timeout` in a step object cover only that step, with all its attempts.
 - `timeout: 0` interrupts before the step starts. `undefined` means no timeout.
 - A step added after the deadline of the chain does not start. A later step cannot recover from a chain timeout: use `recover` on the last execution.
-- Aborting one of two next steps also aborts the execution before them, if it still runs. The other step is then interrupted too.
+- Aborting one of two next steps also aborts the execution before them, if it still runs. The other step then receives the interruption: an `ifOK` does not run, but an `ifError` or `next` can handle it and succeed.
 - `abort` after the end does nothing.
 - `isAborted`, `isTimedOut` and the other flags describe the signal, not the result. If the `signal` of the constructor aborts after the end, `isAborted` becomes `true` and the result stays.
 
@@ -61,8 +61,5 @@ Keep throwing, with `orThrow()` at the edge:
 - to a caller that only sees thrown errors, such as `retry()` from `@sozai/async` or `withSpan` from `@sozai/otel`;
 - from an RPC handler, which sends errors by throwing.
 
-### State changed before an `await`
-
-An `Execution` still rejects for an unexpected error, so code that only checks `result.ok` skips everything after the `await`.
-Restore state that you changed before the `await` with `try`/`finally`, or with a `catch` that throws again.
-The `sozai:primitives` skill, `reference/result-async.md`, has an example.
+If you change state before you await an `Execution`, restore it when the execution rejects.
+The `sozai:primitives` skill, `reference/result-async.md`, shows how.

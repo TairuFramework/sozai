@@ -98,6 +98,5 @@ An `Execution` adds 1 to 2 µs. That does not matter next to I/O, but do not use
 
 ## Limits
 
-- Nothing reports `if (result.ok)` without a failure branch. Handle the failure, or say that it does not matter.
-- Do not subclass `OKResult`, `ErrorResult`, `AsyncResult` or `Execution` in another package. Lint checks recognise them by class name and package.
-- `Result.is` and `instanceof` do not recognise a result from another copy of the package. Reading `ok`, `value` and `error` still works.
+- Do not subclass `Execution` in another package.
+- The `sozai:primitives` skill, `reference/result.md`, lists the rules for every `Result`.

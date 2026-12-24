@@ -163,7 +163,7 @@ The `catch` must not turn the unexpected error into a declared failure.
 ## Limits
 
 - Nothing reports `if (result.ok)` without a failure branch. Handle the failure, or say that it does not matter.
-- Do not subclass `OKResult`, `ErrorResult`, `AsyncResult` or `Execution` in another package. Lint checks recognise them by class name and package.
+- Do not subclass `OKResult`, `ErrorResult`, `AsyncResult` or `Execution` in another package.
 - `Result.is` and `instanceof` do not recognise a result from another copy of the package. Reading `ok`, `value` and `error` still works.
 
 See [the Result reference](../../plugins/sozai/skills/primitives/reference/result.md) and [the AsyncResult reference](../../plugins/sozai/skills/primitives/reference/result-async.md) for all exports.

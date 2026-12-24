@@ -70,8 +70,8 @@ function load(read: () => Promise<string>): AsyncResult<string, StoreError> {
 
 The second function returns the failure, or `undefined` for an error that it does not recognise.
 `attempt` throws an unrecognised error again, unchanged. An `AsyncResult` then rejects.
-The second function must be synchronous, also for `AsyncResult.attempt`, unlike the callbacks of `map`, `andThen`, `mapError` and `recover` of an `AsyncResult`. An async one does not compile.
-In a generic wrapper, give it the return type `Synchronous<E> | undefined`.
+The second function must be synchronous, also for `AsyncResult.attempt`, unlike the callbacks of `map`, `andThen`, `mapError` and `recover` of an `AsyncResult`. An async one does not compile. If its return type hides the promise, such as `void` or `unknown`, `attempt` throws a `TypeError` with the original error as its `cause`.
+In a generic wrapper, give it the return type `Synchronous<E> | undefined`, and do not pass type arguments to `attempt`.
 To accept every error, return a value that is never `undefined`, such as `(cause) => ({ cause })`.
 
 Use `Result.attempt` for a synchronous function and `AsyncResult.attempt` for an async one.

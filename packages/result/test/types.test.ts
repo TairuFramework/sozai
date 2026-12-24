@@ -100,6 +100,18 @@ test('a failure must be declared', () => {
   expect(undeclaredSync.ok).toBe(false)
 })
 
+test('explicit type arguments cannot hide a failure', () => {
+  function neverCalled(interrupted: Result<number, Interruption>) {
+    // @ts-expect-error denied is not declared
+    Result.ok(1).andThen<unknown>(() => Result.error('denied'))
+    // @ts-expect-error denied is not declared
+    AsyncResult.ok(1).andThen<unknown>(() => Result.error('denied'))
+    // @ts-expect-error the result may hold an interruption
+    interrupted.or<number, never, number>(3)
+  }
+  expect(neverCalled).toBeTypeOf('function')
+})
+
 test('map keeps a returned result as the value', () => {
   expectType<Result<ErrorResult<'x'>, never>>()(
     Result.ok(1).map(() => Result.error('x')),

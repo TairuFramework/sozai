@@ -1,77 +1,103 @@
 # @sozai/execution
 
-Chainable, cancellable async execution with structured result handling. `Execution<V, E>` extends `AsyncResult<V, E | Interruption>` and implements `AbortController`, `AsyncDisposable`, and `AsyncIterable` (so `for await` over an `Execution` works the same as `.generate()`).
+Sibling references: `reference/execution-outcomes.md` (results, timeouts and when to use it), `reference/execution-retry.md` (retry).
+
+Lazy, cancellable async steps with declared failures, timeouts and typed retries. `Execution<V, E>` extends `AsyncResult<V, E | Interruption>` and implements `AbortController`, `AsyncDisposable`, and `AsyncIterable`.
+
+An `Execution` is a step or a chain of steps:
+
+- It does nothing until someone awaits it or calls `.execute()`.
+- It runs once and shares its result, however often it is awaited.
+- It can be cancelled and given a timeout.
 
 ## Exports
 
-| Export            | Kind  | Description                                                                                                                                                                                                |
-| ----------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Execution`       | class | Core class — wraps an executable, exposes chain/abort/cancel/iterate APIs. Constructor: `new Execution(executable, { signal?, timeout? })`; the optional context bounds the whole chain, not just one step |
-| `Executable`      | type  | `ExecuteFn \| ExecuteContext \| PromiseLike<ExecuteFn> \| PromiseLike<ExecuteContext>` — anything `Execution` can run                                                                                      |
-| `ExecuteContext`  | type  | `{ execute, cleanup?, signal?, timeout? }` — the fully-resolved form of an executable                                                                                                                      |
-| `ExecutionResult` | type  | Union of `V`, `Promise<V>`, `Result<V, E \| Interruption>`, or `AsyncResult<…>`                                                                                                                            |
-| `ExecuteFn`       | type  | `(signal: AbortSignal) => ExecutionResult<V, E>`                                                                                                                                                           |
-| `NextFn`          | type  | `(result: Result<V, …>) => Executable<…> \| null` — produces the next step in a chain                                                                                                                      |
+| Export                                                      | Kind     | Description                                                                           |
+| ----------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------- |
+| `Execution`                                                 | class    | `new Execution(executable, { signal?, timeout? })`. The options cover the whole chain |
+| `ExecutionOptions`                                          | type     | `{ signal?, timeout? }`                                                               |
+| `Executable`                                                | type     | An `ExecuteFn`, an `ExecuteContext`, or a promise of one                              |
+| `ExecuteFn`                                                 | type     | `(signal: AbortSignal) => Result<V, E \| Interruption>`, or a promise of that result  |
+| `ExecuteContext`                                            | type     | A step object: `{ execute, cleanup?, signal?, timeout?, retry? }`                     |
+| `NextFn`                                                    | type     | `(result: Result<V, E \| Interruption>) => Executable<OutV, OutE> \| null`            |
+| `ExecutionRetry`                                            | type     | `{ policy, retryable, onRetry? }`                                                     |
+| `retryByCategory`                                           | function | Build a `retryable` from one decision per error category                              |
+| `CategoryDecisions`, `CategoryDecision`, `DecisionByOrigin` | type     | The argument of `retryByCategory` and its parts                                       |
 
-Construction is lazy: nothing runs until the `Execution` is awaited or `.execute()` is called,
-even after chaining `.next()` / `.ifOK()` / `.ifError()`.
+The package also exports the types that its signatures use, such as `Result`, `Interruption` and `RetryPolicy`.
+Import the classes themselves from `@sozai/result` and `@sozai/async`, for example for `instanceof Interruption`.
 
 ## Methods and properties on `Execution<V, E>`
 
-| Member           | Kind   | Description                                                                                                                                                      |
-| ---------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `next(fn)`       | method | Chain: run `fn` with the current result; skip if `fn` returns `null`                                                                                             |
-| `ifOK(fn)`       | method | Chain only when the result is OK (successful)                                                                                                                    |
-| `ifError(fn)`    | method | Chain only when the result is an error or interruption                                                                                                           |
-| `execute()`      | method | Trigger and await execution; returns `Promise<Result<V, E \| Interruption>>`                                                                                     |
-| `generate()`     | method | Return an `AsyncGenerator<Result<V, E \| Interruption>>` that yields a `Result` for each step of the chain (contrast `.value`, which unwraps the final OK value) |
-| `abort(reason?)` | method | Abort the execution (and all previous in chain) with an optional reason                                                                                          |
-| `cancel(cause?)` | method | Abort with a `CancelInterruption`                                                                                                                                |
-| `isAborted`      | getter | `true` if the signal has been aborted                                                                                                                            |
-| `isInterrupted`  | getter | `true` if aborted with any `Interruption`                                                                                                                        |
-| `isCanceled`     | getter | `true` if aborted with a `CancelInterruption`                                                                                                                    |
-| `isDisposed`     | getter | `true` if aborted with a `DisposeInterruption`                                                                                                                   |
-| `isTimedOut`     | getter | `true` if aborted with a `TimeoutInterruption`                                                                                                                   |
-| `signal`         | getter | The active `AbortSignal` for this execution                                                                                                                      |
-| `value`          | getter | `Promise<V>` — unwraps the OK value; rejects on error                                                                                                            |
-| `optional`       | getter | `Promise<Option<V>>`                                                                                                                                             |
-| `orNull`         | getter | `Promise<V \| null>`                                                                                                                                             |
-| `or(default)`    | method | `Promise<V>` — returns `default` on error                                                                                                                        |
+| Member                                  | Kind     | Description                                                                                    |
+| --------------------------------------- | -------- | ---------------------------------------------------------------------------------------------- |
+| `next(fn)`                              | method   | Add a step. `fn` gets the current result and returns the step, or `null` to keep the result    |
+| `ifOK(fn)`                              | method   | Add a step that runs only after a success                                                      |
+| `ifError(fn)`                           | method   | Add a step that runs only after a failure or an interruption                                   |
+| `execute()`                             | method   | Start it and return `Promise<Result<V, E \| Interruption>>`                                    |
+| `for await (… of execution)`            | iterator | Yield the result of each step that ran, as `Result<unknown, unknown>`                          |
+| `map`, `andThen`, `mapError`, `recover` | method   | As on `AsyncResult`. They stay lazy and return an `AsyncResult`, not an `Execution`            |
+| `or(fallback)`                          | method   | Does not compile on an `Execution`, because it would hide an interruption. Use `recover` first |
+| `orThrow()`                             | method   | Start it and return a promise of the value. Compiles only if every failure is an `Error`       |
+| `abort(reason?)`                        | method   | Abort this execution and the ones before it in the chain                                       |
+| `cancel(cause?)`                        | method   | Abort with a `CancelInterruption`                                                              |
+| `signal`                                | getter   | The `AbortSignal` of this execution                                                            |
+| `isAborted`                             | getter   | `true` if the signal is aborted                                                                |
+| `isInterrupted`                         | getter   | `true` if it is aborted with any `Interruption`                                                |
+| `isCanceled`                            | getter   | `true` if it is aborted with a `CancelInterruption`                                            |
+| `isDisposed`                            | getter   | `true` if it is aborted with a `DisposeInterruption`                                           |
+| `isTimedOut`                            | getter   | `true` if it is aborted with a `TimeoutInterruption`                                           |
 
-## Example: chained execution with error handling and cancellation
+## Example: load with a fallback
 
 ```typescript
+import { Interruption } from '@sozai/async'
 import { Execution } from '@sozai/execution'
+import { AsyncResult, Result } from '@sozai/result'
 
-// Wrap an async operation
-const fetchUser = new Execution(async (signal) => {
-  const res = await fetch('/api/user/42', { signal })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  return res.json() as Promise<{ id: number; name: string }>
-})
+type User = { id: number; name: string }
+type LoadError = 'not-found' | 'unreachable'
 
-// Chain: if OK, fetch their posts
-const fetchPosts = fetchUser.ifOK((user) => async (signal) => {
-  const res = await fetch(`/api/user/${user.id}/posts`, { signal })
-  return res.json() as Promise<Array<{ title: string }>>
-})
+const cache = new Map<number, User>()
 
-// Handle errors
-const handled = fetchPosts.ifError((err) => {
-  console.error('failed:', err.message)
-  return null // no recovery step; propagate the error result
-})
+function loadUser(id: number): Execution<User, LoadError> {
+  const load = new Execution<User, LoadError>((signal) => {
+    return AsyncResult.attempt(
+      () => fetch(`/api/users/${id}`, { signal }),
+      (cause) => (cause instanceof TypeError ? 'unreachable' : undefined),
+    ).andThen(async (response): Promise<Result<User, LoadError>> => {
+      if (response.status === 404) return Result.error('not-found')
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      return Result.ok((await response.json()) as User)
+    })
+  })
 
-const result = await handled.execute()
-if (result.isOK()) {
-  console.log('posts:', result.value)
-} else {
-  console.error('error:', result.error.message)
+  return load.ifError((error) => {
+    const cached = cache.get(id)
+    return error === 'unreachable' && cached ? () => Result.ok(cached) : null
+  })
 }
 
-// Cancellation
-const long = new Execution(async (signal) => heavyWork(signal))
-long.cancel('user navigated away')
-console.log(long.isCanceled) // true
-console.log(long.isInterrupted) // true — CancelInterruption is an Interruption
+const result = await loadUser(42)
+if (result.ok) {
+  console.log(result.value.name)
+} else if (result.error instanceof Interruption) {
+  console.log('stopped by', result.error.name)
+} else {
+  console.log('failed with', result.error) // 'not-found' or 'unreachable'
+}
 ```
+
+## Three traps
+
+- An `Execution` that nobody awaits never runs. Do not return one from a function whose callers may ignore the result, such as a fire-and-forget write. `void execution.recover(…)` does not run it either.
+- An `async` function that returns an `Execution` runs it, because the function awaits it. To keep it lazy, return it from a plain function.
+- An abort or a timeout ends the wait at once, even if the step ignores its signal and still runs. Do not use an `Execution` where the caller must wait for the work to end, or must learn whether it was sent.
+
+An `Execution` adds 1 to 2 µs. That does not matter next to I/O, but do not use one in a hot loop.
+
+## Limits
+
+- Nothing reports `if (result.ok)` without a failure branch. Handle the failure, or say that it does not matter.
+- Do not subclass `OKResult`, `ErrorResult`, `AsyncResult` or `Execution` in another package. Lint checks recognise them by class name and package.
+- `Result.is` and `instanceof` do not recognise a result from another copy of the package. Reading `ok`, `value` and `error` still works.

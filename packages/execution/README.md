@@ -1,44 +1,127 @@
 # @sozai/execution
 
-Chainable, cancellable async execution with structured error handling.
+Lazy, cancellable async steps with declared failures, timeouts and typed retries.
 
 ## Installation
 
 ```sh
-pnpm add @sozai/execution
+pnpm add @sozai/execution @sozai/result @sozai/async
 ```
 
 ## Usage
 
+An `Execution<V, E>` is a step or a chain of steps.
+It does nothing until someone awaits it. It runs once and shares its result, however often it is awaited.
+Each step gets an `AbortSignal` and returns a `Result`.
+
 ```ts
+import { Interruption } from '@sozai/async'
 import { Execution } from '@sozai/execution'
+import { AsyncResult, Result } from '@sozai/result'
 
-// Wrap an async operation; the signal enables cancellation
-const fetchUser = new Execution(async (signal) => {
-  const res = await fetch('/api/user/42', { signal })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  return res.json() as Promise<{ id: number; name: string }>
-})
+type User = { id: number; name: string }
+type LoadError = 'not-found' | 'unreachable'
 
-// Chain steps: run the next only when the previous succeeded
-const handled = fetchUser
-  .ifOK((user) => async (signal) => {
-    const res = await fetch(`/api/user/${user.id}/posts`, { signal })
-    return res.json() as Promise<Array<{ title: string }>>
+function loadUser(id: number): Execution<User, LoadError> {
+  return new Execution<User, LoadError>((signal) => {
+    return AsyncResult.attempt(
+      () => fetch(`/api/users/${id}`, { signal }),
+      (cause) => (cause instanceof TypeError ? 'unreachable' : undefined),
+    ).andThen(async (response): Promise<Result<User, LoadError>> => {
+      if (response.status === 404) return Result.error('not-found')
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      return Result.ok((await response.json()) as User)
+    })
   })
-  .ifError((err) => {
-    console.error('failed:', err.message)
-    return null // no recovery step; propagate the error result
-  })
-
-const result = await handled.execute()
-if (result.isOK()) {
-  console.log('posts:', result.value)
 }
 
-// Cancellation propagates across the whole chain
-handled.cancel('user navigated away')
-console.log(handled.isCanceled) // true
+const result = await loadUser(42)
+if (result.ok) {
+  console.log(result.value.name)
+} else if (result.error instanceof Interruption) {
+  console.log('stopped by', result.error.name)
+} else {
+  console.log('failed with', result.error) // 'not-found' or 'unreachable'
+}
 ```
 
-Also provides `next`, `generate`, `abort`, timeout/interruption introspection, and more — see [the execution reference](../../plugins/sozai/skills/dataflow/reference/execution.md) (part of the `sozai:dataflow` skill) for the full API.
+The result is a `Result<V, E | Interruption>`, because any execution can be aborted or time out.
+An error that a step throws is unexpected: the execution rejects with it, and later steps do not run.
+
+An `Execution` is an `AsyncResult`, so it also has `map`, `andThen`, `mapError`, `recover` and `orThrow`.
+`or` does not compile on it, because it would hide an interruption.
+If a failure does not matter, say so with `recover`, and await it:
+
+```ts
+import { Execution } from '@sozai/execution'
+import { Result } from '@sozai/result'
+
+const execution = new Execution<string, 'offline'>(() => Result.error('offline'))
+await execution.recover(() => Result.ok(undefined)) // Result<string | undefined, never>
+```
+
+## Chains, timeouts and cancellation
+
+```ts
+import { Execution } from '@sozai/execution'
+import { Result } from '@sozai/result'
+
+const greeting = new Execution<string, 'offline'>(() => Result.error('offline'), { timeout: 5000 })
+  // Runs only after a success
+  .ifOK((name) => () => Result.ok(`Hello ${name}`))
+  // Runs only after a failure or an interruption. `null` keeps the earlier result.
+  .ifError((error) => (error === 'offline' ? () => Result.ok('Hello') : null))
+
+const pending = greeting.execute()
+greeting.cancel('the user left')
+const cancelled = await pending // a failure with a CancelInterruption
+```
+
+`signal` and `timeout` in the second argument of the constructor cover the whole chain.
+`signal` and `timeout` in a step object, `{ execute, signal, timeout }`, cover only that step.
+
+## Retry
+
+A step object can carry a retry rule. `retryable` must decide about every declared failure and about a timed-out attempt:
+
+```ts
+import { TimeoutInterruption } from '@sozai/async'
+import { type ExecuteFn, Execution } from '@sozai/execution'
+
+type Doc = { title: string }
+
+function loadDoc(execute: ExecuteFn<Doc, 'busy' | 'denied'>): Execution<Doc, 'busy' | 'denied'> {
+  return new Execution<Doc, 'busy' | 'denied'>({
+    execute,
+    retry: {
+      policy: { maxAttempts: 4, attemptTimeoutMs: 5000, backoff: { initialMs: 250 } },
+      retryable: (error) => {
+        if (error instanceof TimeoutInterruption) return true
+        switch (error) {
+          case 'busy':
+            return true
+          case 'denied':
+            return false
+        }
+      },
+    },
+  })
+}
+```
+
+A timed-out attempt may have run. Return `false` for it if the operation is not safe to repeat.
+For coded errors, `retryByCategory` builds `retryable` from one decision per category.
+
+Do not retry a single step inside a transaction. Repeat the whole transaction, from outside its callback.
+
+## Three traps
+
+- An `Execution` that nobody awaits never runs. Do not return one from a function whose callers may ignore the result.
+- An `async` function that returns an `Execution` runs it. To keep it lazy, return it from a plain function.
+- An abort or a timeout ends the wait at once, even if the step ignores its signal and still runs. Do not use an `Execution` where the caller must wait for the work to end, or must learn whether it was sent.
+
+## More
+
+- [The execution reference](../../plugins/sozai/skills/dataflow/reference/execution.md) describes all exports. [Outcomes](../../plugins/sozai/skills/dataflow/reference/execution-outcomes.md) covers errors, timeouts and cancellation, and [retry](../../plugins/sozai/skills/dataflow/reference/execution-retry.md) covers the retry rules. They are part of the `sozai:dataflow` skill.
+- [The `@sozai/result` README](../result/README.md) says when to use a `Result`, an `Execution` or a thrown error.
+- Do not subclass `Execution` in another package. Lint checks recognise it by class name and package.

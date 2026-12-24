@@ -8,7 +8,8 @@ description: Use when working with Web Streams, async utilities, typed events, g
 
 Streaming, async, events, generators, and stateful flow — Web Streams creation and
 transformation, deferred promises and disposers, typed event emitters, typed state machines,
-async-generator workflows, emitter and stream adapters, and chainable cancellable execution.
+async-generator workflows, emitter and stream adapters, and lazy, cancellable execution with typed
+retries.
 
 ## Packages
 
@@ -19,7 +20,9 @@ async-generator workflows, emitter and stream adapters, and chainable cancellabl
 - **@sozai/flow** — async-generator workflow runner. → `reference/flow.md`
 - **@sozai/flow-graph** — independent JSON flow definitions with resumable state and retries. → `reference/flow-graph.md`
 - **@sozai/generator** — emitter/stream → async generator adapters. → `reference/generator.md`
-- **@sozai/execution** — chainable, cancellable async execution with `Result`. → `reference/execution.md`
+- **@sozai/execution** — lazy, cancellable async steps with declared failures, timeouts and typed retries. → `reference/execution.md`
+  - Outcomes, timeouts, and when to use a `Result`, an `Execution` or a thrown error. → `reference/execution-outcomes.md`
+  - Retry rules and `retryByCategory`. → `reference/execution-retry.md`
 
 ## Pick this when
 
@@ -35,11 +38,11 @@ async-generator workflows, emitter and stream adapters, and chainable cancellabl
 - Persisting an inspectable flow definition and resuming it in another process → `@sozai/flow-graph`
 - Consuming an event channel or `ReadableStream` with `for await`, or driving an `AsyncIterator`
   to completion with a callback → `@sozai/generator`
-- Chaining async steps with structured `Result` handling, a single abort/cancel/timeout control
-  across the sequence, and introspection of which interruption fired → `@sozai/execution`
+- Running I/O that has declared failures and needs a retry, a timeout or cancellation, or that may
+  not be needed at all → `@sozai/execution`
 
 ## Related
 
-- `/sozai:primitives` — `@sozai/execution` returns `Result`.
+- `/sozai:primitives` — the steps of `@sozai/execution` return a `Result`.
 - `/sozai:validation` — `@sozai/flow` builds on `@sozai/schema`.
 - `/sozai:observability` — `@sozai/event` depends on `@sozai/log`.

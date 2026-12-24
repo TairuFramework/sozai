@@ -1,0 +1,94 @@
+# @sozai/execution — retry
+
+Sibling references: `reference/execution.md` (exports and example), `reference/execution-outcomes.md` (results, timeouts and when to use it).
+
+A step object can carry a retry rule. The rule covers that step only.
+
+## Retry rule
+
+```typescript
+import { TimeoutInterruption } from '@sozai/async'
+import { type ExecuteFn, Execution } from '@sozai/execution'
+
+type Doc = { title: string }
+
+function loadDoc(execute: ExecuteFn<Doc, 'busy' | 'denied'>): Execution<Doc, 'busy' | 'denied'> {
+  return new Execution<Doc, 'busy' | 'denied'>({
+    execute,
+    retry: {
+      policy: { maxAttempts: 4, attemptTimeoutMs: 5000, backoff: { initialMs: 250 } },
+      retryable: (error) => {
+        if (error instanceof TimeoutInterruption) return true
+        switch (error) {
+          case 'busy':
+            return true
+          case 'denied':
+            return false
+        }
+      },
+    },
+  })
+}
+```
+
+- `retryable` returns `true`, `false` or `{ afterMs }`. It must decide about every declared failure, so a new one does not compile until someone decides.
+- `retryable` also gets a `TimeoutInterruption` for a timed-out attempt. That attempt may have run. Return `false` if the operation is not safe to repeat.
+- Each attempt calls `execute` again with its own signal.
+- A thrown error and a returned interruption are never retried.
+- `onRetry` is called with `{ attempt, delayMs, error }` after a failed attempt, before the delay of the next one.
+
+## How a retry ends
+
+| Event                                           | Result                                                                                               |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `retryable` returns `false`                     | The failure, or the `TimeoutInterruption` of the attempt                                             |
+| The attempts run out and the last one failed    | That failure, not wrapped                                                                            |
+| The attempts run out and the last one timed out | A `TimeoutInterruption` with a `RetryExhaustedError` as `cause`, whose `reason` is `'attempts'`      |
+| The total time of the policy runs out           | A `TimeoutInterruption` with a `RetryExhaustedError` as `cause`, whose `reason` is `'total_timeout'` |
+
+The `cause` of the `RetryExhaustedError` is the last failure, or a `TimeoutInterruption` if no attempt failed before.
+`isTimedOut` stays `false` when an attempt timeout or the total time of the policy ends the execution.
+
+## Step objects and their failures
+
+A step object is typed for its exact failures.
+If a callback returns one of two step objects that declare different failures, declare each one as `ExecuteContext<V, E>` with all the failures.
+
+## Retry by category
+
+```typescript
+import { defineErrors, type RegistryError } from '@sozai/error'
+import { type ExecuteFn, Execution, retryByCategory } from '@sozai/execution'
+
+const HubErrors = defineErrors('HB', {
+  RATE_LIMITED: 'limited',
+  UNREACHABLE: 'unavailable',
+  REPLY_LOST: 'outcomeUnknown',
+})
+type SendError = RegistryError<typeof HubErrors, 'RATE_LIMITED' | 'UNREACHABLE' | 'REPLY_LOST'>
+
+function send(execute: ExecuteFn<void, SendError>): Execution<void, SendError> {
+  return new Execution<void, SendError>({
+    execute,
+    retry: {
+      policy: { maxAttempts: 3, attemptTimeoutMs: 5000, backoff: { initialMs: 500 } },
+      retryable: retryByCategory({
+        limited: true,
+        unavailable: { local: true, received: false },
+        outcomeUnknown: false,
+        attemptTimeout: false,
+      }),
+    },
+  })
+}
+```
+
+- Every category that can occur in `E` needs a decision, and so does `attemptTimeout`. There are no defaults.
+- `unavailable` needs a decision for each origin, or `false`. A local error means that the call did not run. A received one is only the claim of the peer. Do not retry a call that is not safe to repeat on a received one.
+- The other categories may be split into `local` and `received` too.
+- A decision can be a function of the error. It gets only the errors of that category.
+- `retryByCategory` accepts only coded errors. Write a `switch` for literal reasons.
+
+The category describes only the call that failed.
+Inside a transaction, a busy database can give a local `unavailable`, but repeating that one step is wrong, and after a conflict it can never succeed.
+Repeat the whole transaction, from outside its callback.

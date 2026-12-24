@@ -1,0 +1,51 @@
+---
+"@sozai/async": patch
+"@sozai/error": patch
+"@sozai/execution": minor
+"@sozai/result": minor
+---
+
+Declare expected failures in types, and check that callers handle them.
+
+`@sozai/async`:
+
+- Each `Interruption` subclass has its own literal `name` type.
+
+`@sozai/error`:
+
+- `CodedError`, `CodedErrorParams` and `ErrorRegistry` carry the namespace in their types, and the two error types also carry the reason and category.
+- Add `RegistryError`, `IssuedParams`, `isLocalError`, and the registry methods `match` and `matchAny`.
+- `let error = new CodedError(…)` infers the literal reason. Annotate the variable to assign an error with another reason to it.
+- A function without a return type that returns `create(…)` now has that exact error as its type. Annotate it to keep a wider type.
+- An exported spread of `params(…)` needs a type annotation.
+- `typeof CodedError` no longer accepts a subclass.
+
+`@sozai/result`:
+
+- **Breaking:** `Result<V, E>` is a union of `OKResult<V>` and `ErrorResult<E>`. Check `ok` before reading `value` or `error`. `E` can have any type and has no default.
+- **Breaking:** methods no longer catch errors that a callback throws. Return `Result.error(…)` from `andThen` or `recover` for an expected failure.
+- **Breaking:** `map` keeps a returned `Result` as the value. Use `andThen` to continue with it. `mapError` keeps it as the failure. Use `recover` to continue with it.
+- **Breaking:** `or` does not compile if the failure may be an `Interruption`, or is `Error`, `unknown` or a type parameter. Use `recover`.
+- Add `andThen`, `recover`, `orThrow`, `toOption`, `Result.attempt` and `AsyncResult.attempt`.
+- Remove `isOK()` and `isError()`. Use `ok`.
+- Remove `optional`. Use `toOption()`, after `await` for an `AsyncResult`.
+- Remove `orNull` of `Result` and `AsyncResult`. Use `or(null)`. `Option` keeps `orNull`.
+- Remove `value` of `AsyncResult`. Use `orThrow()`.
+- Remove `Result.from` and `Result.toError`. Use `Result.ok`, `Result.error` or `Result.attempt`.
+- Remove `AsyncResult.from` and `AsyncResult.resolve`. Use `AsyncResult.attempt`.
+- Remove `AsyncResult.all`. Use `Promise.all` with an `AsyncResult` for each value.
+- Remove `AsyncResult.is`. Use `instanceof AsyncResult`.
+- Remove the type `MappedResult`.
+
+`@sozai/execution`:
+
+- **Breaking:** every step returns a `Result` or a promise of one, and declares its failures in `E`, which defaults to `never`.
+- **Breaking:** an execution rejects with an error that a step, `cleanup`, or a callback of `next`, `ifOK` or `ifError` throws.
+- **Breaking:** an abort with a reason that is not an `Interruption` gives an `AbortInterruption` with that reason as its `cause`.
+- **Breaking:** the `signal` of a step object covers only that step.
+- **Breaking:** `map` and `mapError` stay lazy, and `or` does not compile on an execution.
+- Fix the `timeout` of the constructor to cover the whole chain, not only the first step.
+- Add `retry` to step objects, and `retryByCategory`.
+- Remove `generate()`. Iterate over the execution with `for await`.
+- Remove `value`, `optional` and `orNull`. Use `orThrow()`, or await the execution and check `ok`.
+- Remove the type `ExecutionResult`.

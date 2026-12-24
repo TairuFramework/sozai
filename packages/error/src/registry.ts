@@ -1,5 +1,5 @@
 import { codeFor, type ErrorCategory, REASON_PATTERN } from './categories.js'
-import { CodedError, type CodedErrorParams, PUBLIC } from './codedError.js'
+import { CodedError, type CodedErrorParams, isLocalError, LOCAL, PUBLIC } from './codedError.js'
 import { codedDetails, findCodedErrors } from './lookup.js'
 
 export type ErrorDefinition = ErrorCategory | { category: ErrorCategory; public?: boolean }
@@ -9,20 +9,60 @@ export type CreateErrorOptions = {
   data?: Record<string, unknown>
   cause?: unknown
 }
-export type ErrorRegistry<Reasons extends ErrorDefinitions> = {
-  namespace: string
+
+type CategoryOf<Definition extends ErrorDefinition> = Definition extends {
+  category: infer Category extends ErrorCategory
+}
+  ? Category
+  : Extract<Definition, ErrorCategory>
+
+type ReasonOf<Reasons extends ErrorDefinitions> = keyof Reasons & string
+
+type ParamsOf<
+  Reasons extends ErrorDefinitions,
+  Namespace extends string,
+  Reason extends ReasonOf<Reasons>,
+> = { [R in Reason]: CodedErrorParams<R, CategoryOf<Reasons[R]>, Namespace> }[Reason]
+
+type ErrorOf<
+  Reasons extends ErrorDefinitions,
+  Namespace extends string,
+  Reason extends ReasonOf<Reasons>,
+> = { [R in Reason]: CodedError<R, CategoryOf<Reasons[R]>, Namespace> }[Reason]
+
+export type RegistryError<
+  Registry extends { definitions: ErrorDefinitions; namespace: string },
+  Reason extends keyof Registry['definitions'] & string,
+> = ErrorOf<Registry['definitions'], Registry['namespace'], Reason>
+
+export type ErrorRegistry<Reasons extends ErrorDefinitions, Namespace extends string = string> = {
+  namespace: Namespace
   definitions: Reasons
-  params(reason: keyof Reasons & string, options?: CreateErrorOptions): CodedErrorParams
-  create(reason: keyof Reasons & string, options?: CreateErrorOptions): CodedError
-  is(error: unknown, ...reasons: Array<keyof Reasons & string>): boolean
-  isDirect(error: unknown, ...reasons: Array<keyof Reasons & string>): boolean
+  params<const Reason extends ReasonOf<Reasons>>(
+    reason: Reason,
+    options?: CreateErrorOptions,
+  ): ParamsOf<Reasons, Namespace, Reason>
+  create<const Reason extends ReasonOf<Reasons>>(
+    reason: Reason,
+    options?: CreateErrorOptions,
+  ): ErrorOf<Reasons, Namespace, Reason>
+  match<const Reason extends ReasonOf<Reasons>>(
+    error: unknown,
+    ...reasons: Array<Reason>
+  ): ErrorOf<Reasons, Namespace, Reason> | undefined
+  matchAny<const Reason extends ReasonOf<Reasons>>(
+    error: unknown,
+    ...reasons: Array<Reason>
+  ): ErrorOf<Reasons, Namespace, Reason> | undefined
+  is(error: unknown, ...reasons: Array<ReasonOf<Reasons>>): boolean
+  isDirect(error: unknown, ...reasons: Array<ReasonOf<Reasons>>): boolean
   hasCategory(error: unknown, ...categories: Array<ErrorCategory>): boolean
 }
 
-export function defineErrors<const Reasons extends ErrorDefinitions>(
-  namespace: string,
-  reasons: Reasons,
-): ErrorRegistry<Reasons> {
+export function defineErrors<
+  const Reasons extends ErrorDefinitions,
+  const Namespace extends string = string,
+>(namespace: Namespace, reasons: Reasons): ErrorRegistry<Reasons, Namespace> {
   if (typeof namespace !== 'string' || !/^[A-Z]{2}$/.test(namespace)) {
     throw new TypeError('Expected a two-letter uppercase namespace')
   }
@@ -33,13 +73,21 @@ export function defineErrors<const Reasons extends ErrorDefinitions>(
     }
   }
 
-  function params(reason: keyof Reasons & string, options?: CreateErrorOptions): CodedErrorParams {
+  function categoryOf(reason: ReasonOf<Reasons>): ErrorCategory | undefined {
     const definition: ErrorDefinition | undefined = reasons[reason]
-    if (!definition) {
+    return typeof definition === 'object' ? definition.category : definition
+  }
+
+  function params<const Reason extends ReasonOf<Reasons>>(
+    reason: Reason,
+    options?: CreateErrorOptions,
+  ): ParamsOf<Reasons, Namespace, Reason> {
+    const definition: ErrorDefinition | undefined = reasons[reason]
+    const category = categoryOf(reason)
+    if (!category) {
       throw new TypeError(`Unknown error reason: ${reason}`)
     }
 
-    const category = typeof definition === 'string' ? definition : definition.category
     const result = {
       code: codeFor(namespace, category),
       data: Object.freeze({ ...options?.data, reason }),
@@ -47,11 +95,33 @@ export function defineErrors<const Reasons extends ErrorDefinitions>(
       ...(options && 'cause' in options ? { cause: options.cause } : {}),
     }
 
+    Object.defineProperty(result, LOCAL, { value: true })
     if (typeof definition === 'object' && definition.public === true) {
       Object.defineProperty(result, PUBLIC, { value: true })
     }
 
-    return Object.freeze(result)
+    return Object.freeze(result) as ParamsOf<Reasons, Namespace, Reason>
+  }
+
+  function isMatch<Reason extends ReasonOf<Reasons>>(
+    error: unknown,
+    matches: Array<Reason>,
+  ): error is ErrorOf<Reasons, Namespace, Reason> {
+    if (!(error instanceof Error)) return false
+
+    const item = codedDetails(error)
+    const match = matches.find((reason) => reason === item?.reason)
+    return (
+      match !== undefined &&
+      item?.namespace === namespace &&
+      item.category === categoryOf(match) &&
+      'reason' in error &&
+      error.reason === item.reason &&
+      'category' in error &&
+      error.category === item.category &&
+      'namespace' in error &&
+      error.namespace === item.namespace
+    )
   }
 
   return {
@@ -60,6 +130,12 @@ export function defineErrors<const Reasons extends ErrorDefinitions>(
     params,
     create(reason, options) {
       return new CodedError(params(reason, options))
+    },
+    match(error, ...matches) {
+      return isLocalError(error) && isMatch(error, matches) ? error : undefined
+    },
+    matchAny(error, ...matches) {
+      return isMatch(error, matches) ? error : undefined
     },
     is(error, ...matches) {
       return findCodedErrors(error).some((item) => {

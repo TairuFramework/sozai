@@ -1,21 +1,39 @@
 import { codeParts, type ErrorCategory, type ErrorCodeParts } from './categories.js'
 
-export type ErrorData = Record<string, unknown> & { reason: string }
+export type ErrorData<Reason extends string = string> = Record<string, unknown> & { reason: Reason }
 
-export type CodedErrorParams = {
+declare const ISSUED: unique symbol
+
+type Issued<Category extends ErrorCategory, Namespace extends string> = [
+  ErrorCategory,
+  string,
+] extends [Category, Namespace]
+  ? unknown
+  : { readonly [ISSUED]: { category: Category; namespace: Namespace } }
+
+export type CodedErrorParams<
+  Reason extends string = string,
+  Category extends ErrorCategory = ErrorCategory,
+  Namespace extends string = string,
+> = Issued<Category, Namespace> & {
   code: string
-  data: ErrorData
+  data: ErrorData<Reason>
   message?: string
   cause?: unknown
 }
 
+export const LOCAL = Symbol.for('@sozai/error/local')
 export const PUBLIC = Symbol.for('@sozai/error/public')
 
-export class CodedError extends Error {
+export class CodedError<
+  Reason extends string = string,
+  Category extends ErrorCategory = ErrorCategory,
+  Namespace extends string = string,
+> extends Error {
   #parts: ErrorCodeParts
   #data: ErrorData
 
-  constructor(params: CodedErrorParams) {
+  constructor(params: CodedErrorParams<Reason, Category, Namespace>) {
     const parts = codeParts(params.code, params.data?.reason)
     if (!parts) {
       throw new TypeError('Expected a valid error code and a string reason')
@@ -26,6 +44,10 @@ export class CodedError extends Error {
     this.#parts = parts
     this.#data = Object.freeze({ ...params.data, reason: parts.reason })
 
+    if (isLocalError(params)) {
+      Object.defineProperty(this, LOCAL, { value: true })
+    }
+
     if (isPublicError(params)) {
       Object.defineProperty(this, PUBLIC, { value: true })
     }
@@ -35,16 +57,16 @@ export class CodedError extends Error {
     return this.#parts.code
   }
 
-  get namespace(): string {
-    return this.#parts.namespace
+  get namespace(): Namespace {
+    return this.#parts.namespace as Namespace
   }
 
-  get category(): ErrorCategory {
-    return this.#parts.category
+  get category(): Category {
+    return this.#parts.category as Category
   }
 
-  get reason(): string {
-    return this.#parts.reason
+  get reason(): Reason {
+    return this.#parts.reason as Reason
   }
 
   get data(): ErrorData {
@@ -52,10 +74,18 @@ export class CodedError extends Error {
   }
 }
 
-export function isPublicError(error: unknown): error is CodedError {
+function hasMark(value: unknown, mark: symbol): boolean {
   return (
-    typeof error === 'object' &&
-    error !== null &&
-    Object.getOwnPropertyDescriptor(error, PUBLIC)?.value === true
+    typeof value === 'object' &&
+    value !== null &&
+    Object.getOwnPropertyDescriptor(value, mark)?.value === true
   )
+}
+
+export function isLocalError(error: unknown): boolean {
+  return hasMark(error, LOCAL)
+}
+
+export function isPublicError(error: unknown): error is CodedError {
+  return hasMark(error, PUBLIC)
 }

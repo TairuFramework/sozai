@@ -44,6 +44,46 @@ WARNING -- never branch on message text, raw codes, class identity or the namesp
 Messages can change and class identity can differ between package copies.
 A namespace identifies the owner and a code covers multiple reasons.
 
+## Handle errors by type
+
+`RegistryError` is the error type of one or more reasons of a registry.
+Use it to name the failures of a function, and `match` to get a typed error from an unknown value:
+
+```ts
+import type { RegistryError } from '@sozai/error'
+
+type SyncError = RegistryError<typeof Errors, 'INDEX_BUSY' | 'VERSION_STALE'>
+
+function shouldRetry(error: SyncError): boolean {
+  switch (error.reason) {
+    case 'INDEX_BUSY':
+      return true
+    case 'VERSION_STALE':
+      return false
+  }
+}
+
+const error = Errors.match(cause, 'INDEX_BUSY', 'VERSION_STALE')
+if (error) shouldRetry(error)
+```
+
+- `Errors.match(error, ...reasons)` returns the error itself if it was made in this process from the registry's `create` or `params`, or `undefined`.
+- `Errors.matchAny(error, ...reasons)` also returns errors received from elsewhere, such as those from `fromErrorObject`.
+- `isLocalError(error)` tells whether an error was made from registry parameters in this process. It ignores the cause.
+
+`match` and `matchAny` accept only an `Error` that carries the code and reason itself, with the category that the registry defines.
+They ignore wrapped errors and plain objects. Rebuild a plain object with `fromErrorObject` first.
+Spreading or serialising an error or its parameters drops the local mark, so the result counts as received.
+The mark says where an error was made, not whether to trust it.
+
+Do not add a `default` to a `switch` on `reason` or `category` of a typed error.
+It counts as covering the rest, so TypeScript no longer reports a case that is added later.
+This applies only to typed errors, including those from `match` and `matchAny`.
+A raw payload, a value from another device or a parsed document can hold unknown values: add a `default`, or map the value with a parser first.
+
+Name error types with `RegistryError`, not `CodedError<'VERSION_STALE'>`, which accepts that reason from any registry.
+Only registry parameters can claim a category or namespace. A `CodedError` built from other parameters can have any.
+
 ## Share and store errors
 
 Errors stay internal by default.

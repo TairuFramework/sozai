@@ -1,0 +1,93 @@
+import { expect, test } from 'vitest'
+
+import {
+  CodedError,
+  defineErrors,
+  fromErrorObject,
+  isLocalError,
+  toErrorObject,
+} from '../src/index.js'
+
+const KM = defineErrors('KM', {
+  STALE: 'conflict',
+  LIMITED: { category: 'limited', public: true },
+  DOWN: 'unavailable',
+})
+const KB = defineErrors('KB', { STALE: 'conflict', NOT_ALLOWED: 'denied', READ_ONLY: 'denied' })
+
+class StaleError extends CodedError<'STALE', 'conflict', 'KM'> {}
+
+function receive(error: CodedError): CodedError {
+  return fromErrorObject(JSON.parse(JSON.stringify(toErrorObject(error))))
+}
+
+test.each([
+  ['created by the registry', KM.create('STALE')],
+  ['a subclass built from registry params', new StaleError(KM.params('STALE'))],
+  [
+    'a local error with a received cause',
+    KM.create('STALE', { cause: receive(KB.create('STALE')) }),
+  ],
+])('match and matchAny return a local error: %s', (_, error) => {
+  expect(KM.match(error, 'STALE')).toBe(error)
+  expect(KM.matchAny(error, 'STALE')).toBe(error)
+})
+
+test.each([
+  ['rebuilt from an error object', receive(KM.create('STALE'))],
+  ['built from spread params', new CodedError({ ...KM.params('STALE') })],
+  [
+    'a received error with a local cause',
+    new CodedError({ ...toErrorObject(KM.create('STALE')), cause: KM.create('STALE') }),
+  ],
+])('only matchAny returns a received error: %s', (_, error) => {
+  expect(KM.match(error, 'STALE')).toBeUndefined()
+  expect(KM.matchAny(error, 'STALE')).toBe(error)
+})
+
+test.each([
+  ['a plain error object', toErrorObject(KM.create('STALE'))],
+  ['a wrapped error', new Error('x', { cause: KM.create('STALE') })],
+  ['another reason', KM.create('DOWN')],
+  ['another namespace', KB.create('STALE')],
+  ['another category', new CodedError({ code: 'KM08', data: { reason: 'STALE' } })],
+  [
+    'an error with copied fields',
+    Object.assign(new Error('x'), { code: 'KM06', data: { reason: 'STALE' }, reason: 'STALE' }),
+  ],
+  ['undefined', undefined],
+])('match and matchAny refuse %s', (_, error) => {
+  expect(KM.match(error, 'STALE')).toBeUndefined()
+  expect(KM.matchAny(error, 'STALE')).toBeUndefined()
+})
+
+test('several reasons match any of them, with the type of each', () => {
+  const error: unknown = KM.create('DOWN')
+  const { match, matchAny } = KM
+  const local: 'conflict' | 'unavailable' | undefined = match(error, 'STALE', 'DOWN')?.category
+  const received: 'STALE' | 'DOWN' | undefined = matchAny(error, 'STALE', 'DOWN')?.reason
+  expect(local).toBe('unavailable')
+  expect(received).toBe('DOWN')
+})
+
+test('isLocalError looks at the error itself only', () => {
+  const local = KM.create('STALE')
+  const received = receive(local)
+  expect(isLocalError(local)).toBe(true)
+  expect(isLocalError(received)).toBe(false)
+  expect(isLocalError(new Error('x', { cause: local }))).toBe(false)
+  expect(isLocalError(KM.create('STALE', { cause: received }))).toBe(true)
+  expect(isLocalError(undefined)).toBe(false)
+})
+
+test('the local mark is hidden from keys and JSON', () => {
+  const params = KM.params('STALE')
+  const error = KM.create('STALE')
+  expect(isLocalError(params)).toBe(true)
+  expect(Object.keys(params)).toEqual(['code', 'data', 'message'])
+  expect(Object.keys(error)).toEqual(['name'])
+  expect(JSON.parse(JSON.stringify(params))).toEqual({ code: 'KM06', data: { reason: 'STALE' } })
+  expect(JSON.parse(JSON.stringify(error))).toEqual({ name: 'CodedError' })
+  expect(Object.getOwnPropertySymbols({ ...params })).toEqual([])
+  expect(Object.getOwnPropertySymbols({ ...error })).toEqual([])
+})

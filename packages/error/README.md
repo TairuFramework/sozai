@@ -74,6 +74,7 @@ if (error) shouldRetry(error)
 `match` and `matchAny` accept only an `Error` that carries the code and reason itself, with the category that the registry defines.
 They ignore wrapped errors and plain objects. Rebuild a plain object with `fromErrorObject` first.
 Spreading or serialising an error or its parameters drops the local mark, so the result counts as received.
+The type of spread parameters still claims the original reason, category and namespace: do not override `code` or `reason` in the spread.
 The mark says where an error was made, not whether to trust it.
 
 Do not add a `default` to a `switch` on `reason` or `category` of a typed error.

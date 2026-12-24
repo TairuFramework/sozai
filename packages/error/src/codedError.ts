@@ -11,6 +11,18 @@ type Issued<Category extends ErrorCategory, Namespace extends string> = [
   ? unknown
   : { readonly [ISSUED]: { category: Category; namespace: Namespace } }
 
+export type IssuedParams<
+  Reason extends string,
+  Category extends ErrorCategory,
+  Namespace extends string,
+> = {
+  readonly [ISSUED]: { category: Category; namespace: Namespace }
+  code: string
+  data: ErrorData<Reason>
+  message?: string
+  cause?: unknown
+}
+
 export type CodedErrorParams<
   Reason extends string = string,
   Category extends ErrorCategory = ErrorCategory,
@@ -25,11 +37,15 @@ export type CodedErrorParams<
 export const LOCAL = Symbol.for('@sozai/error/local')
 export const PUBLIC = Symbol.for('@sozai/error/public')
 
-export class CodedError<
+class CodedErrorClass<
   Reason extends string = string,
   Category extends ErrorCategory = ErrorCategory,
   Namespace extends string = string,
 > extends Error {
+  static {
+    Object.defineProperty(CodedErrorClass, 'name', { value: 'CodedError', configurable: true })
+  }
+
   #parts: ErrorCodeParts
   #data: ErrorData
 
@@ -73,6 +89,25 @@ export class CodedError<
     return this.#data
   }
 }
+
+type CodedErrorConstructor = {
+  new <
+    Reason extends string = string,
+    Category extends ErrorCategory = ErrorCategory,
+    Namespace extends string = string,
+  >(
+    params: CodedErrorParams<Reason, Category, Namespace>,
+  ): CodedError<Reason, Category, Namespace>
+  readonly prototype: CodedError
+}
+
+export type CodedError<
+  Reason extends string = string,
+  Category extends ErrorCategory = ErrorCategory,
+  Namespace extends string = string,
+> = CodedErrorClass<Reason, Category, Namespace>
+
+export const CodedError: CodedErrorConstructor = CodedErrorClass
 
 function hasMark(value: unknown, mark: symbol): boolean {
   return (

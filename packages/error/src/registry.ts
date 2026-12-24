@@ -1,5 +1,5 @@
 import { codeFor, type ErrorCategory, REASON_PATTERN } from './categories.js'
-import { CodedError, type CodedErrorParams, isLocalError, LOCAL, PUBLIC } from './codedError.js'
+import { CodedError, type IssuedParams, isLocalError, LOCAL, PUBLIC } from './codedError.js'
 import { codedDetails, findCodedErrors } from './lookup.js'
 
 export type ErrorDefinition = ErrorCategory | { category: ErrorCategory; public?: boolean }
@@ -22,7 +22,7 @@ type ParamsOf<
   Reasons extends ErrorDefinitions,
   Namespace extends string,
   Reason extends ReasonOf<Reasons>,
-> = { [R in Reason]: CodedErrorParams<R, CategoryOf<Reasons[R]>, Namespace> }[Reason]
+> = { [R in Reason]: IssuedParams<R, CategoryOf<Reasons[R]>, Namespace> }[Reason]
 
 type ErrorOf<
   Reasons extends ErrorDefinitions,

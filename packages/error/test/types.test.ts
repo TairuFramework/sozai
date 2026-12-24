@@ -1,6 +1,12 @@
 import { expect, test } from 'vitest'
 
-import { CodedError, defineErrors, type RegistryError } from '../src/index.js'
+import {
+  CodedError,
+  defineErrors,
+  type ErrorDefinitions,
+  type ErrorRegistry,
+  type RegistryError,
+} from '../src/index.js'
 import type { Published } from './fixtures/published-registry.js'
 
 const KM = defineErrors('KM', {
@@ -74,6 +80,46 @@ test('a subclass accepts only params of its own reasons', () => {
 
   // @ts-expect-error STALE is not one of its reasons
   new NotAllowed(KB.params('STALE'))
+})
+
+test('a registry fits a wider registry type', () => {
+  function has<Reasons extends ErrorDefinitions>(
+    registry: ErrorRegistry<Reasons>,
+    error: unknown,
+    reason: keyof Reasons & string,
+  ): boolean {
+    return registry.is(error, reason)
+  }
+  expect(has(KM, KM.create('STALE'), 'STALE')).toBe(true)
+
+  function namespaces(...registries: Array<ErrorRegistry<ErrorDefinitions>>): Array<string> {
+    return registries.map(({ namespace }) => namespace)
+  }
+  expect(namespaces(KM, KB)).toEqual(['KM', 'KB'])
+
+  const byName: Record<string, ErrorRegistry<ErrorDefinitions>> = { KM, KB }
+  expect(byName.KB?.create('STALE').code).toBe('KB06')
+})
+
+test('instanceof CodedError narrows to the wide type', () => {
+  function category(error: unknown): string | undefined {
+    if (error instanceof CodedError) return error.category
+  }
+  expect(category(KM.create('STALE'))).toBe('conflict')
+
+  function asRegistryError(error: unknown): RegistryError<typeof KB, 'STALE'> {
+    // @ts-expect-error any coded error is not a KB error
+    if (error instanceof CodedError) return error
+    throw error
+  }
+  expect(asRegistryError(KM.create('STALE')).namespace).toBe('KM')
+
+  function asNumber(error: unknown): number {
+    // @ts-expect-error a reason is a string
+    if (error instanceof CodedError) return error.reason
+    return 0
+  }
+  expect(asNumber(KM.create('STALE'))).toBe('STALE')
 })
 
 test('a registry type published with one argument stays typed', () => {

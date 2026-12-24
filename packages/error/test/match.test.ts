@@ -55,10 +55,37 @@ test.each([
     'an error with copied fields',
     Object.assign(new Error('x'), { code: 'KM06', data: { reason: 'STALE' }, reason: 'STALE' }),
   ],
+  [
+    'an error with copied fields but no category',
+    Object.assign(new Error('x'), {
+      code: 'KM06',
+      data: { reason: 'STALE' },
+      reason: 'STALE',
+      namespace: 'KM',
+    }),
+  ],
+  [
+    'an error with copied fields but no namespace',
+    Object.assign(new Error('x'), {
+      code: 'KM06',
+      data: { reason: 'STALE' },
+      reason: 'STALE',
+      category: 'conflict',
+    }),
+  ],
   ['undefined', undefined],
 ])('match and matchAny refuse %s', (_, error) => {
   expect(KM.match(error, 'STALE')).toBeUndefined()
   expect(KM.matchAny(error, 'STALE')).toBeUndefined()
+})
+
+test('a reason defined with a category and visibility matches', () => {
+  const local = KM.create('LIMITED')
+  const received = receive(local)
+  expect(KM.match(local, 'LIMITED')).toBe(local)
+  expect(KM.matchAny(local, 'LIMITED')).toBe(local)
+  expect(KM.match(received, 'LIMITED')).toBeUndefined()
+  expect(KM.matchAny(received, 'LIMITED')).toBe(received)
 })
 
 test('several reasons match any of them, with the type of each', () => {
@@ -68,6 +95,11 @@ test('several reasons match any of them, with the type of each', () => {
   const received: 'STALE' | 'DOWN' | undefined = matchAny(error, 'STALE', 'DOWN')?.reason
   expect(local).toBe('unavailable')
   expect(received).toBe('DOWN')
+})
+
+test('the class keeps its name', () => {
+  expect(CodedError.name).toBe('CodedError')
+  expect(KM.create('STALE').constructor).toBe(CodedError)
 })
 
 test('isLocalError looks at the error itself only', () => {

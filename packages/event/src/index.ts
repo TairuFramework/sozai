@@ -163,10 +163,13 @@ export class EventEmitter<Events extends Record<string, unknown>>
           controller.close()
           return
         }
-        const off = this.on(name, (data) => controller.enqueue(data), {
-          filter: options.filter,
-          signal,
-        })
+        const off = this.on(
+          name,
+          (data) => {
+            if (!isClosed) controller.enqueue(data)
+          },
+          { filter: options.filter, signal },
+        )
         unsubscribeAbort = onAbort(signal, () => {
           off()
           if (!isClosed) {

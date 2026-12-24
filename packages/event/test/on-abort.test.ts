@@ -19,4 +19,13 @@ describe('EventEmitter abort integration', () => {
     const emitter = new EventEmitter<{ ping: number }>()
     await expect(emitter.once('ping', { signal: controller.signal })).rejects.toThrow('gone')
   })
+
+  test('readable() skips an event when its signal aborts during delivery', async () => {
+    const controller = new AbortController()
+    const emitter = new EventEmitter<{ ping: number }>()
+    emitter.on('ping', () => controller.abort())
+    const reader = emitter.readable('ping', { signal: controller.signal }).getReader()
+    await expect(emitter.emit('ping', 1)).resolves.toBeUndefined()
+    expect(await reader.read()).toEqual({ done: true, value: undefined })
+  })
 })

@@ -490,6 +490,18 @@ importers:
         specifier: 'catalog:'
         version: 3.1.1
 
+  packages/state:
+    dependencies:
+      '@sozai/async':
+        specifier: workspace:^
+        version: link:../async
+      '@sozai/event':
+        specifier: workspace:^
+        version: link:../event
+      '@sozai/log':
+        specifier: workspace:^
+        version: link:../log
+
   packages/stream:
     dependencies:
       '@sozai/async':

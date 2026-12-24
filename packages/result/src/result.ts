@@ -15,7 +15,7 @@ import {
 
 export type Synchronous<T> = T extends PromiseLike<unknown> ? never : T
 
-type SynchronousValue =
+export type SynchronousValue =
   | string
   | number
   | bigint
@@ -66,9 +66,9 @@ export const Result = {
   is(value: unknown): value is Result<unknown, unknown> {
     return value instanceof ResultMethods
   },
-  attempt<V, const E, OwnV = SynchronousValue>(
+  attempt<V, const E, OwnV = SynchronousValue, OwnE = SynchronousValue>(
     fn: () => V & Synchronous<V> & Synchronous<OwnV>,
-    match: (cause: unknown) => E | undefined,
+    match: (cause: unknown) => (E & Synchronous<E> & Synchronous<OwnE>) | undefined,
   ): Result<V, Exclude<E, undefined>> {
     try {
       return Result.ok<V>(fn())

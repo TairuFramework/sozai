@@ -1,5 +1,5 @@
 import { AsyncResult as AsyncResultClass } from './async-result-class.js'
-import type { Result } from './result.js'
+import type { Result, Synchronous, SynchronousValue } from './result.js'
 
 export type AsyncResultOptions = {
   lazy?: boolean
@@ -10,9 +10,9 @@ type AsyncResultConstructor = {
   readonly prototype: AsyncResult<unknown, unknown>
   ok<V>(value: V): AsyncResult<V, never>
   error<const E>(error: E): AsyncResult<never, E>
-  attempt<V, const E>(
+  attempt<V, const E, OwnE = SynchronousValue>(
     fn: () => V | PromiseLike<V>,
-    match: (cause: unknown) => E | undefined,
+    match: (cause: unknown) => (E & Synchronous<E> & Synchronous<OwnE>) | undefined,
   ): AsyncResult<Awaited<V>, Exclude<E, undefined>>
 }
 

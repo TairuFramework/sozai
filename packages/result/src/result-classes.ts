@@ -68,11 +68,23 @@ export class ErrorResult<E> extends ResultMethods {
   }
 }
 
+function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
+  return (
+    ((typeof value === 'object' && value !== null) || typeof value === 'function') &&
+    'then' in value &&
+    typeof value.then === 'function'
+  )
+}
+
 export function matchError<E>(
   cause: unknown,
   match: (cause: unknown) => E | undefined,
 ): ErrorResult<Exclude<E, undefined>> {
   const error = match(cause)
   if (error === undefined) throw cause
+  if (isPromiseLike(error)) {
+    Promise.resolve(error).catch(() => {})
+    throw new TypeError('Expected match to be synchronous', { cause })
+  }
   return new ErrorResult(error as Exclude<E, undefined>)
 }

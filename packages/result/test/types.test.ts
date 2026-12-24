@@ -7,7 +7,14 @@ import {
 import { defineErrors, type RegistryError } from '@sozai/error'
 import { expect, test } from 'vitest'
 
-import { AsyncResult, ErrorResult, OKResult, type Option, Result } from '../src/index.js'
+import {
+  AsyncResult,
+  ErrorResult,
+  OKResult,
+  type Option,
+  Result,
+  type Synchronous,
+} from '../src/index.js'
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
@@ -400,6 +407,100 @@ test('toOption needs failures that cannot hold an interruption', () => {
   expect(neverCalled).toBeTypeOf('function')
 })
 
+test('attempt refuses a match that may return a promise', () => {
+  function neverCalled(
+    maybeAsync: (cause: unknown) => 'bad' | Promise<'bad'> | undefined,
+    promiseLike: (cause: unknown) => PromiseLike<'bad'>,
+  ) {
+    const fn = () => 1
+    // @ts-expect-error an unexpected error would be hidden
+    Result.attempt(fn, async (cause) => (cause instanceof SyntaxError ? 'bad' : undefined))
+    // @ts-expect-error an unexpected error would be hidden
+    AsyncResult.attempt(fn, async (cause) => (cause instanceof SyntaxError ? 'bad' : undefined))
+    // @ts-expect-error an unexpected error would be hidden
+    Result.attempt(fn, async () => {})
+    // @ts-expect-error an unexpected error would be hidden
+    AsyncResult.attempt(fn, async () => {})
+    // @ts-expect-error an unexpected error would be hidden
+    Result.attempt(fn, maybeAsync)
+    // @ts-expect-error an unexpected error would be hidden
+    AsyncResult.attempt(fn, maybeAsync)
+    // @ts-expect-error an unexpected error would be hidden
+    Result.attempt(fn, promiseLike)
+    // @ts-expect-error an unexpected error would be hidden
+    AsyncResult.attempt(fn, promiseLike)
+    // @ts-expect-error an unexpected error would be hidden
+    Result.attempt(fn, () => AsyncResult.ok(1))
+    // @ts-expect-error an unexpected error would be hidden
+    AsyncResult.attempt(fn, () => AsyncResult.ok(1))
+  }
+  expect(neverCalled).toBeTypeOf('function')
+})
+
+test('attempt refuses an async match behind explicit type arguments', () => {
+  function neverCalled() {
+    const fn = () => 1
+    // @ts-expect-error an unexpected error would be hidden
+    Result.attempt<number, unknown>(fn, async () => 'bad')
+    // @ts-expect-error an unexpected error would be hidden
+    AsyncResult.attempt<number, unknown>(fn, async () => 'bad')
+    // @ts-expect-error an unexpected error would be hidden
+    Result.attempt<number, object>(fn, async () => 'bad')
+    // @ts-expect-error an unexpected error would be hidden
+    AsyncResult.attempt<number, object>(fn, async () => 'bad')
+    // @ts-expect-error an unexpected error would be hidden
+    Result.attempt<number, Promise<string>>(fn, async () => 'bad')
+    // @ts-expect-error an unexpected error would be hidden
+    AsyncResult.attempt<number, Promise<string>>(fn, async () => 'bad')
+
+    const match = (cause: unknown) => StoreErrors.match(cause, 'GONE', 'STALE')
+    expectType<Result<number, StoreError>>()(Result.attempt<number, StoreError>(fn, match), true)
+    expectType<AsyncResult<number, StoreError>>()(
+      AsyncResult.attempt<number, StoreError>(fn, match),
+      true,
+    )
+  }
+  expect(neverCalled).toBeTypeOf('function')
+})
+
+test('attempt infers the failure of an ordinary match', () => {
+  function neverCalled(
+    never: (cause: unknown) => never,
+    any: (cause: unknown) => ReturnType<typeof JSON.parse>,
+    unknown: (cause: unknown) => unknown,
+  ) {
+    const fn = () => 1
+    const coded = (cause: unknown) => StoreErrors.match(cause, 'GONE')
+    type Gone = RegistryError<typeof StoreErrors, 'GONE'>
+    expectType<Result<number, Gone>>()(Result.attempt(fn, coded), true)
+    expectType<AsyncResult<number, Gone>>()(AsyncResult.attempt(fn, coded), true)
+
+    const sync = Result.attempt(fn, (cause) => {
+      if (cause instanceof TypeError) return 'type'
+      if (cause instanceof RangeError) return 'range'
+    })
+    expectType<Result<number, 'type' | 'range'>>()(sync, true)
+    const async = AsyncResult.attempt(fn, (cause) => {
+      if (cause instanceof TypeError) return 'type'
+      if (cause instanceof RangeError) return 'range'
+    })
+    expectType<AsyncResult<number, 'type' | 'range'>>()(async, true)
+
+    expectType<Result<number, never>>()(Result.attempt(fn, never), true)
+    expectType<AsyncResult<number, never>>()(AsyncResult.attempt(fn, never), true)
+    expectType<Result<number, ReturnType<typeof any>>>()(Result.attempt(fn, any), true)
+    expectType<AsyncResult<number, ReturnType<typeof any>>>()(AsyncResult.attempt(fn, any), true)
+    expectType<Result<number, unknown>>()(Result.attempt(fn, unknown), true)
+    expectType<AsyncResult<number, unknown>>()(AsyncResult.attempt(fn, unknown), true)
+
+    const wrapped = Result.attempt(fn, (cause) => ({ cause }))
+    expectType<Result<number, { readonly cause: unknown }>>()(wrapped, true)
+    const wrappedAsync = AsyncResult.attempt(fn, (cause) => ({ cause }))
+    expectType<AsyncResult<number, { readonly cause: unknown }>>()(wrappedAsync, true)
+  }
+  expect(neverCalled).toBeTypeOf('function')
+})
+
 test('a match that never matches declares no failure', () => {
   const none = () => undefined
   expectType<Result<number, never>>()(
@@ -413,12 +514,25 @@ test('a match that never matches declares no failure', () => {
 })
 
 test('match may take its failures from the expected type', () => {
-  function attemptAll<E>(match: (cause: unknown) => E | undefined) {
+  function attemptAll<const E>(match: (cause: unknown) => Synchronous<E> | undefined) {
     const sync: Result<number, E> = Result.attempt(() => 1, match)
     const async: AsyncResult<number, E> = AsyncResult.attempt(() => 1, match)
     return { sync, async }
   }
-  expect(attemptAll(() => 'gone').sync).toEqual(Result.ok(1))
+  const attempted = attemptAll((cause) => (cause ? 'gone' : undefined))
+  expectType<Result<number, 'gone'>>()(attempted.sync, true)
+  expectType<AsyncResult<number, 'gone'>>()(attempted.async, true)
+  expect(attempted.sync).toEqual(Result.ok(1))
+  // @ts-expect-error an unexpected error would be hidden
+  attemptAll(async () => 'gone')
+
+  function attemptAny<E>(match: (cause: unknown) => E | undefined) {
+    // @ts-expect-error a type parameter may be a promise
+    Result.attempt(() => 1, match)
+    // @ts-expect-error a type parameter may be a promise
+    AsyncResult.attempt(() => 1, match)
+  }
+  expect(attemptAny).toBeTypeOf('function')
 
   const sync: Result<number, { reason: 'gone' }> = Result.attempt(
     () => 1,

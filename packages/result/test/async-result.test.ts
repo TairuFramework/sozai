@@ -103,6 +103,21 @@ describe('AsyncResult', () => {
         const attempted = AsyncResult.attempt(fn, () => undefined)
         expect(await rejectionOf(attempted)).toBe(thrown)
       })
+
+      test.each([
+        ['resolves', async () => 'bad'],
+        ['rejects', () => Promise.reject(new Error('match failed'))],
+      ])('rejects with a TypeError when match returns a promise that %s', async (_name, match) => {
+        const cause = new RangeError('unexpected')
+        const attempted = AsyncResult.attempt(
+          () => Promise.reject(cause),
+          // @ts-expect-error match must be synchronous
+          match,
+        )
+        const error = await rejectionOf(attempted)
+        expect(error).toBeInstanceOf(TypeError)
+        expect(error).toMatchObject({ message: 'Expected match to be synchronous', cause })
+      })
     })
   })
 

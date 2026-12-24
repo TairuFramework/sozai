@@ -55,7 +55,7 @@ export function createMachine<
   Edges extends Record<State['status'], State['status']> = never,
 >(params: MachineParams<State, Edges>): Machine<State, Edges> {
   const { state, logger = getSozaiLogger('state') } = params as { state: State; logger?: Logger }
-  const { source, update } = createStateHolder<State>({ state, logger })
+  const { source, update } = createStateHolder<State, object>({ state, logger })
   return {
     ...source,
     transition(from, next) {
@@ -66,7 +66,7 @@ export function createMachine<
           return current
         }
         return (next(current as never) as Readonly<State> | undefined) ?? current
-      })
+      }, {})
     },
   }
 }

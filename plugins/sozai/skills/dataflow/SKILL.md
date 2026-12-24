@@ -1,7 +1,7 @@
 ---
 
 name: dataflow
-description: Use when working with Web Streams, async utilities, typed events, generators, state machines, or cancellable execution in sozai.
+description: Use when working with Web Streams, async utilities, typed events, generators, state machines, stores, or cancellable execution in sozai.
 ---
 
 # Sozai dataflow
@@ -15,7 +15,7 @@ async-generator workflows, emitter and stream adapters, and chainable cancellabl
 - **@sozai/stream** — Web Streams creation, transformation, JSON Lines. → `reference/stream.md`
 - **@sozai/async** — deferred promises, lazy evaluation, `Disposer`, interruptions. → `reference/async.md`
 - **@sozai/event** — typed event emitter with stream bridging. → `reference/event.md`
-- **@sozai/state** — typed state machine with observable changes. → `reference/state.md`
+- **@sozai/state** — typed state machine or reducer store with observable changes. → `reference/state.md`
 - **@sozai/flow** — async-generator workflow runner. → `reference/flow.md`
 - **@sozai/flow-graph** — independent JSON flow definitions with resumable state and retries. → `reference/flow-graph.md`
 - **@sozai/generator** — emitter/stream → async generator adapters. → `reference/generator.md`
@@ -29,7 +29,7 @@ async-generator workflows, emitter and stream adapters, and chainable cancellabl
   `await using` resource cleanup with structured cancellation/timeout → `@sozai/async`
 - Doing type-safe pub/sub within a module, or bridging events to/from a `ReadableStream` →
   `@sozai/event`
-- Holding state in a closure whose valid changes depend on its current status → `@sozai/state`
+- Holding state in a closure whose valid changes depend on its current status, or that changes through typed actions → `@sozai/state`
 - Running a multi-step workflow where each step can dispatch the next action, with typed
   state transitions → `@sozai/flow`
 - Persisting an inspectable flow definition and resuming it in another process → `@sozai/flow-graph`

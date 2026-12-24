@@ -1,21 +1,26 @@
 # @sozai/state
 
-One typed state for a long-lived object, with transitions checked by the compiler and observable changes. Full behaviour and limits: `packages/state/README.md`.
+One typed state for a long-lived object, with observable changes: a state machine with transitions checked by the compiler, or a store changed by actions through a reducer. Full behaviour and limits: `packages/state/README.md`.
 
 ## Exports
 
 | Export | Kind | Description |
 | --- | --- | --- |
 | `createMachine` | function | `createMachine<State, Edges>({ state, logger? })`. Both type arguments are required |
+| `createStore` | function | `createStore({ state, reducer, logger? })`. `State` and `Action` are inferred from the reducer |
 | `Machine` | type | `transition`, `getState`, `subscribe`, `events`, `readable` |
-| `StateSource` | type | The read-only part of a machine, for code that only observes |
+| `Store` | type | `dispatch`, `writable`, `getState`, `subscribe`, `events`, `readable` |
+| `Reducer` | type | `(state, action) => state` |
+| `StateSource` | type | The read-only part of a machine or store, for code that only observes |
 | `StateChange` | type | `{ state, previous }`, the payload of the `change` event |
-| `AnyState`, `MachineParams`, `SharedTarget`, `StateIn`, `Transition` | type | Building blocks of the signatures above |
+| `ActionChange` | type | `{ state, previous, action }`, the payload of the `change` event of a store |
+| `AnyState`, `Dispatch`, `MachineParams`, `SharedTarget`, `StateIn`, `StoreParams`, `Transition` | type | Building blocks of the signatures above |
 
 ## When to use
 
 - A closure keeps several `let` variables, and one status explains which combinations are valid.
 - An update after an `await` must apply only if the status is still the expected one.
+- A state without a status changes through a known set of actions. Use `createStore`.
 - Other code observes the state through listeners, `useSyncExternalStore` or a stream.
 
 ## When not to use

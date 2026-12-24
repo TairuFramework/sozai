@@ -935,9 +935,10 @@ describe('Execution', () => {
       const cleanup = vi.fn()
       const later = vi.fn(() => null)
       const execution = new Execution({ execute: () => Result.ok(1), cleanup })
-      const chained = execution[name](() => {
+      const fail = () => {
         throw error
-      })
+      }
+      const chained = name === 'next' ? execution.next(fail) : execution.ifOK(fail)
 
       await expect(chained.next(later).execute()).rejects.toBe(error)
       expect(cleanup).toHaveBeenCalledTimes(1)

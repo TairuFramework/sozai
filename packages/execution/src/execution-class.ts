@@ -244,6 +244,12 @@ export class Execution<V, E = never>
   }
 
   next<OutV = never, OutE = never>(
+    fn: (result: Result<V, E | Interruption>) => Executable<OutV, OutE>,
+  ): PublicExecution<OutV, OutE>
+  next<OutV = never, OutE = never>(
+    fn: NextFn<V, OutV, E, OutE>,
+  ): PublicExecution<V | OutV, E | OutE>
+  next<OutV = never, OutE = never>(
     fn: NextFn<V, OutV, E, OutE>,
   ): PublicExecution<V | OutV, E | OutE> {
     return new Execution<V | OutV, E | OutE>(
@@ -256,11 +262,23 @@ export class Execution<V, E = never>
   }
 
   ifError<OutV = never, OutE = never>(
+    fn: (error: E | Interruption) => Executable<OutV, OutE>,
+  ): PublicExecution<V | OutV, OutE>
+  ifError<OutV = never, OutE = never>(
+    fn: (error: E | Interruption) => Executable<OutV, OutE> | null,
+  ): PublicExecution<V | OutV, E | OutE>
+  ifError<OutV = never, OutE = never>(
     fn: (error: E | Interruption) => Executable<OutV, OutE> | null,
   ): PublicExecution<V | OutV, E | OutE> {
     return this.next<OutV, OutE>((result) => (result.ok ? null : fn(result.error)))
   }
 
+  ifOK<OutV = never, OutE = never>(
+    fn: (value: V) => Executable<OutV, OutE>,
+  ): PublicExecution<OutV, E | OutE>
+  ifOK<OutV = never, OutE = never>(
+    fn: (value: V) => Executable<OutV, OutE> | null,
+  ): PublicExecution<V | OutV, E | OutE>
   ifOK<OutV = never, OutE = never>(
     fn: (value: V) => Executable<OutV, OutE> | null,
   ): PublicExecution<V | OutV, E | OutE> {

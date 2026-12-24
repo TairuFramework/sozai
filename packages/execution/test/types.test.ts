@@ -1,4 +1,9 @@
-import { type Interruption, type RetryDecision, TimeoutInterruption } from '@sozai/async'
+import {
+  CancelInterruption,
+  type Interruption,
+  type RetryDecision,
+  TimeoutInterruption,
+} from '@sozai/async'
 import { type CodedError, defineErrors, type RegistryError } from '@sozai/error'
 import type { AsyncResult } from '@sozai/result'
 import { Result } from '@sozai/result'
@@ -7,8 +12,10 @@ import { expect, test } from 'vitest'
 import {
   type CategoryDecisions,
   type ExecuteContext,
+  type ExecuteFn,
   Execution,
   type ExecutionRetry,
+  type NextFn,
   retryByCategory,
 } from '../src/index.js'
 
@@ -50,8 +57,8 @@ test('the value and the failures are inferred from the steps', async () => {
   expectType<Execution<never, 'gone'>>()(failing, true)
 
   const chained = new Execution(() => Result.ok(1)).ifOK(() => () => Result.error('late'))
-  expectType<Execution<number, 'late'>>()(chained, true)
-  expectType<Result<number, 'late' | Interruption>>()(await chained, true)
+  expectType<Execution<never, 'late'>>()(chained, true)
+  expectType<Result<never, 'late' | Interruption>>()(await chained, true)
 
   const passed = new Execution(() => Result.ok(1)).next(() => null)
   expectType<Execution<number, never>>()(passed, true)
@@ -60,7 +67,7 @@ test('the value and the failures are inferred from the steps', async () => {
     expectType<'gone' | Interruption>()(error, true)
     return () => Result.ok('recovered')
   })
-  expectType<Execution<string, 'gone'>>()(recovered, true)
+  expectType<Execution<string, never>>()(recovered, true)
 
   const mapped = new Execution<number, 'gone'>(() => Result.ok(1)).map(String)
   expectType<AsyncResult<string, 'gone' | Interruption>>()(mapped, true)
@@ -216,14 +223,14 @@ test('a step with a retry adds its failures to those of the chain', async () => 
       },
     },
   }))
-  expectType<Execution<number, 'busy' | 'late'>>()(inferred, true)
+  expectType<Execution<never, 'busy' | 'late'>>()(inferred, true)
   expect(await inferred).toEqual(Result.error('late'))
 
   const declared = first.ifOK<never, 'late'>(() => ({
     execute: () => Result.error('late'),
     retry: { policy, retryable: (error: 'late' | TimeoutInterruption) => error !== 'late' },
   }))
-  expectType<Execution<number, 'busy' | 'late'>>()(declared, true)
+  expectType<Execution<never, 'busy' | 'late'>>()(declared, true)
   expect(await declared).toEqual(Result.error('late'))
 })
 
@@ -315,4 +322,164 @@ test('retryByCategory covers the failures of the execution', () => {
     retry: { policy: { maxAttempts: 2 }, retryable: onlyRate },
   }
   expect(context.retry?.retryable(HubErrors.create('RATE'))).toBe(true)
+})
+
+test('an execution is not a step', async () => {
+  const inner = () => new Execution<number, 'gone'>(() => Result.ok(1))
+  function neverCalled() {
+    // @ts-expect-error a step must be a function or a step object
+    new Execution(inner())
+    // @ts-expect-error a step must be a function or a step object
+    new Execution<number, 'gone'>(inner())
+    // @ts-expect-error a step must be a function or a step object
+    inner().ifOK(() => inner())
+    // @ts-expect-error a step must be a function or a step object
+    inner().ifError(() => inner())
+    // @ts-expect-error a step must be a function or a step object
+    inner().next((result) => (result.ok ? inner() : null))
+    // @ts-expect-error a step must be a function or a step object
+    inner().next<number, 'gone'>(async () => inner())
+  }
+  expect(neverCalled).toBeTypeOf('function')
+
+  const nested = new Execution(() => inner()).ifOK(() => () => inner())
+  expectType<Execution<number, 'gone'>>()(nested, true)
+  expect(await nested).toEqual(Result.ok(1))
+})
+
+type Token = { token: string }
+type Item = { id: number }
+
+test('a callback that always gives a step replaces the earlier value or failure', async () => {
+  const token = new Execution<Token, 'expired'>(() => Result.ok({ token: 'x' }))
+  const item: Item = { id: 1 }
+
+  const loaded = token.ifOK(() => () => Result.ok(item))
+  expectType<Execution<Item, 'expired'>>()(loaded, true)
+  expectType<Result<Item, 'expired' | Interruption>>()(await loaded, true)
+
+  const recovered = token.ifError(() => () => Result.error('denied'))
+  expectType<Execution<Token, 'denied'>>()(recovered, true)
+  expectType<Result<Token, 'denied' | Interruption>>()(await recovered, true)
+
+  const replaced = token.next(() => () => Result.ok(item))
+  expectType<Execution<Item, never>>()(replaced, true)
+  expectType<Result<Item, Interruption>>()(await replaced, true)
+})
+
+test('a callback that may give null keeps the earlier value and failures', () => {
+  const token = new Execution<Token, 'expired'>(() => Result.ok({ token: 'x' }))
+  const item: Item = { id: 1 }
+  const load = () => Result.ok(item)
+  const deny = () => Result.error('denied')
+
+  expectType<Execution<Token | Item, 'expired'>>()(
+    token.ifOK(({ token }) => (token ? load : null)),
+    true,
+  )
+  expectType<Execution<Token, 'expired' | 'denied'>>()(
+    token.ifError((error) => (error === 'expired' ? deny : null)),
+    true,
+  )
+  expectType<Execution<Token | Item, 'expired'>>()(
+    token.next((result) => (result.ok ? load : null)),
+    true,
+  )
+  expectType<Execution<Token, 'expired'>>()(
+    token.ifOK(() => null),
+    true,
+  )
+  expectType<Execution<Token, 'expired'>>()(
+    token.ifError(() => null),
+    true,
+  )
+
+  const next: NextFn<Token, Item, 'expired', 'denied'> = () => null
+  expectType<Execution<Token | Item, 'expired' | 'denied'>>()(token.next(next), true)
+})
+
+test('the step of a callback is inferred in every form', () => {
+  const first = new Execution<number, 'busy'>(() => Result.ok(1))
+  const text = () => Result.ok('x')
+  const late = () => Result.error('late')
+  const early = () => Result.error('early')
+
+  expectType<Execution<string, 'busy'>>()(
+    first.ifOK(async () => text),
+    true,
+  )
+  expectType<Execution<string, 'busy'>>()(
+    first.ifOK(async () => ({ execute: text, timeout: 5 })),
+    true,
+  )
+  expectType<Execution<string, 'busy' | 'late' | 'early'>>()(
+    first.ifOK((value) => () => (value === 0 ? late() : value === 1 ? early() : text())),
+    true,
+  )
+  expectType<Execution<never, 'busy' | 'late' | 'early'>>()(
+    first.ifOK((value) => (value === 0 ? late : early)),
+    true,
+  )
+  expectType<Execution<number, 'late' | 'early'>>()(
+    first.ifError((error) => (error === 'busy' ? late : early)),
+    true,
+  )
+  expectType<Execution<number | string, 'busy' | 'late'>>()(
+    first.next((result) => {
+      if (!result.ok) return null
+      return result.value === 0 ? late : text
+    }),
+    true,
+  )
+  expectType<Execution<string, 'late'>>()(
+    first.next<string, 'late'>(() => text),
+    true,
+  )
+  expectType<Execution<never, 'busy'>>()(
+    first.ifOK(() => {
+      throw new Error('bug')
+    }),
+    true,
+  )
+  const policy = { maxAttempts: 2 }
+  const retryLoad = (load: ExecuteFn<string, 'late'>, skip: boolean) => {
+    return first.ifOK(() =>
+      skip
+        ? null
+        : {
+            execute: load,
+            retry: {
+              policy,
+              retryable: (error) => {
+                expectType<'late' | TimeoutInterruption>()(error, true)
+                return false
+              },
+            },
+          },
+    )
+  }
+  expectType<Execution<number | string, 'busy' | 'late'>>()(retryLoad(text, true), true)
+})
+
+test('a promise in the callback of a derived result is awaited in the type', async () => {
+  function replace<E>(error: E) {
+    return new Execution(() => Result.error('busy')).mapError(() => error)
+  }
+  const replaced = replace(Promise.resolve(new CancelInterruption()))
+  expectType<AsyncResult<never, CancelInterruption>>()(replaced, true)
+  // @ts-expect-error the awaited failure is an interruption
+  expect(await replaced.or(3)).toBe(3)
+})
+
+test('then without a callback keeps the failures and the interruptions', async () => {
+  const busy = new Execution(() => Result.error('busy'))
+  // @ts-expect-error busy and an interruption are declared
+  const hidden: Promise<Result<number, never>> = busy.then()
+  // @ts-expect-error an interruption is declared
+  const interrupted: Promise<Result<never, 'busy'>> = busy.then(null)
+  expect(await hidden).toEqual(await interrupted)
+
+  // @ts-expect-error the failure of the inner execution is not declared
+  const outer = new Execution<number, never>(() => busy)
+  expect(await outer).toEqual(Result.error('busy'))
 })

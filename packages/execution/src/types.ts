@@ -17,6 +17,7 @@ export type ExecuteContext<V, E = never> = {
   signal?: AbortSignal
   timeout?: number
   retry?: ExecutionRetry<E>
+  then?: never
 }
 
 export type Executable<V, E = never> =

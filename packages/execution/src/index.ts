@@ -2,6 +2,8 @@ export type {
   Interruption,
   RetryBackoff,
   RetryDecision,
+  RetryExhaustedError,
+  RetryExhaustedReason,
   RetryJitter,
   RetryPolicy,
   TimeoutInterruption,
@@ -11,4 +13,5 @@ export type { AsyncResult, Result, Uninterrupted } from '@sozai/result'
 
 export * from './execution.js'
 export * from './retry-by-category.js'
+export * from './retry-exhaustion.js'
 export type * from './types.js'

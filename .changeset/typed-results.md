@@ -57,6 +57,7 @@ Declare expected failures in types, and check that callers handle them.
 - Fix `abort(null)` to keep `null` as the reason.
 - Fix the iteration to yield the result of every step that ran, also if two steps return the same object.
 - Add `retry` to step objects, and `retryByCategory`.
+- Add `getRetryExhaustion`, which gives the `RetryExhaustedError` of a retry that ran out of time or whose last attempt timed out.
 - Remove `generate()`. Iterate over the execution with `for await`.
 - Remove `value`, `optional` and `orNull`. Use `orThrow()` or `recover(() => Result.ok(null))`, or await the execution and check `ok`.
 - Remove the type `ExecutionResult`.

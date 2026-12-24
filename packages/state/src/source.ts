@@ -1,3 +1,4 @@
+import { onAbort } from '@sozai/async'
 import { EventEmitter, type EventsSource } from '@sozai/event'
 import type { Logger } from '@sozai/log'
 
@@ -23,6 +24,7 @@ export function createStateHolder<State>(params: {
   const events = new EventEmitter<{ change: StateChange<State> }>()
   const queue: Array<StateChange<State>> = []
   let state: Readonly<State> = params.state
+  let revision = 0
   let computing = false
   let delivering = false
 
@@ -37,14 +39,49 @@ export function createStateHolder<State>(params: {
     delivering = false
   }
 
+  const readable = (options: { signal?: AbortSignal } = {}): ReadableStream<Readonly<State>> => {
+    let seen = -1
+    let ended = false
+    let wake = () => {}
+    let offChange = () => {}
+    let offAbort = () => {}
+    const end = () => {
+      ended = true
+      offChange()
+      offAbort()
+      wake()
+    }
+    return new ReadableStream<Readonly<State>>(
+      {
+        start(controller) {
+          offChange = events.on('change', () => wake())
+          offAbort = onAbort(options.signal, () => {
+            end()
+            controller.close()
+          })
+        },
+        async pull(controller) {
+          while (!ended && seen === revision) {
+            await new Promise<void>((resolve) => {
+              wake = resolve
+            })
+          }
+          if (ended) return
+          seen = revision
+          controller.enqueue(state)
+        },
+        cancel: end,
+      },
+      { highWaterMark: 0 },
+    )
+  }
+
   return {
     source: {
       getState: () => state,
       subscribe: (listener) => events.on('change', () => listener()),
       events,
-      readable() {
-        throw new Error('Not implemented')
-      },
+      readable,
     },
     update(compute) {
       if (computing) throw new Error('Cannot change state while the next state is being computed')
@@ -56,6 +93,7 @@ export function createStateHolder<State>(params: {
         computing = false
       }
       if (Object.is(state, previous)) return false
+      revision += 1
       queue.push({ state, previous })
       deliver()
       return true

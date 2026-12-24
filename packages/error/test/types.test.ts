@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 
 import {
   CodedError,
+  type CodedErrorParams,
   defineErrors,
   type ErrorDefinitions,
   type ErrorRegistry,
@@ -132,4 +133,51 @@ test('a registry type published with one argument stays typed', () => {
     return n
   }
   expect(neverCalled).toBeTypeOf('function')
+})
+
+test('match and matchAny need a reason', () => {
+  const error = KM.create('STALE')
+  // @ts-expect-error a reason is missing
+  expect(KM.match(error)).toBeUndefined()
+  // @ts-expect-error a reason is missing
+  expect(KM.matchAny(error)).toBeUndefined()
+
+  const reasons: Array<'STALE' | 'DOWN'> = []
+  // @ts-expect-error the list may be empty
+  expect(KM.match(error, ...reasons)).toBeUndefined()
+})
+
+test('a replaced code loses the category and the namespace', () => {
+  const replaced = new CodedError({ ...KM.params('DOWN'), code: 'KB05' })
+  // @ts-expect-error the code may have another category
+  const category: 'unavailable' = replaced.category
+  // @ts-expect-error the code may have another namespace
+  const namespace: 'KM' = replaced.namespace
+  const error: RegistryError<typeof KM, 'DOWN'> = new CodedError({
+    ...KM.params('DOWN'),
+    // @ts-expect-error the code may belong to another registry
+    code: 'KB05',
+  })
+  expect([category, namespace, error.code]).toEqual(['notFound', 'KB', 'KB05'])
+
+  const copied: RegistryError<typeof KM, 'DOWN'> = new CodedError({ ...KM.params('DOWN') })
+  expect(copied.category).toBe('unavailable')
+})
+
+test('wide and hand-written params are accepted', () => {
+  const written: CodedErrorParams = { code: 'KM08', data: { reason: 'DOWN' }, message: 'x' }
+  const issued: CodedErrorParams = KM.params('DOWN')
+  const code: string = KM.params('DOWN').code
+  expect([new CodedError(written).code, new CodedError(issued).code, code]).toEqual([
+    'KM08',
+    'KM08',
+    'KM08',
+  ])
+
+  class Wide extends CodedError {
+    constructor(params: CodedErrorParams) {
+      super({ ...params, message: 'wide' })
+    }
+  }
+  expect(new Wide(KM.params('DOWN')).message).toBe('wide')
 })

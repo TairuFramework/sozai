@@ -5,35 +5,31 @@ export type ErrorData<Reason extends string = string> = Record<string, unknown> 
 
 declare const ISSUED: unique symbol
 
-type Issued<Category extends ErrorCategory, Namespace extends string> = [
-  ErrorCategory,
-  string,
-] extends [Category, Namespace]
-  ? unknown
-  : { readonly [ISSUED]: { category: Category; namespace: Namespace } }
+export type IssuedCode<Category extends ErrorCategory, Namespace extends string> = string & {
+  readonly [ISSUED]: { category: Category; namespace: Namespace }
+}
+
+type Params<Reason extends string, Code extends string> = {
+  code: Code
+  data: ErrorData<Reason>
+  message?: string
+  cause?: unknown
+}
 
 export type IssuedParams<
   Reason extends string,
   Category extends ErrorCategory,
   Namespace extends string,
-> = {
-  readonly [ISSUED]: { category: Category; namespace: Namespace }
-  code: string
-  data: ErrorData<Reason>
-  message?: string
-  cause?: unknown
-}
+> = Params<Reason, IssuedCode<Category, Namespace>>
 
 export type CodedErrorParams<
   Reason extends string = string,
   Category extends ErrorCategory = ErrorCategory,
   Namespace extends string = string,
-> = Issued<Category, Namespace> & {
-  code: string
-  data: ErrorData<Reason>
-  message?: string
-  cause?: unknown
-}
+> = Params<
+  Reason,
+  [ErrorCategory, string] extends [Category, Namespace] ? string : IssuedCode<Category, Namespace>
+>
 
 export const LOCAL = Symbol.for('@sozai/error/local')
 export const PUBLIC = Symbol.for('@sozai/error/public')

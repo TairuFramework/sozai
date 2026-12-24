@@ -4,6 +4,7 @@ import { CodedError as CodedErrorClass, type CodedErrorParams } from './codedErr
 export {
   type CodedErrorParams,
   type ErrorData,
+  type IssuedCode,
   type IssuedParams,
   isLocalError,
   isPublicError,

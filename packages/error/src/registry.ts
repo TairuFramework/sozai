@@ -48,11 +48,11 @@ export type ErrorRegistry<Reasons extends ErrorDefinitions, Namespace extends st
   ): ErrorOf<Reasons, Namespace, Reason>
   match<const Reason extends ReasonOf<Reasons>>(
     error: unknown,
-    ...reasons: Array<Reason>
+    ...reasons: [Reason, ...Array<Reason>]
   ): ErrorOf<Reasons, Namespace, Reason> | undefined
   matchAny<const Reason extends ReasonOf<Reasons>>(
     error: unknown,
-    ...reasons: Array<Reason>
+    ...reasons: [Reason, ...Array<Reason>]
   ): ErrorOf<Reasons, Namespace, Reason> | undefined
   is(error: unknown, ...reasons: Array<ReasonOf<Reasons>>): boolean
   isDirect(error: unknown, ...reasons: Array<ReasonOf<Reasons>>): boolean

@@ -3,6 +3,7 @@ export {
   CodedError,
   type CodedErrorParams,
   type ErrorData,
+  type IssuedCode,
   type IssuedParams,
   isLocalError,
   isPublicError,

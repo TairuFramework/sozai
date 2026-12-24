@@ -8,6 +8,8 @@ import {
   toErrorObject,
 } from '../src/index.js'
 
+const LOCAL = Symbol.for('@sozai/error/local')
+
 const KM = defineErrors('KM', {
   STALE: 'conflict',
   LIMITED: { category: 'limited', public: true },
@@ -73,6 +75,23 @@ test.each([
       category: 'conflict',
     }),
   ],
+  ...[{ reason: 'DOWN' }, { category: 'denied' }, { namespace: 'KB' }].map(
+    (wrong): [string, Error] => [
+      `an error whose own ${Object.keys(wrong)} is wrong`,
+      Object.defineProperty(
+        Object.assign(new Error('x'), {
+          code: 'KM06',
+          data: { reason: 'STALE' },
+          reason: 'STALE',
+          category: 'conflict',
+          namespace: 'KM',
+          ...wrong,
+        }),
+        LOCAL,
+        { value: true },
+      ),
+    ],
+  ),
   ['undefined', undefined],
 ])('match and matchAny refuse %s', (_, error) => {
   expect(KM.match(error, 'STALE')).toBeUndefined()

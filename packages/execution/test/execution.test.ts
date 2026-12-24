@@ -1176,6 +1176,15 @@ describe('Execution', () => {
         expect(result.error.cause).toBe('stop')
       })
 
+      test('has no effect once the child has settled', async () => {
+        const child = new Execution(() => Result.ok(1)).next(() => null)
+        const result = await child
+        child.abort('late')
+
+        expect(child.isAborted).toBe(false)
+        expect(await child).toBe(result)
+      })
+
       test('keeps an earlier interruption', async () => {
         const parent = new Execution(() => Result.ok(1))
         parent.cancel('first')
@@ -1185,6 +1194,26 @@ describe('Execution', () => {
 
         expect(await child).toBe(earlier)
       })
+    })
+
+    test.each([null, false, 0, ''])('an abort with %j keeps that reason', async (reason) => {
+      const execution = new Execution(() => okAfter(1, 1000)).ifOK(() => () => Result.ok(2))
+      execution.abort(reason)
+      expect(execution.signal.reason).toBe(reason)
+
+      const result = await execution
+      assertError(result)
+      expect(result.error).toBeInstanceOf(AbortInterruption)
+      expect(result.error).toMatchObject({ cause: reason })
+    })
+
+    test('an abort with undefined has no reason', async () => {
+      const execution = new Execution(() => okAfter(1, 1000))
+      execution.abort(undefined)
+      const result = await execution
+      assertError(result)
+      expect(result.error).toBeInstanceOf(AbortInterruption)
+      expect(result.error.cause).toBeUndefined()
     })
 
     test('aborting one of two branches interrupts both while their parent runs', async () => {
@@ -3602,6 +3631,32 @@ describe('Execution', () => {
       expect(results[1].value).toBe('second')
       expect(firstExecute).toHaveBeenCalledTimes(1)
       expect(secondExecute).toHaveBeenCalledTimes(1)
+    })
+
+    test('yields the result of every step, also when two steps return the same object', async () => {
+      const failure = Result.error('busy')
+      const step = vi.fn(() => failure)
+      const execution = new Execution(step)
+        .ifError(() => step)
+        .ifOK(() => step)
+        .ifError(() => step)
+
+      const results: Array<unknown> = []
+      for await (const result of execution) {
+        results.push(result)
+      }
+      expect(step).toHaveBeenCalledTimes(3)
+      expect(results).toEqual([failure, failure, failure])
+    })
+
+    test('yields an interruption that replaces the result of a skipped step', async () => {
+      const execution = new Execution(() => Result.ok(1)).next(() => null)
+      const results: Array<Result<unknown, unknown>> = []
+      for await (const result of execution) {
+        results.push(result)
+        execution.abort('stop')
+      }
+      expect(results).toEqual([Result.ok(1), Result.error(expect.any(AbortInterruption))])
     })
 
     test('yields the same results when iterated again', async () => {

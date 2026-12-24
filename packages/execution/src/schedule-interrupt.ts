@@ -1,7 +1,14 @@
 import { MAX_DELAY_MS } from '@sozai/async'
 
 export function getDeadline(timeout: number): number {
+  if (Number.isNaN(timeout)) {
+    throw new RangeError('The timeout of an execution must not be NaN')
+  }
   return performance.now() + timeout
+}
+
+export function isDue(deadline: number): boolean {
+  return performance.now() >= deadline
 }
 
 export function scheduleInterrupt(deadline: number, interrupt: () => void): () => void {

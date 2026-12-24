@@ -86,6 +86,19 @@ test('a step that always fails gives its last failure', async () => {
   expect(execute).toHaveBeenCalledTimes(3)
 })
 
+test('the result is the failure of the last attempt, not of an earlier one', async () => {
+  const failures = [{ attempt: 1 }, { attempt: 2 }, { attempt: 3 }]
+  const results = failures.values().map((failure) => Result.error(failure))
+  const result = await run(
+    new Execution<number, { attempt: number }>({
+      execute: () => results.next().value ?? Result.ok(1),
+      retry: { policy: { maxAttempts: 3 }, retryable: always },
+    }),
+  )
+  assertError(result)
+  expect(result.error).toBe(failures[2])
+})
+
 test('a failure that is refused is not retried', async () => {
   const execute = vi.fn<ExecuteFn<number, Failure>>(() => Result.error('denied'))
   const retryable = vi.fn((error: Failure | TimeoutInterruption) => error === 'busy')
@@ -575,6 +588,15 @@ test('the timeout of the step covers all attempts', async () => {
   await vi.advanceTimersByTimeAsync(1000)
   expect(execute).toHaveBeenCalledTimes(3)
   expect(cleanup).toHaveBeenCalledTimes(1)
+})
+
+test('an attempt timeout that passes through a skipped step does not abort the chain', async () => {
+  const execution = new Execution<number, Failure>({
+    execute: hang,
+    retry: { policy: { maxAttempts: 1, attemptTimeoutMs: 50 }, retryable: always },
+  }).next(() => null)
+  assertExhausted(await run(execution), { attempts: 1, reason: 'attempts' })
+  expect(execution.isAborted).toBe(false)
 })
 
 test('the retry of a step does not cover the next step', async () => {

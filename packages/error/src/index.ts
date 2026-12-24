@@ -1,6 +1,7 @@
 export type { ErrorCategory, ErrorCodeParts, ParsedErrorCode } from './categories.js'
 export {
   CodedError,
+  type CodedErrorOptions,
   type CodedErrorParams,
   type ErrorData,
   type IssuedCode,

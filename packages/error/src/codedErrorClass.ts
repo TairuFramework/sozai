@@ -31,6 +31,8 @@ export type CodedErrorParams<
   [ErrorCategory, string] extends [Category, Namespace] ? string : IssuedCode<Category, Namespace>
 >
 
+export type CodedErrorOptions = { public?: false }
+
 export const LOCAL = Symbol.for('@sozai/error/local')
 export const PUBLIC = Symbol.for('@sozai/error/public')
 
@@ -42,7 +44,7 @@ export class CodedError<
   #parts: ErrorCodeParts
   #data: ErrorData
 
-  constructor(params: CodedErrorParams<Reason, Category, Namespace>) {
+  constructor(params: CodedErrorParams<Reason, Category, Namespace>, options?: CodedErrorOptions) {
     const parts = codeParts(params.code, params.data?.reason)
     if (!parts) {
       throw new TypeError('Expected a valid error code and a string reason')
@@ -57,7 +59,7 @@ export class CodedError<
       Object.defineProperty(this, LOCAL, { value: true })
     }
 
-    if (isPublicError(params)) {
+    if (options?.public !== false && isPublicError(params)) {
       Object.defineProperty(this, PUBLIC, { value: true })
     }
   }

@@ -2,9 +2,11 @@ import { expect, test } from 'vitest'
 
 import {
   CodedError,
+  type CodedErrorParams,
   defineErrors,
   fromErrorObject,
   isLocalError,
+  isPublicError,
   toErrorObject,
 } from '../src/index.js'
 
@@ -18,6 +20,12 @@ const KM = defineErrors('KM', {
 const KB = defineErrors('KB', { STALE: 'conflict', NOT_ALLOWED: 'denied', READ_ONLY: 'denied' })
 
 class StaleError extends CodedError<'STALE', 'conflict', 'KM'> {}
+
+class InternalError extends CodedError {
+  constructor(params: CodedErrorParams) {
+    super(params, { public: false })
+  }
+}
 
 function receive(error: CodedError): CodedError {
   return fromErrorObject(JSON.parse(JSON.stringify(toErrorObject(error))))
@@ -141,4 +149,42 @@ test('the local mark is hidden from keys and JSON', () => {
   expect(JSON.parse(JSON.stringify(error))).toEqual({ name: 'CodedError' })
   expect(Object.getOwnPropertySymbols({ ...params })).toEqual([])
   expect(Object.getOwnPropertySymbols({ ...error })).toEqual([])
+})
+
+test('a subclass can keep public params internal and still match', () => {
+  const cause = new Error('private')
+  const params = KM.params('LIMITED', { message: 'Slow down', data: { limit: 3 }, cause })
+  const error = new InternalError(params)
+  expect(isPublicError(params)).toBe(true)
+  expect(isPublicError(error)).toBe(false)
+  expect(isLocalError(error)).toBe(true)
+  expect(KM.match(error, 'LIMITED')).toBe(error)
+  expect(error).toMatchObject({ message: 'Slow down', data: { limit: 3 }, cause })
+})
+
+test.each([
+  ['no options', undefined],
+  ['empty options', {}],
+])('public params stay public with %s', (_, options) => {
+  const error = new CodedError(KM.params('LIMITED'), options)
+  expect(isPublicError(error)).toBe(true)
+  expect(isLocalError(error)).toBe(true)
+})
+
+test('params that no registry issued stay received with the option', () => {
+  const error = new InternalError({ ...KM.params('LIMITED') })
+  expect(isLocalError(error)).toBe(false)
+  expect(isPublicError(error)).toBe(false)
+  expect(KM.match(error, 'LIMITED')).toBeUndefined()
+  expect(KM.matchAny(error, 'LIMITED')).toBe(error)
+})
+
+test('the option cannot make an error public', () => {
+  // @ts-expect-error only false is accepted
+  const internal = new CodedError(KM.params('STALE'), { public: true })
+  expect(isPublicError(internal)).toBe(false)
+
+  // @ts-expect-error only false is accepted
+  const received = new CodedError({ ...KM.params('LIMITED') }, { public: true })
+  expect(isPublicError(received)).toBe(false)
 })

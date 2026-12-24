@@ -15,10 +15,12 @@ Declare expected failures in types, and check that callers handle them.
 
 - `CodedError`, `CodedErrorParams` and `ErrorRegistry` carry the namespace in their types, and the two error types also carry the reason and category.
 - Add `RegistryError`, `IssuedParams`, `IssuedCode`, `isLocalError`, and the registry methods `match` and `matchAny`, which need at least one reason.
+- Add a second constructor parameter to `CodedError`. With `{ public: false }`, a subclass can pass registry parameters whole and stay recognisable for `match` without being public. Its type is `CodedErrorOptions`.
 - `let error = new CodedError(…)` infers the literal reason. Annotate the variable to assign an error with another reason to it.
 - A function without a return type that returns `create(…)` now has that exact error as its type. Annotate it to keep a wider type.
 - Replacing `code` in a spread of `params(…)` gives an error with any category and namespace.
 - `typeof CodedError` no longer accepts a subclass.
+- Registries of packages built with 0.1.0 have the namespace type `string`. Until those packages are rebuilt, the types cannot tell apart the same reason from two of them.
 
 `@sozai/result`:
 

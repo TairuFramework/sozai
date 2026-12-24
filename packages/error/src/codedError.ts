@@ -1,7 +1,12 @@
 import type { ErrorCategory } from './categories.js'
-import { CodedError as CodedErrorClass, type CodedErrorParams } from './codedErrorClass.js'
+import {
+  CodedError as CodedErrorClass,
+  type CodedErrorOptions,
+  type CodedErrorParams,
+} from './codedErrorClass.js'
 
 export {
+  type CodedErrorOptions,
   type CodedErrorParams,
   type ErrorData,
   type IssuedCode,
@@ -19,6 +24,7 @@ type CodedErrorConstructor = {
     Namespace extends string = string,
   >(
     params: CodedErrorParams<Reason, Category, Namespace>,
+    options?: CodedErrorOptions,
   ): CodedError<Reason, Category, Namespace>
   readonly prototype: CodedError
 }

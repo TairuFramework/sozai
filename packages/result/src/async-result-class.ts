@@ -4,10 +4,8 @@ import type { AsyncResultOptions, AsyncResult as PublicAsyncResult } from './asy
 import type { Result, Uninterrupted } from './result.js'
 import { ErrorResult, matchError, OKResult } from './result-classes.js'
 
-declare const NO_CALLBACK: unique symbol
-
 type NoCallback<T, TResult> =
-  ((value: T) => (TResult | PromiseLike<TResult>) & { [NO_CALLBACK]: never }) | null | undefined
+  ((value: T) => (TResult | PromiseLike<TResult>) & { noCallback: never }) | null | undefined
 
 export class AsyncResult<V, E> implements PromiseLike<Result<V, E>> {
   static ok<V>(value: V): PublicAsyncResult<V, never> {

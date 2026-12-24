@@ -91,7 +91,7 @@ export async function runWithRetry<V, E>(
       },
       onRetry: ({ attempt, delayMs, error: cause }) => {
         const failure = getFailure(cause)
-        if (failure !== undefined) {
+        if (failure !== undefined && !signal.aborted) {
           guard(() => params.onRetry?.({ attempt, delayMs, error: failure.error }))
         }
       },

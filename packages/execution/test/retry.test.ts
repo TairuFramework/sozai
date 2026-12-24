@@ -258,6 +258,19 @@ test('a declared failure after a timed out attempt is the result', async () => {
   expect(result).toEqual(Result.error('busy'))
 })
 
+test('a timed out last attempt after a declared failure gives a timeout', async () => {
+  const execute = vi.fn<ExecuteFn<number, Failure>>(hang)
+  execute.mockReturnValueOnce(Result.error('busy'))
+  const result = await run(
+    new Execution<number, Failure>({
+      execute,
+      retry: { policy: { maxAttempts: 2, attemptTimeoutMs: 50 }, retryable: always },
+    }),
+  )
+  const last = assertExhausted(result, { attempts: 2, reason: 'attempts' })
+  expect(last).toBe(execute.mock.calls[1][0].reason)
+})
+
 test('a timed out attempt that is refused gives its own timeout', async () => {
   const execute = vi.fn<ExecuteFn<number, Failure>>(hang)
   const retryable = vi.fn((_error: Failure | TimeoutInterruption) => false)
@@ -492,6 +505,28 @@ test('onRetry gets the failure and the delay before each new attempt', async () 
   })
   expect(onRetry).toHaveBeenNthCalledWith(2, { attempt: 2, delayMs: 30, error: failure })
   expect(onRetry.mock.calls[1][0].error).toBe(failure)
+})
+
+test('onRetry is not called when retryable aborts the execution', async () => {
+  const interruption = new CancelInterruption()
+  const execute = vi.fn<ExecuteFn<number, Failure>>(() => Result.error('busy'))
+  const onRetry = vi.fn()
+  const execution: Execution<number, Failure> = new Execution<number, Failure>({
+    execute,
+    retry: {
+      policy: { maxAttempts: 3 },
+      retryable: () => {
+        execution.abort(interruption)
+        return true
+      },
+      onRetry,
+    },
+  })
+  const result = await run(execution)
+  assertError(result)
+  expect(result.error).toBe(interruption)
+  expect(execute).toHaveBeenCalledTimes(1)
+  expect(onRetry).not.toHaveBeenCalled()
 })
 
 test.each([

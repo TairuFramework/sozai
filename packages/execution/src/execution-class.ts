@@ -11,6 +11,7 @@ import {
 import { AsyncResult, Result } from '@sozai/result'
 
 import type { Execution as PublicExecution } from './execution.js'
+import { runWithRetry } from './retry.js'
 import { getDeadline, scheduleInterrupt } from './schedule-interrupt.js'
 import type { Executable, ExecutionOptions, NextFn } from './types.js'
 
@@ -22,9 +23,11 @@ function toInterruption(reason: unknown): Interruption {
 
 type Chain = ExecutionOptions & { deadline?: number }
 
+type RunStep = <V, E>(executable: Executable<V, E>) => Promise<Result<V, E | Interruption>>
+
 type Following<V, E> = {
   prior: Result<V, E | Interruption>
-  executable: Executable<V, E> | null
+  start: ((runStep: RunStep) => Promise<Result<V, E | Interruption>>) | null
 }
 
 class Link<V, E> {
@@ -82,15 +85,17 @@ export class Execution<V, E = never>
       : this.#controller.signal
   }
 
-  async #start(source: Executable<V, E> | Link<V, E>): Promise<Result<V, E | Interruption>> {
+  async #start<StepV, StepE>(
+    source: Executable<StepV, StepE> | Link<StepV, StepE>,
+  ): Promise<Result<StepV, StepE | Interruption>> {
     this.#started = true
     if (!(source instanceof Link)) {
       return await this.#runStep(source)
     }
     try {
-      const { prior, executable } = await source.follow()
-      if (executable != null) {
-        return await this.#runStep(executable)
+      const { prior, start } = await source.follow()
+      if (start !== null) {
+        return await start((executable) => this.#runStep(executable))
       }
       if (!prior.ok && prior.error instanceof Interruption) {
         if (source.previous.isAborted) {
@@ -104,10 +109,12 @@ export class Execution<V, E = never>
     }
   }
 
-  #runStep(executable: Executable<V, E>): Promise<Result<V, E | Interruption>> {
+  #runStep<StepV, StepE>(
+    executable: Executable<StepV, StepE>,
+  ): Promise<Result<StepV, StepE | Interruption>> {
     const chain = this.#chain
     const signal = this.#signal
-    const { promise, resolve, reject } = defer<Result<V, E | Interruption>>()
+    const { promise, resolve, reject } = defer<Result<StepV, StepE | Interruption>>()
     const releases: Array<() => void> = []
     let cleanup: () => void = noop
 
@@ -123,7 +130,7 @@ export class Execution<V, E = never>
         reject(error)
       }
     }
-    const succeed = (result: Result<V, E | Interruption>) => {
+    const succeed = (result: Result<StepV, StepE | Interruption>) => {
       release()
       resolve(result)
     }
@@ -136,7 +143,7 @@ export class Execution<V, E = never>
       releases.push(scheduleInterrupt(deadline, interrupt))
     }
 
-    const run = async (): Promise<Result<V, E | Interruption>> => {
+    const run = async (): Promise<Result<StepV, StepE | Interruption>> => {
       const resolved = await executable
       if (this.#settled) return promise
       const step = typeof resolved === 'function' ? { execute: resolved } : resolved
@@ -154,11 +161,14 @@ export class Execution<V, E = never>
       if (this.#settled) return promise
 
       cleanup = () => step.cleanup?.()
-      const result = await step.execute(signal)
-      if (!Result.is(result)) {
-        throw new TypeError('An execution step must return a Result')
+      const attempt = async (attemptSignal: AbortSignal) => {
+        const result = await step.execute(attemptSignal)
+        if (!Result.is(result)) {
+          throw new TypeError('An execution step must return a Result')
+        }
+        return result
       }
-      return result
+      return step.retry ? runWithRetry(attempt, step.retry, signal) : attempt(signal)
     }
 
     releases.push(onAbort(signal, () => succeed(Result.error(toInterruption(signal.reason)))))
@@ -239,7 +249,8 @@ export class Execution<V, E = never>
     return new Execution<V | OutV, E | OutE>(
       new Link<V | OutV, E | OutE>(this, this.#chain, async () => {
         const prior = await this.execute()
-        return { prior, executable: fn(prior) }
+        const executable = fn(prior)
+        return { prior, start: executable == null ? null : (runStep) => runStep(executable) }
       }),
     )
   }

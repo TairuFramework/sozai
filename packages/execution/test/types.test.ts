@@ -1,9 +1,16 @@
-import type { Interruption } from '@sozai/async'
+import { type Interruption, type RetryDecision, TimeoutInterruption } from '@sozai/async'
+import { type CodedError, defineErrors, type RegistryError } from '@sozai/error'
 import type { AsyncResult } from '@sozai/result'
 import { Result } from '@sozai/result'
 import { expect, test } from 'vitest'
 
-import { Execution } from '../src/index.js'
+import {
+  type CategoryDecisions,
+  type ExecuteContext,
+  Execution,
+  type ExecutionRetry,
+  retryByCategory,
+} from '../src/index.js'
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
@@ -121,4 +128,166 @@ test('an execution can be subclassed with type arguments', async () => {
   const load = new Load<number, 'gone'>(() => Result.ok(1))
   expect(load).toBeInstanceOf(Execution)
   expectType<Result<number, 'gone' | Interruption>>()(await load, true)
+})
+
+type Failure = 'busy' | 'denied'
+
+test('retryable decides about every failure', () => {
+  const policy = { maxAttempts: 2 }
+  const complete: ExecutionRetry<Failure> = {
+    policy,
+    retryable: (error) => {
+      if (error instanceof TimeoutInterruption) return true
+      switch (error) {
+        case 'busy':
+          return true
+        case 'denied':
+          return false
+      }
+    },
+  }
+  expect(complete.retryable('busy')).toBe(true)
+
+  const incomplete: ExecutionRetry<Failure> = {
+    policy,
+    // @ts-expect-error a case is missing
+    retryable: (error) => {
+      if (error instanceof TimeoutInterruption) return true
+      switch (error) {
+        case 'busy':
+          return true
+      }
+    },
+  }
+  expect(incomplete.retryable('denied')).toBeUndefined()
+
+  const onlyBusy = (error: 'busy' | TimeoutInterruption) => error === 'busy'
+  // @ts-expect-error a failure is not accepted
+  const partial: ExecutionRetry<Failure> = { policy, retryable: onlyBusy }
+  expect(partial.retryable('denied')).toBe(false)
+
+  const noTimeout = (error: Failure) => error === 'busy'
+  // @ts-expect-error a timeout is not accepted
+  const untimed: ExecutionRetry<Failure> = { policy, retryable: noTimeout }
+  expect(untimed.retryable('busy')).toBe(true)
+
+  // @ts-expect-error retryable is required
+  const undecided: ExecutionRetry<Failure> = { policy }
+  expect(undecided.policy).toBe(policy)
+})
+
+test('the failures are inferred next to a retry', async () => {
+  const retried = new Execution({
+    execute: () => (Date.now() < 0 ? Result.ok(1) : Result.error('busy')),
+    retry: {
+      policy: { maxAttempts: 2 },
+      retryable: (error) => {
+        expectType<'busy' | TimeoutInterruption>()(error, true)
+        return error === 'busy'
+      },
+      onRetry: ({ error }) => {
+        expectType<'busy' | TimeoutInterruption>()(error, true)
+      },
+    },
+  })
+  expectType<Execution<number, 'busy'>>()(retried, true)
+  expect(await retried).toEqual(Result.error('busy'))
+
+  const onlyBusy = (error: 'busy' | TimeoutInterruption) => error === 'busy'
+  const context: ExecuteContext<number, Failure> = {
+    execute: () => Result.error('denied'),
+    // @ts-expect-error a failure is not accepted
+    retry: { policy: { maxAttempts: 2 }, retryable: onlyBusy },
+  }
+  expect(await new Execution(context)).toEqual(Result.error('denied'))
+})
+
+const HubErrors = defineErrors('HB', {
+  RATE: 'limited',
+  DOWN: 'unavailable',
+  LOST: 'outcomeUnknown',
+})
+type SendError = RegistryError<typeof HubErrors, 'RATE' | 'DOWN' | 'LOST'>
+
+test('retryByCategory needs a decision for every category', () => {
+  const retryable = retryByCategory<SendError>({
+    limited: (error) => {
+      expectType<'RATE'>()(error.reason, true)
+      return true
+    },
+    unavailable: {
+      local: (error) => {
+        expectType<'DOWN'>()(error.reason, true)
+        return true
+      },
+      received: false,
+    },
+    outcomeUnknown: false,
+    attemptTimeout: false,
+  })
+  expectType<(error: SendError | TimeoutInterruption) => RetryDecision>()(retryable, true)
+  expect(retryable(HubErrors.create('RATE'))).toBe(true)
+  expect(retryable(HubErrors.create('DOWN'))).toBe(true)
+
+  retryByCategory<CodedError<'X', 'limited' | 'denied'>>({
+    limited: (error) => error.reason === 'X',
+    denied: false,
+    attemptTimeout: false,
+  })
+
+  // @ts-expect-error a category is missing
+  retryByCategory<SendError>({ limited: true, unavailable: false, attemptTimeout: false })
+
+  // @ts-expect-error attemptTimeout is missing
+  retryByCategory<SendError>({ limited: true, unavailable: false, outcomeUnknown: false })
+
+  retryByCategory<SendError>({
+    limited: true,
+    // @ts-expect-error unavailable needs a decision for each origin
+    unavailable: true,
+    outcomeUnknown: false,
+    attemptTimeout: false,
+  })
+
+  retryByCategory<SendError>({
+    limited: true,
+    // @ts-expect-error unavailable needs a decision for each origin
+    unavailable: () => true,
+    outcomeUnknown: false,
+    attemptTimeout: false,
+  })
+
+  retryByCategory<SendError>({
+    limited: true,
+    // @ts-expect-error a received error needs a decision
+    unavailable: { local: true },
+    outcomeUnknown: false,
+    attemptTimeout: false,
+  })
+
+  retryByCategory<SendError>({
+    limited: true,
+    unavailable: false,
+    outcomeUnknown: false,
+    // @ts-expect-error the category does not occur
+    denied: false,
+    attemptTimeout: false,
+  })
+
+  // @ts-expect-error a wide error can have any category
+  retryByCategory<CodedError>({ limited: true, attemptTimeout: false })
+})
+
+test('retryByCategory covers the failures of the execution', () => {
+  const decisions: CategoryDecisions<RegistryError<typeof HubErrors, 'RATE'>> = {
+    limited: true,
+    attemptTimeout: false,
+  }
+  const onlyRate = retryByCategory(decisions)
+  const context: ExecuteContext<number, SendError> = {
+    execute: () => Result.ok(1),
+    // @ts-expect-error the other failures are not covered
+    retry: { policy: { maxAttempts: 2 }, retryable: onlyRate },
+  }
+  expect(context.retry?.retryable(HubErrors.create('RATE'))).toBe(true)
 })

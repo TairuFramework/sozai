@@ -1,15 +1,22 @@
-import type { Interruption } from '@sozai/async'
+import type { Interruption, RetryDecision, RetryPolicy, TimeoutInterruption } from '@sozai/async'
 import type { Result } from '@sozai/result'
 
 export type ExecuteFn<V, E = never> = (
   signal: AbortSignal,
 ) => Result<V, E | Interruption> | PromiseLike<Result<V, E | Interruption>>
 
+export type ExecutionRetry<E> = {
+  policy: RetryPolicy
+  retryable: (error: E | TimeoutInterruption) => RetryDecision
+  onRetry?: (event: { attempt: number; delayMs: number; error: E | TimeoutInterruption }) => void
+}
+
 export type ExecuteContext<V, E = never> = {
   execute: ExecuteFn<V, E>
   cleanup?: () => void
   signal?: AbortSignal
   timeout?: number
+  retry?: ExecutionRetry<E>
 }
 
 export type Executable<V, E = never> =

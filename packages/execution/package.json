@@ -35,6 +35,7 @@
   },
   "dependencies": {
     "@sozai/async": "workspace:^",
+    "@sozai/error": "workspace:^",
     "@sozai/result": "workspace:^"
   },
   "publishConfig": {

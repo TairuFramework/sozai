@@ -1,7 +1,7 @@
 {
   "name": "@sozai/state",
   "version": "0.1.0",
-  "description": "Typed state machines with observable state",
+  "description": "Typed state machines and stores with observable state",
   "keywords": [
     "state",
     "state-machine",

@@ -14,18 +14,18 @@ export type StateSource<State, Change extends StateChange<State> = StateChange<S
   readable(options?: { signal?: AbortSignal }): ReadableStream<Readonly<State>>
 }
 
-export type StateHolder<State> = {
-  source: StateSource<State>
-  update(compute: (state: Readonly<State>) => Readonly<State>): boolean
+export type StateHolder<State, Details extends object> = {
+  source: StateSource<State, StateChange<State> & Details>
+  update(compute: (state: Readonly<State>) => Readonly<State>, details: Details): boolean
 }
 
-export function createStateHolder<State>(params: {
+export function createStateHolder<State, Details extends object>(params: {
   state: State
   logger: Logger
-}): StateHolder<State> {
+}): StateHolder<State, Details> {
   const { logger } = params
-  const events = new EventEmitter<{ change: StateChange<State> }>()
-  const queue: Array<StateChange<State>> = []
+  const events = new EventEmitter<{ change: StateChange<State> & Details }>()
+  const queue: Array<StateChange<State> & Details> = []
   let state: Readonly<State> = params.state
   let revision = 0
   let computing = false
@@ -86,7 +86,7 @@ export function createStateHolder<State>(params: {
       events,
       readable,
     },
-    update(compute) {
+    update(compute, details) {
       if (computing) throw new Error('Cannot change state while the next state is being computed')
       const previous = state
       computing = true
@@ -97,7 +97,7 @@ export function createStateHolder<State>(params: {
       }
       if (Object.is(state, previous)) return false
       revision += 1
-      queue.push({ state, previous })
+      queue.push({ ...details, state, previous })
       deliver()
       return true
     },

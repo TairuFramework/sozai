@@ -288,6 +288,7 @@ function encodeObject(object: Record<string, unknown>, ancestors: Ancestors): st
 export function parse<T = unknown>(json: string, options: ParseOptions = {}): T {
   const { maxDepth, protoKeys = 'allow' } = options
   checkDepth(json, resolveMaxDepth(maxDepth))
+  // kigu-allow unchecked-input: published signature, callers are checked by the rule
   return JSON.parse(json, createReviver(protoKeys)) as T
 }
 
@@ -304,5 +305,6 @@ export function b64uFromJSON(value: Record<string, unknown>, canonicalize = true
 }
 
 export function b64uToJSON<T = Record<string, unknown>>(base64url: string): T {
+  // kigu-allow unchecked-input: published signature, callers are checked by the rule
   return parse<T>(b64uToUTF(base64url))
 }

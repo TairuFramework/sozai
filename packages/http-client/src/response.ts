@@ -87,6 +87,7 @@ export function createHTTPResponse(params: {
     url,
     bytes: () => bytes,
     text,
+    // kigu-allow unchecked-input: published signature, callers are checked by the rule
     json: <T>() => JSON.parse(text()) as T,
   }
 }

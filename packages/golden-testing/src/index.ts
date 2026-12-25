@@ -4,6 +4,26 @@ import { expect } from 'vitest'
 
 export type GoldenCase = { name: string; input: unknown; expected: unknown }
 
+type GoldenFile = { version: number; cases: Array<GoldenCase> }
+
+function isNamed(item: unknown): boolean {
+  return (
+    typeof item === 'object' && item !== null && 'name' in item && typeof item.name === 'string'
+  )
+}
+
+function isGoldenFile(value: unknown): value is GoldenFile {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'version' in value &&
+    typeof value.version === 'number' &&
+    'cases' in value &&
+    Array.isArray(value.cases) &&
+    value.cases.every(isNamed)
+  )
+}
+
 export function checkGolden(path: string, cases: Array<GoldenCase>): void {
   const names = cases.map(({ name }) => name)
   expect(new Set(names).size, 'Duplicate generated case names').toBe(names.length)
@@ -12,10 +32,8 @@ export function checkGolden(path: string, cases: Array<GoldenCase>): void {
     writeFileSync(path, `${JSON.stringify({ version: 1, cases }, null, 2)}\n`)
     return
   }
-  const golden = JSON.parse(readFileSync(path, 'utf8')) as {
-    version: number
-    cases: Array<GoldenCase>
-  }
+  const golden: unknown = JSON.parse(readFileSync(path, 'utf8'))
+  if (!isGoldenFile(golden)) throw new Error(`Not a golden file: ${path}`)
   expect(golden.version).toBe(1)
   expect(new Set(golden.cases.map(({ name }) => name)).size, 'Duplicate saved case names').toBe(
     golden.cases.length,

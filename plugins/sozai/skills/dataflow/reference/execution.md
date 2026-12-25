@@ -26,8 +26,9 @@ An `Execution` is a step or a chain of steps:
 | `CategoryDecisions`, `CategoryDecision`, `DecisionByOrigin` | type     | The argument of `retryByCategory` and its parts                                       |
 
 The package also exports the types that its signatures use, such as `Result`, `Interruption` and `RetryPolicy`.
-`runtime` is a `Runtime` from `@sozai/runtime`. Its `monotonicNow` measures the `timeout` of the chain and of each step, and the total time of a retry. The attempt timeout is a plain timer. The default uses `performance.now()`, so a host without it must pass its own. A nested execution uses its own runtime.
 Import the classes themselves from `@sozai/result` and `@sozai/async`, for example for `instanceof Interruption`.
+
+`runtime` is a `Runtime` from `@sozai/runtime`. Its `monotonicNow` measures the `timeout` of the chain and of each step, and the total time of a retry. A retry reads the clock between attempts. While an attempt runs, the attempt timeout and the rest of the total time are plain timers. The default uses `performance.now()`, so a host without it must pass its own. A nested execution uses its own runtime.
 
 ## Methods and properties on `Execution<V, E>`
 

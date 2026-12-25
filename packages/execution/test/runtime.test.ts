@@ -107,6 +107,23 @@ test.each(positions)('a host without performance.now can pass a clock: %s', asyn
   expect(await create(step, { runtime, timeout: 100 })).toEqual(Result.ok(1))
 })
 
+test('a runtime can be a class instance whose clock needs `this`', async () => {
+  class HostRuntime {
+    #ms = 5
+    fetch = globalThis.fetch
+    getRandomID = () => 'id'
+    getRandomValues: Runtime['getRandomValues'] = (array) => array
+    now = () => 0
+    monotonicNow(): number {
+      return this.#ms
+    }
+  }
+  const retry = { policy: { maxAttempts: 2, totalTimeoutMs: 100 }, retryable: () => true }
+  const step = { execute: () => Result.ok(1), timeout: 100, retry }
+  const execution = new Execution(step, { runtime: new HostRuntime(), timeout: 100 })
+  expect(await execution).toEqual(Result.ok(1))
+})
+
 test.each([
   ['ahead', 0, 1_000_000],
   ['behind', 1_000_000, 0],

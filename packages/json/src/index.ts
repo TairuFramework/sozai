@@ -10,6 +10,7 @@ export {
   type CheckValidator,
   checkInput,
   type ReadJSONParams,
+  type ReadJSONResult,
   readJSON,
 } from './read.js'
 

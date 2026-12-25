@@ -85,6 +85,37 @@ describe('checkInput()', () => {
     },
   )
 
+  test.each([{ schemaPath: 'private-value' }, 'private-value'])(
+    'takes no schema path from the details %j of another validator',
+    (details) => {
+      const validator: CheckValidator<unknown> = () => ({ issues: [{ message: 'no', details }] })
+      expect(failureOf(checkInput({}, validator)).data).toStrictEqual({
+        reason: 'INVALID_INPUT',
+        problem: 'shape',
+      })
+    },
+  )
+
+  test('runs no getter on the issue of another validator', () => {
+    let reads = 0
+    const issue = {
+      message: 'no',
+      get details(): unknown {
+        reads++
+        throw new Error('private-value')
+      },
+    }
+    const validator: CheckValidator<unknown> = () => ({ issues: [issue] })
+    expect(failureOf(checkInput({}, validator)).data.problem).toBe('shape')
+    expect(reads).toBe(0)
+  })
+
+  test('takes the schema path from a marked issue', () => {
+    const issue = { message: 'no', [Symbol.for('@sozai/schema:schemaPath')]: '#/type' }
+    const validator: CheckValidator<unknown> = () => ({ issues: [issue] })
+    expect(failureOf(checkInput({}, validator)).data.schemaPath).toBe('#/type')
+  })
+
   test('an error thrown by the check itself is not caught', () => {
     const thrown = new Error('check failed')
     const check = (_value: unknown): _value is unknown => {

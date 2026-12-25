@@ -9,6 +9,7 @@ import {
   createValidatorCache,
   createValidatorFactory,
   type Schema,
+  type ValidationErrorObject,
   type Validator,
 } from '../src/index.js'
 
@@ -130,5 +131,32 @@ describe('errors after a check', () => {
     }
     expect(countIssues(validator, value)).toBe(2)
     expect(inner).toBe(1)
+  })
+
+  test('are right when a validator with references is called while it runs', () => {
+    const validator = createValidator({
+      type: 'object',
+      $defs: {
+        node: {
+          type: 'object',
+          properties: { value: { type: 'number' }, next: { $ref: '#/$defs/node' } },
+        },
+      },
+      properties: { a: { $ref: '#/$defs/node' }, b: { type: 'number' } },
+    })
+    let inner = 0
+    const value = {
+      a: { value: 'no' },
+      get b() {
+        inner = countIssues(validator, { a: { value: 'no', next: { value: 'no' } } })
+        return 'no'
+      },
+    }
+    const issues = validator(value).issues ?? []
+    expect(inner).toBe(2)
+    expect(issues.map((issue) => (issue as ValidationErrorObject).details.schemaPath)).toEqual([
+      '#/properties/value/type',
+      '#/properties/b/type',
+    ])
   })
 })

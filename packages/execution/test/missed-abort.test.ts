@@ -40,11 +40,14 @@ function create<V, E>(params: {
   execute: ExecuteFn<V, E>
   retry?: ExecutionRetry<E>
   cleanup?: () => void
+  timeout?: { step?: number; chain?: number }
 }): Execution<V, E> {
-  const { source, signal, ...step } = params
-  if (source === 'step') return new Execution<V, E>({ ...step, signal })
+  const { source, signal, timeout, ...rest } = params
+  const step = { ...rest, timeout: timeout?.step }
+  const options = { timeout: timeout?.chain }
+  if (source === 'step') return new Execution<V, E>({ ...step, signal }, options)
   if (source !== 'chain') vi.spyOn(AbortSignal, 'any').mockImplementation(anyWithListeners)
-  return new Execution<V, E>(step, { signal })
+  return new Execution<V, E>(step, { ...options, signal })
 }
 
 const sources: Array<Source> = ['step', 'chain', 'chain, with an any that listens']
@@ -153,3 +156,27 @@ test('a listener on the signal of the execution cannot hide an abort', async () 
   execution.signal.addEventListener('abort', (event) => event.stopImmediatePropagation())
   expect(await execution).toHaveProperty('error.cause', reason)
 })
+
+test.each(
+  sources.flatMap((source) => {
+    return (['step', 'chain'] as const).map((timed) => ({ source, timed }))
+  }),
+)(
+  'a timeout of the $timed after a missed abort gives the reason of the abort: $source',
+  async ({ source, timed }) => {
+    const controller = createSilencedController()
+    const execution = create<never, never>({
+      source,
+      signal: controller.signal,
+      execute: () => new Promise(() => {}),
+      timeout: { [timed]: 100 },
+    })
+    const pending = execution.execute()
+    await vi.advanceTimersByTimeAsync(50)
+    controller.abort(reason)
+    await vi.runAllTimersAsync()
+    expect(await pending).toHaveProperty('error.cause', reason)
+    expect(execution.signal.reason).toBe(reason)
+    expect(execution.isTimedOut).toBe(false)
+  },
+)

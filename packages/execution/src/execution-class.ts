@@ -171,7 +171,9 @@ export class Execution<V, E = never>
     }
     const interruptAt = (deadline: number, message: string) => {
       if (this.#settled) return
-      const expire = () => this.#controller.abort(new TimeoutInterruption({ message }))
+      const expire = () => {
+        if (!stopIfAborted()) this.#controller.abort(new TimeoutInterruption({ message }))
+      }
       deadlineChecks.push(() => {
         if (isDue(chain.runtime, deadline)) expire()
       })

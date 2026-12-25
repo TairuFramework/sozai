@@ -1,6 +1,6 @@
 import { CancelInterruption } from '@sozai/async'
 
-import type { GateRequest, LaneConditions } from './gate.js'
+import { createLaneConditions, type GateRequest, type LaneConditions } from './gate.js'
 import type { Entry, SchedulerNode } from './node.js'
 import { type ArmedTimer, assertDelay } from './timer.js'
 import type {
@@ -210,11 +210,11 @@ export function createEvery(
   fn: ScheduledFn,
   options: EveryOptions = {},
 ): Task {
-  const { name, keepAlive = false, immediate = false, lane = 'default', requires = [] } = options
+  const { name, keepAlive = false, immediate = false } = options
   if (!Number.isFinite(intervalMs) || intervalMs <= 0) {
     throw new RangeError('intervalMs must be a finite number above 0')
   }
-  const held = { lane, requires: [...requires] }
+  const held = createLaneConditions(options)
   const task = new TimedTask({ node, kind: 'every', name, keepAlive, fn, intervalMs, held })
   task.arm(immediate ? 0 : intervalMs)
   task.hold(held)

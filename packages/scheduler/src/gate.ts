@@ -1,6 +1,6 @@
 import { assertRetryBackoff, type RetryBackoff } from '@sozai/async'
 
-import type { ConditionsSource, Lane, LaneSettings, SchedulerParams } from './types.js'
+import type { ConditionsSource, Lane, LaneOptions, LaneSettings, SchedulerParams } from './types.js'
 
 export type LaneConditions = { lane: Lane; requires: Array<string> }
 
@@ -21,7 +21,7 @@ type BlockedRun = {
   begin: (giveBack: () => void) => void
 }
 
-type Watcher = { held: LaneConditions; met: boolean; onMet: () => void }
+type Watcher = { held: LaneConditions; met: boolean; due: boolean; onMet: () => void }
 
 type Hold = { conditions: LaneConditions; release: () => void }
 
@@ -45,6 +45,18 @@ const DEFAULT_LANES: Record<Lane, LaneSettings> = {
 
 let requestCount = 0
 
+function assertLane(lane: string): void {
+  if (!Object.hasOwn(DEFAULT_LANES, lane)) {
+    throw new RangeError(`Unknown lane: ${lane}`)
+  }
+}
+
+export function createLaneConditions(options: LaneOptions): LaneConditions {
+  const { lane = 'default', requires = [] } = options
+  assertLane(lane)
+  return { lane, requires: [...requires] }
+}
+
 function createLaneSettings(lane: Lane, settings: Partial<LaneSettings> = {}): LaneSettings {
   const defaults = DEFAULT_LANES[lane]
   const {
@@ -64,10 +76,14 @@ export class RootGate {
   #conditions: ConditionsSource | undefined
   #lanes: Record<Lane, LaneSettings>
   #running: Record<Lane, number> = { urgent: 0, default: 0, background: 0 }
+  #scheduled = false
   #unlisten: (() => void) | undefined
   #watchers = new Set<Watcher>()
 
   constructor({ conditions, lanes = {} }: Pick<SchedulerParams, 'conditions' | 'lanes'> = {}) {
+    for (const lane of Object.keys(lanes)) {
+      assertLane(lane)
+    }
     this.#conditions = conditions
     this.#lanes = {
       urgent: createLaneSettings('urgent', lanes.urgent),
@@ -113,7 +129,8 @@ export class RootGate {
     for (const watcher of watchers) {
       this.#watchers.add(watcher)
     }
-    this.#update()
+    this.#updateListener()
+    this.#onChanged()
   }
 
   remove(runs: Iterable<BlockedRun>, watchers: Iterable<Watcher> = []): void {
@@ -130,12 +147,24 @@ export class RootGate {
     return [...this.#lanes[lane].requires, ...requires]
   }
 
-  #update(): void {
+  #onChanged(): void {
+    for (const watcher of this.#watchers) {
+      const wasMet = watcher.met
+      watcher.met = this.areMet(watcher.held)
+      watcher.due ||= watcher.met && !wasMet
+    }
+    if (!this.#scheduled) {
+      this.#scheduled = true
+      void Promise.resolve().then(() => this.#runScheduled())
+    }
+  }
+
+  #runScheduled(): void {
+    this.#scheduled = false
     for (const watcher of Array.from(this.#watchers)) {
-      if (this.#watchers.has(watcher)) {
-        const wasMet = watcher.met
-        watcher.met = this.areMet(watcher.held)
-        if (watcher.met && !wasMet) {
+      if (watcher.due && this.#watchers.has(watcher)) {
+        watcher.due = false
+        if (this.areMet(watcher.held)) {
           watcher.onMet()
         }
       }
@@ -166,14 +195,21 @@ export class RootGate {
   }
 
   #updateListener(): void {
-    const isNeeded =
-      this.#watchers.size > 0 || Array.from(this.#blocked).some(({ held }) => !this.areMet(held))
-    if (!isNeeded) {
+    if (this.#watchers.size === 0 && !this.#hasUnmetRun()) {
       this.#unlisten?.()
       this.#unlisten = undefined
     } else if (this.#unlisten === undefined) {
-      this.#unlisten = this.#conditions?.events.on('changed', () => this.#update())
+      this.#unlisten = this.#conditions?.events.on('changed', () => this.#onChanged())
     }
+  }
+
+  #hasUnmetRun(): boolean {
+    for (const { held } of this.#blocked) {
+      if (!this.areMet(held)) {
+        return true
+      }
+    }
+    return false
   }
 }
 
@@ -257,7 +293,7 @@ export class NodeGate implements Gate {
     if (this.#closed) {
       return () => {}
     }
-    const watcher: Watcher = { held, met: this.#root.areMet(held), onMet }
+    const watcher: Watcher = { held, met: this.#root.areMet(held), due: false, onMet }
     this.#watchers.add(watcher)
     this.#root.addWatcher(watcher)
     return () => {

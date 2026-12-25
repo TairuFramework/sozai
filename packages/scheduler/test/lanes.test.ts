@@ -15,7 +15,7 @@ import {
   type TestClock,
 } from '../src/index.js'
 import { SchedulerNode } from '../src/node.js'
-import { createFaultyClock, createSilentLogger, setup } from './fixtures.js'
+import { createFaultyClock, createSilentLogger, createTrackingTimers, setup } from './fixtures.js'
 
 const LIMIT_ONE = { background: { limit: 1 } }
 
@@ -124,6 +124,27 @@ describe('limits', () => {
 
   test.each([0, 1.5, -1, Number.NaN, Number.POSITIVE_INFINITY])('limit rejects %s', (limit) => {
     expect(() => createScheduler({ lanes: { urgent: { limit } } })).toThrow(RangeError)
+  })
+
+  test('every rejects an unknown lane before it does anything', () => {
+    const { definition, start } = createCheck()
+    const { source } = createSource({ online: definition })
+    const { timers, started } = createTrackingTimers()
+    const { scheduler } = setup({ timers, conditions: source })
+    for (const name of ['backgruond', 'constructor']) {
+      const lane = name as Lane
+      expect(() => scheduler.every(10, () => {}, { lane, requires: ['online'] })).toThrow(
+        RangeError,
+      )
+    }
+    expect(started).toEqual([])
+    expect(start).not.toHaveBeenCalled()
+    expect(scheduler.pending()).toEqual([])
+  })
+
+  test('an unknown lane in the settings is rejected', () => {
+    const lanes = { backgruond: { limit: 1 } } as SchedulerParams['lanes']
+    expect(() => createScheduler({ lanes })).toThrow(RangeError)
   })
 
   test('an invalid lane backoff is rejected', () => {
@@ -460,11 +481,9 @@ describe('blocked runs', () => {
       expect(calls).toEqual([])
       set('online', true)
       await clock.advance(0)
-      const kept =
-        position === 'before' ? ['detached', 'kept'] : ['cancelled', 'disposed', 'detached', 'kept']
-      expect(calls.toSorted()).toEqual(kept.toSorted())
+      expect(calls.toSorted()).toEqual(['detached', 'kept'])
       await clock.advance(10)
-      expect(calls.toSorted()).toEqual([...kept, 'detached', 'kept'].toSorted())
+      expect(calls.toSorted()).toEqual(['detached', 'detached', 'kept', 'kept'])
     },
   )
 
@@ -492,6 +511,148 @@ describe('blocked runs', () => {
     await clock.advance(0)
     expect(fn).not.toHaveBeenCalled()
     expect(last).toHaveBeenCalledOnce()
+  })
+})
+
+describe('host calls', () => {
+  async function setupBlocked() {
+    const { source, set } = createSource({ online: { initial: false } })
+    const { clock, scheduler } = setup({ conditions: source })
+    const client = scheduler.scope('client')
+    const fn = vi.fn()
+    const task = client.every(10, fn, { requires: ['online'] })
+    await clock.advance(10)
+    return { clock, scheduler, client, source, set, fn, task }
+  }
+
+  test('set returns before a run starts', async () => {
+    const { clock, set, fn } = await setupBlocked()
+    set('online', true)
+    expect(fn).not.toHaveBeenCalled()
+    await clock.advance(0)
+    expect(fn).toHaveBeenCalledOnce()
+  })
+
+  test('a condition that flips back starts nothing until its next rise', async () => {
+    const { clock, scheduler, set, fn } = await setupBlocked()
+    set('online', true)
+    set('online', false)
+    await clock.advance(20)
+    expect(fn).not.toHaveBeenCalled()
+    expect(scheduler.pending()).toHaveLength(1)
+    set('online', true)
+    await clock.advance(0)
+    expect(fn).toHaveBeenCalledOnce()
+  })
+
+  test('a flip back is noticed when a cancel in between ended the listening', async () => {
+    const { clock, scheduler, source, set, fn } = await setupBlocked()
+    const other = scheduler.every(10, () => {}, { requires: ['online'] })
+    await clock.advance(10)
+    set('online', true)
+    other.cancel()
+    set('online', false)
+    await clock.advance(0)
+    expect(fn).not.toHaveBeenCalled()
+    expect(countListeners(source)).toBe(1)
+    set('online', true)
+    await clock.advance(0)
+    expect(fn).toHaveBeenCalledOnce()
+  })
+
+  test('cancel and dispose between set and the start win', async () => {
+    const cancelled = await setupBlocked()
+    cancelled.set('online', true)
+    cancelled.task.cancel()
+    const disposed = await setupBlocked()
+    disposed.set('online', true)
+    void disposed.client.dispose()
+    await cancelled.clock.advance(50)
+    await disposed.clock.advance(50)
+    expect(cancelled.fn).not.toHaveBeenCalled()
+    expect(disposed.fn).not.toHaveBeenCalled()
+  })
+
+  test('detach between set and the start follows the own conditions', async () => {
+    const host = createSource({ online: { initial: false } })
+    const local = createSource({ online: { initial: false } })
+    const { clock, scheduler } = setup({ conditions: host.source })
+    const own = createOwn(clock, { conditions: local.source })
+    const detach = scheduler.attach(own)
+    const fn = vi.fn()
+    own.every(10, fn, { requires: ['online'] })
+    await clock.advance(10)
+    host.set('online', true)
+    detach()
+    await clock.advance(0)
+    expect(fn).not.toHaveBeenCalled()
+    local.set('online', true)
+    await clock.advance(0)
+    expect(fn).toHaveBeenCalledOnce()
+  })
+
+  test('a run started by set can set the next condition', async () => {
+    const { clock, scheduler, set, fn } = await setupBlocked()
+    const next = vi.fn()
+    const startedInside: Array<number> = []
+    fn.mockImplementation(() => {
+      set('active', true)
+      startedInside.push(next.mock.calls.length)
+    })
+    set('active', false)
+    const options = { requires: ['active'] }
+    scheduler.every(10, next, options)
+    await clock.advance(10)
+    set('online', true)
+    await clock.advance(0)
+    expect(startedInside).toEqual([0])
+    expect(next).toHaveBeenCalledOnce()
+  })
+
+  test('attach and detach return before a run starts', async () => {
+    const { source } = createSource({ online: { initial: false } })
+    const { clock, scheduler } = setup()
+    const own = createOwn(clock, { conditions: source })
+    const fn = vi.fn()
+    own.every(10, fn, { requires: ['online'] })
+    await clock.advance(10)
+    scheduler.attach(own)()
+    await clock.advance(0)
+    expect(fn).not.toHaveBeenCalled()
+    scheduler.attach(own)
+    expect(fn).not.toHaveBeenCalled()
+    await clock.advance(0)
+    expect(fn).toHaveBeenCalledOnce()
+  })
+
+  test('detach returns before a run starts', async () => {
+    const { source } = createSource({ online: { initial: false } })
+    const { clock, scheduler } = setup({ conditions: source })
+    const own = createOwn(clock)
+    const detach = scheduler.attach(own)
+    const fn = vi.fn()
+    own.every(10, fn, { requires: ['online'] })
+    await clock.advance(10)
+    detach()
+    expect(fn).not.toHaveBeenCalled()
+    await clock.advance(0)
+    expect(fn).toHaveBeenCalledOnce()
+  })
+
+  test('cancel returns before a run starts that its check has unblocked', async () => {
+    const { definition, stop } = createCheck(true)
+    const { source, set } = createSource({ power: definition, active: { initial: false } })
+    stop.mockImplementation(() => set('active', true))
+    const { clock, scheduler } = setup({ conditions: source })
+    const fn = vi.fn()
+    const task = scheduler.every(100, () => {}, { requires: ['power'] })
+    scheduler.every(10, fn, { requires: ['active'] })
+    await clock.advance(10)
+    task.cancel()
+    expect(stop).toHaveBeenCalledOnce()
+    expect(fn).not.toHaveBeenCalled()
+    await clock.advance(0)
+    expect(fn).toHaveBeenCalledOnce()
   })
 })
 
@@ -575,6 +736,29 @@ describe('attach and detach', () => {
     expect(stop).not.toHaveBeenCalled()
     task.cancel()
     expect(stop).toHaveBeenCalledOnce()
+  })
+
+  test('a hold moves between two sources', async () => {
+    const hostCheck = createCheck(true)
+    const ownCheck = createCheck(true)
+    const { clock, scheduler } = setup({
+      conditions: createSource({ online: hostCheck.definition }).source,
+    })
+    const own = createOwn(clock, {
+      conditions: createSource({ online: ownCheck.definition }).source,
+    })
+    const task = own.every(10, () => {}, { requires: ['online'] })
+    const count = () =>
+      [ownCheck.start, ownCheck.stop, hostCheck.start, hostCheck.stop].map(
+        ({ mock }) => mock.calls.length,
+      )
+    expect(count()).toEqual([1, 0, 0, 0])
+    const detach = scheduler.attach(own)
+    expect(count()).toEqual([1, 1, 1, 0])
+    detach()
+    expect(count()).toEqual([2, 1, 1, 1])
+    task.cancel()
+    expect(count()).toEqual([2, 2, 1, 1])
   })
 
   test('the conditions of the lane follow the root', async () => {
@@ -692,71 +876,177 @@ describe('gate of a node', () => {
     expect(own.gate.getBackoff('urgent')).toBe(backoff)
   })
 
-  test('watch calls when all conditions have become true', () => {
+  const Online = { lane: 'default' as const, requires: ['online'] }
+
+  test('watch calls in a microtask when all conditions have become true', async () => {
     const { source, set } = createSource({ online: { initial: false }, active: { initial: true } })
     const { gate } = createNode('root', { conditions: source })
-    const held = { lane: 'default' as const, requires: ['online', 'active'] }
     const onMet = vi.fn()
-    const unwatch = gate.watch(held, onMet)
+    const unwatch = gate.watch({ lane: 'default', requires: ['online', 'active'] }, onMet)
     set('active', false)
     set('online', true)
+    await Promise.resolve()
     expect(onMet).not.toHaveBeenCalled()
     set('active', true)
+    expect(onMet).not.toHaveBeenCalled()
+    await Promise.resolve()
     expect(onMet).toHaveBeenCalledOnce()
     set('online', false)
+    await Promise.resolve()
     set('online', true)
+    await Promise.resolve()
     expect(onMet).toHaveBeenCalledTimes(2)
-    unwatch()
-    expect(countListeners(source)).toBe(0)
     set('online', false)
     set('online', true)
+    unwatch()
+    await Promise.resolve()
     expect(onMet).toHaveBeenCalledTimes(2)
+    expect(countListeners(source)).toBe(0)
   })
 
-  test('watch is silent for other changes while all are true', () => {
+  test('watch counts changes within one tick once, and only if all are true at the end', async () => {
     const { source, set } = createSource({ online: { initial: true } })
     const { gate } = createNode('root', { conditions: source })
     const onMet = vi.fn()
-    gate.watch({ lane: 'default', requires: ['online'] }, onMet)
+    gate.watch(Online, onMet)
+    set('online', false)
+    set('online', true)
+    set('online', false)
+    set('online', true)
+    await Promise.resolve()
+    expect(onMet).toHaveBeenCalledOnce()
+    set('online', false)
+    await Promise.resolve()
+    set('online', true)
+    set('online', false)
+    await Promise.resolve()
+    expect(onMet).toHaveBeenCalledOnce()
+    set('online', true)
+    await Promise.resolve()
+    expect(onMet).toHaveBeenCalledTimes(2)
+    set('active', false)
+    await Promise.resolve()
+    expect(onMet).toHaveBeenCalledTimes(2)
+  })
+
+  test('watch is silent for other changes while all are true', async () => {
+    const { source, set } = createSource({ online: { initial: true } })
+    const { gate } = createNode('root', { conditions: source })
+    const onMet = vi.fn()
+    gate.watch(Online, onMet)
     set('active', false)
     set('active', true)
+    await Promise.resolve()
     expect(onMet).not.toHaveBeenCalled()
   })
 
-  test('watch reads the current value, not the one in the event', () => {
-    const { source, set } = createSource({ online: { initial: false } })
+  test('watch reads the current value, not the one in the event', async () => {
+    const { source, set } = createSource({ online: { initial: false }, active: { initial: true } })
     const { gate } = createNode('root', { conditions: source })
     const onMet = vi.fn()
     source.events.on('changed', ({ value }) => {
       if (value) set('online', false)
     })
-    gate.watch({ lane: 'default', requires: ['online'] }, onMet)
+    gate.watch(Online, onMet)
     set('online', true)
+    await Promise.resolve()
     expect(source.get('online')).toBe(false)
     expect(onMet).not.toHaveBeenCalled()
   })
 
-  test('watch moves with its node and ends on dispose', () => {
+  test('a watcher can make the conditions of an earlier one true', async () => {
+    const { source, set } = createSource({ online: { initial: false }, active: { initial: false } })
+    const { gate } = createNode('root', { conditions: source })
+    const onActive = vi.fn()
+    gate.watch({ lane: 'default', requires: ['active'] }, onActive)
+    gate.watch(Online, () => set('active', true))
+    set('online', true)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(onActive).toHaveBeenCalledOnce()
+  })
+
+  test('a watcher can dispose the owner of the next one', async () => {
+    const { source, set } = createSource({ online: { initial: false } })
+    const root = createNode('root', { conditions: source })
+    const client = root.createScope('client')
+    const onMet = vi.fn()
+    const start = vi.fn()
+    root.gate.watch(Online, () => void client.dispose())
+    client.gate.watch(Online, onMet)
+    client.gate.request({ held: Online, start })
+    set('online', true)
+    await Promise.resolve()
+    expect(client.closed).toBe(true)
+    expect(onMet).not.toHaveBeenCalled()
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  test('watch moves with its node and ends on dispose', async () => {
     const own = createSource({ online: { initial: false } })
     const shared = createSource({ online: { initial: false } })
     const host = createNode('host', { conditions: shared.source })
     const child = createNode('own', { conditions: own.source })
     const onMet = vi.fn()
-    child.gate.watch({ lane: 'default', requires: ['online'] }, onMet)
+    child.gate.watch(Online, onMet)
     const detach = host.attach(child)
     own.set('online', true)
+    await Promise.resolve()
     expect(onMet).not.toHaveBeenCalled()
     detach()
+    expect(onMet).not.toHaveBeenCalled()
+    await Promise.resolve()
     expect(onMet).toHaveBeenCalledOnce()
     own.set('online', false)
     host.attach(child)
     shared.set('online', true)
+    await Promise.resolve()
     expect(onMet).toHaveBeenCalledTimes(2)
     shared.set('online', false)
-    void child.dispose()
     shared.set('online', true)
+    void child.dispose()
+    await Promise.resolve()
     expect(onMet).toHaveBeenCalledTimes(2)
     expect(countListeners(shared.source)).toBe(0)
+  })
+
+  test('a watcher that is due stays due when it moves', async () => {
+    const own = createSource({ online: { initial: false } })
+    const shared = createSource({ online: { initial: true } })
+    const host = createNode('host', { conditions: shared.source })
+    const child = createNode('own', { conditions: own.source })
+    const onMet = vi.fn()
+    child.gate.watch(Online, onMet)
+    own.set('online', true)
+    host.attach(child)
+    await Promise.resolve()
+    expect(onMet).toHaveBeenCalledOnce()
+  })
+
+  test('watch notices a change right after a move', async () => {
+    const { source, set } = createSource({ online: { initial: true } })
+    const host = createNode('host', { conditions: source })
+    const child = createNode('own', { conditions: source })
+    const onMet = vi.fn()
+    child.gate.watch(Online, onMet)
+    host.attach(child)
+    set('online', false)
+    set('online', true)
+    await Promise.resolve()
+    expect(onMet).toHaveBeenCalledOnce()
+  })
+
+  test('watch is silent when it moves between roots with the same source', async () => {
+    const { source } = createSource({ online: { initial: true } })
+    const host = createNode('host', { conditions: source })
+    const child = createNode('own', { conditions: source })
+    const onMet = vi.fn()
+    child.gate.watch(Online, onMet)
+    const detach = host.attach(child)
+    await Promise.resolve()
+    detach()
+    await Promise.resolve()
+    expect(onMet).not.toHaveBeenCalled()
   })
 
   test('a place given back twice counts once', () => {

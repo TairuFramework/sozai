@@ -44,9 +44,17 @@ if (result instanceof ValidationError) {
 }
 ```
 
-For validators defined at module level, `createLazyValidator(schema)` compiles on the first call instead of on import. It takes the same options as `createValidator`, derives the value type from the schema, and a schema that is invalid throws on every call. It is meant for data from outside, so it stops at the first broken rule: pass `allErrors: true` for all of them.
+For validators defined at module level, `createLazyValidator(schema)` compiles on the first call instead of on import. It takes the same options as `createValidator`, read when the validator is created, derives the value type from the schema, and a schema that is invalid throws on every call. It is meant for data from outside, so it sets Ajv's `allErrors` to `false` and stops at the first broken rule: pass `allErrors: true` for all of them. A compound rule such as `anyOf` can still give several issues, one for each branch and one for the rule.
 
 The other functions report every broken rule. For input that may be hostile, pass `allErrors: false`, as each issue costs time and memory.
+
+The type of a draft 2020-12 schema is not derived, as `FromSchema` does not know the keywords of that draft. The value is `unknown`, unless you give the type: `createLazyValidator<Array<number>>(schema, { draft: '2020-12' })`. That type is not compared with the schema.
+
+A recursive schema, such as one with a property `{ $ref: '#' }`, has no type that can be derived: the compiler reports a circular reference. Check such a value with a type guard.
+
+Ajv does not enforce a rule for a property named `__proto__`. Check such a property with a type guard.
+
+Schemas with `$async: true` are not supported: compiling one throws.
 
 For schemas that arrive at runtime, `createValidatorFactory()` owns an isolated AJV instance: `dispose()` drops the instance and every validator it memoised, which the shared instances behind `createValidator` keep for the life of the process. Validators already returned keep working and keep the instance alive until they are dropped too.
 

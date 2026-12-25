@@ -1,5 +1,10 @@
 import { checkInput, readJSON } from '@sozai/json'
-import { createLazyValidator, type Schema, type Validator } from '@sozai/schema'
+import {
+  createLazyValidator,
+  type Schema,
+  type Validator,
+  type ValidatorOptions,
+} from '@sozai/schema'
 import { describe, expect, expectTypeOf, test } from 'vitest'
 
 const personSchema = {
@@ -70,6 +75,39 @@ describe('types of createLazyValidator() in the built package', () => {
     })
     const value = checkInput({ items: [] }, validator).orThrow()
     expectTypeOf(value).toEqualTypeOf<List>()
+  })
+
+  test('infers unknown for draft 2020-12, unless the type is given', () => {
+    const schema = { type: 'array', prefixItems: [{ type: 'number' }], items: false } as const
+    const inferred = createLazyValidator(schema, { draft: '2020-12' })
+    expectTypeOf(inferred).toEqualTypeOf<Validator<unknown>>()
+    expectTypeOf(checkInput([1], inferred).orThrow()).toEqualTypeOf<unknown>()
+
+    const given = createLazyValidator<Array<number>>(schema, { draft: '2020-12' })
+    expectTypeOf(checkInput([1], given).orThrow()).toEqualTypeOf<Array<number>>()
+
+    // @ts-expect-error nothing is derived from a draft 2020-12 schema
+    const claimed: Validator<string> = createLazyValidator(schema, { draft: '2020-12' })
+    expect(claimed([1])).toEqual({ value: [1] })
+
+    const options: ValidatorOptions = { draft: '2020-12' }
+    expectTypeOf(createLazyValidator(schema, options)).toEqualTypeOf<Validator<unknown>>()
+    expectTypeOf(createLazyValidator(personSchema, { draft: '07' })).toEqualTypeOf<
+      Validator<Person>
+    >()
+    expectTypeOf(createLazyValidator(personSchema, { allErrors: true })).toEqualTypeOf<
+      Validator<Person>
+    >()
+  })
+
+  test('gives one validator for a union of schemas', () => {
+    const schema: { readonly type: 'number' } | { readonly type: 'string' } =
+      Math.random() > 0.5 ? { type: 'number' } : { type: 'string' }
+    const validator = createLazyValidator(schema)
+    expectTypeOf(validator).toEqualTypeOf<Validator<string | number>>()
+    const result = checkInput(1, validator)
+    if (result.ok) expectTypeOf(result.value).toEqualTypeOf<string | number>()
+    readJSON({ text: '1', check: validator })
   })
 
   test('refuses a validator type that the schema does not give', () => {

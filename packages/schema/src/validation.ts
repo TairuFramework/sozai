@@ -97,6 +97,10 @@ function compileValidator<T>(context: AjvContext, schema: Schema): Validator<T> 
     }
   }
 
+  if ('$async' in check && check.$async === true) {
+    throw new Error('Async schemas are not supported')
+  }
+
   return (value: unknown) => {
     if (check(value)) {
       return { value: value as T }
@@ -116,15 +120,19 @@ function emptyErrorList(check: ReturnType<AjvInstance['compile']>): void {
 
 export type Validator<T> = (value: unknown) => StandardSchemaV1.Result<T>
 
+function readOptions(options?: ValidatorOptions): ValidatorOptions {
+  return { draft: options?.draft, strict: options?.strict, allErrors: options?.allErrors }
+}
+
 export function createValidator<S extends Schema, T = FromSchema<S>>(
   schema: S,
   options?: ValidatorOptions,
 ): Validator<T> {
-  const draft = options?.draft ?? '07'
-  const strict = options?.strict ?? 'default'
-  const allErrors = options?.allErrors ?? true
-  const cacheKey = `${draft}:${strict}:${allErrors}`
-  const ajvParams = { draft, strict: options?.strict, allErrors }
+  const read = readOptions(options)
+  const draft = read.draft ?? '07'
+  const allErrors = read.allErrors ?? true
+  const cacheKey = `${draft}:${read.strict ?? 'default'}:${allErrors}`
+  const ajvParams = { draft, strict: read.strict, allErrors }
 
   if (typeof schema !== 'object') {
     return compileValidator<T>(getAjv(ajvParams), schema)
@@ -145,23 +153,30 @@ export function createValidator<S extends Schema, T = FromSchema<S>>(
   return validator
 }
 
-type LazyValidator<S extends Schema> = S extends Schema ? Validator<FromSchema<S>> : never
+type LazyValidator<S extends Schema> = Validator<S extends Schema ? FromSchema<S> : never>
 
 export function createLazyValidator<const S extends Schema>(
   schema: S,
-  options?: ValidatorOptions,
+  options?: ValidatorOptions & { draft?: '07' },
 ): LazyValidator<S>
+export function createLazyValidator<const S extends Schema>(
+  schema: S,
+  options: ValidatorOptions | undefined,
+): Validator<unknown>
+export function createLazyValidator<T = unknown>(
+  schema: Schema,
+  options: ValidatorOptions | undefined,
+): Validator<NoInfer<T>>
 export function createLazyValidator(
   schema: Schema,
   options?: ValidatorOptions,
 ): Validator<unknown> {
+  const read = readOptions(options)
+  const kept = { ...read, allErrors: read.allErrors ?? false }
   let compiled: Validator<unknown> | undefined
 
   return (value: unknown) => {
-    compiled ??= createValidator<Schema, unknown>(schema, {
-      ...options,
-      allErrors: options?.allErrors ?? false,
-    })
+    compiled ??= createValidator<Schema, unknown>(schema, kept)
     return compiled(value)
   }
 }
@@ -275,5 +290,6 @@ export function createStandardValidator<S extends Schema, T = FromSchema<S>>(
   schema: S,
   options?: ValidatorOptions,
 ): StandardSchemaV1<T> & StandardJSONSchemaV1<T> {
-  return toStandardValidator(createValidator<S, T>(schema, options), schema, options)
+  const read = readOptions(options)
+  return toStandardValidator(createValidator<S, T>(schema, read), schema, read)
 }

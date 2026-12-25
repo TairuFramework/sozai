@@ -53,6 +53,26 @@ describe('the allErrors option', () => {
     expect(countIssues(create() as Validator<unknown>)).toBe(1)
   })
 
+  test('reads no item after the first broken one', () => {
+    let reads = 0
+    const items: Array<unknown> = ['no']
+    Object.defineProperty(items, 1, {
+      enumerable: true,
+      get() {
+        reads++
+        return 'no'
+      },
+    })
+    const count = countIssues(createLazyValidator(createSchema()), items)
+    expect(reads).toBe(0)
+    expect(count).toBe(1)
+  })
+
+  test('gives the issues of each branch of a compound rule', () => {
+    const validator = createLazyValidator({ anyOf: [{ type: 'number' }, { type: 'string' }] })
+    expect(countIssues(validator, false)).toBe(3)
+  })
+
   test('can be turned on for createLazyValidator()', () => {
     expect(countIssues(createLazyValidator(createSchema(), { allErrors: true }))).toBe(1000)
   })

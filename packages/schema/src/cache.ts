@@ -91,8 +91,8 @@ export function createValidatorCache(options: ValidatorCacheOptions = {}): Valid
 
       let entry: Validator<unknown> | Error
       try {
-        const snapshot = readJSON({ text: key, check: isSchema }).orThrow()
-        entry = factory.createValidator(snapshot) as Validator<unknown>
+        const snapshot = readJSON({ text: key, check: isSchema })
+        entry = factory.createValidator(snapshot.ok ? snapshot.value : schema) as Validator<unknown>
       } catch (error) {
         entry = error instanceof Error ? error : new Error(String(error))
       } finally {

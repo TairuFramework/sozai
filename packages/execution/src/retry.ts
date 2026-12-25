@@ -46,12 +46,18 @@ function guard<T>(callback: () => T): T {
 
 export type AttemptFn<V, E> = (signal: AbortSignal) => Promise<Result<V, E | Interruption>>
 
+export type RunWithRetryParams<V, E> = {
+  attempt: AttemptFn<V, E>
+  retry: ExecutionRetry<E>
+  runtime: Runtime
+  signal: AbortSignal
+  stopIfAborted: () => boolean
+}
+
 export async function runWithRetry<V, E>(
-  attempt: AttemptFn<V, E>,
-  params: ExecutionRetry<E>,
-  signal: AbortSignal,
-  runtime: Runtime,
+  params: RunWithRetryParams<V, E>,
 ): Promise<Result<V, E | Interruption>> {
+  const { attempt, retry: rule, runtime, signal, stopIfAborted } = params
   let attemptSignal: AbortSignal | undefined
   let last: { error: E | TimeoutInterruption } | undefined
 
@@ -82,19 +88,20 @@ export async function runWithRetry<V, E>(
 
   try {
     return await retry(({ signal }) => runAttempt(signal), {
-      policy: params.policy,
+      policy: rule.policy,
       signal,
       now: () => runtime.monotonicNow(),
       retryable: (cause) => {
+        if (stopIfAborted()) return false
         const failure = getFailure(cause)
         if (failure === undefined) return false
         last = failure
-        return guard(() => params.retryable(failure.error)) ?? false
+        return guard(() => rule.retryable(failure.error)) ?? false
       },
       onRetry: ({ attempt, delayMs, error: cause }) => {
         const failure = getFailure(cause)
         if (failure !== undefined && !signal.aborted) {
-          guard(() => params.onRetry?.({ attempt, delayMs, error: failure.error }))
+          guard(() => rule.onRetry?.({ attempt, delayMs, error: failure.error }))
         }
       },
     })

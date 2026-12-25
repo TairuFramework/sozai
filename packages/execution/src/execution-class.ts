@@ -133,6 +133,7 @@ export class Execution<V, E = never>
     const deadlineChecks: Array<() => void> = []
     const releases: Array<() => void> = []
     let cleanup: () => void = noop
+    let stepSignal: AbortSignal | undefined
     let stopRetry: (reason: unknown) => void = noop
 
     const release = () => {
@@ -151,13 +152,22 @@ export class Execution<V, E = never>
       release()
       resolve(result)
     }
-    const fail = (error: unknown) => {
-      reject(error)
-      release()
-    }
     const interrupt = () => {
       stopRetry(signal.reason)
       succeed(Result.error(toInterruption(signal.reason)))
+    }
+    const stopIfAborted = () => {
+      if (!this.#settled && !signal.aborted) {
+        const source = [chain.signal, stepSignal].find((candidate) => candidate?.aborted)
+        if (source) this.#controller.abort(source.reason)
+      }
+      if (!this.#settled && signal.aborted) interrupt()
+      return this.#settled
+    }
+    const fail = (error: unknown) => {
+      if (stopIfAborted()) return
+      reject(error)
+      release()
     }
     const interruptAt = (deadline: number, message: string) => {
       if (this.#settled) return
@@ -168,6 +178,7 @@ export class Execution<V, E = never>
       releases.push(scheduleInterrupt(chain.runtime, deadline, expire))
     }
     const mustStop = () => {
+      if (stopIfAborted()) return true
       for (const check of deadlineChecks) {
         check()
       }
@@ -191,7 +202,7 @@ export class Execution<V, E = never>
         )
       }
 
-      const stepSignal = step.signal
+      stepSignal = step.signal
       releases.push(onAbort(stepSignal, () => this.#controller.abort(stepSignal?.reason)))
       if (!this.#settled && step.timeout !== undefined) {
         interruptAt(getDeadline(chain.runtime, step.timeout), 'Execution timed out')
@@ -219,11 +230,19 @@ export class Execution<V, E = never>
 
       const retryController = new AbortController()
       stopRetry = (reason) => retryController.abort(reason)
-      return runWithRetry(attempt, step.retry, retryController.signal, chain.runtime)
+      return runWithRetry({
+        attempt,
+        retry: step.retry,
+        runtime: chain.runtime,
+        signal: retryController.signal,
+        stopIfAborted,
+      })
     }
 
     releases.push(onAbort(signal, interrupt))
-    run().then(succeed, fail)
+    run().then((result) => {
+      if (!stopIfAborted()) succeed(result)
+    }, fail)
     return promise
   }
 

@@ -1,9 +1,278 @@
 # @sozai/scheduler
 
-Timers and lifetime for scheduled work.
+Timers and lifetime for scheduled work: one scheduler owns every timer a module starts, so that disposing it stops them all.
 
 ## Installation
 
 ```sh
 pnpm add @sozai/scheduler
 ```
+
+## Creating a scheduler
+
+```ts
+import { createScheduler } from '@sozai/scheduler'
+
+const scheduler = createScheduler({ name: 'app' })
+
+scheduler.events.on('taskFailed', ({ name, kind, error }) => console.error(name, kind, error))
+```
+
+| Parameter | Description |
+| --- | --- |
+| `name` | Name used in `pending()` and in events. Default `'scheduler'` |
+| `monotonicNow` | Clock that due times are measured with. Default `performance.now()` |
+| `timers` | `{ setTimeout, clearTimeout }`. By default the functions on `globalThis`, looked up for each timer |
+| `logger` | A logger from `@sozai/log`. Default category `['sozai', 'scheduler']` |
+| `disposeTimeoutMs` | How long `dispose()` waits for running callbacks. Default `5000`, `false` waits without a limit |
+| `now` | Accepted so that a test clock can be spread into the parameters. The scheduler does not read it |
+
+## Tasks
+
+A callback gets an `AbortSignal` and may return a promise. It should stop when the signal aborts.
+
+`after`, `every` and `alarm` return a `Task` with `cancel()` and `cancelled`, usable with `using`. Cancelling also aborts the signal of a callback that is running.
+
+Every delay must be a finite number of at least `0`, and the interval of `every` must be above `0`. Otherwise the call throws a `RangeError`.
+
+### `after`
+
+Runs once.
+
+```ts
+import { createScheduler } from '@sozai/scheduler'
+
+declare const response: Promise<unknown>
+
+const scheduler = createScheduler()
+
+const task = scheduler.after(30_000, () => console.log('still waiting'), { until: response })
+task.cancel()
+```
+
+`until` cancels the task when the promise resolves or rejects, so a request does not have to keep the task. A rejection causes no error here and is not reported, so handle it where you use the result.
+
+### `every`
+
+Runs repeatedly. The next interval starts when a run has finished, so runs never overlap. A run that fails does not stop the ones after it.
+
+```ts
+import { createScheduler } from '@sozai/scheduler'
+
+declare function refresh(signal: AbortSignal): Promise<void>
+
+const scheduler = createScheduler()
+
+scheduler.every(60_000, refresh, { immediate: true, name: 'refresh' })
+```
+
+`immediate: true` also runs at the start.
+
+### `alarm`
+
+One timer that can be set again. It does nothing until it is set.
+
+```ts
+import { createScheduler } from '@sozai/scheduler'
+
+declare function save(signal: AbortSignal): Promise<void>
+declare function flush(signal: AbortSignal): Promise<void>
+
+const scheduler = createScheduler()
+
+const debounce = scheduler.alarm(save)
+debounce.set(500)
+
+const batch = scheduler.alarm(flush)
+batch.setEarlier(1_000)
+batch.clear()
+```
+
+| Member | Description |
+| --- | --- |
+| `set(delayMs)` | Replaces the due time, as in a debounce |
+| `setEarlier(delayMs)` | Only moves the due time forward, or sets it if it is not set |
+| `clear()` | Removes the due time until it is set again. A running callback goes on |
+| `cancel()` | Stops the alarm for good and aborts a running callback |
+| `isSet` | Whether there is a due time |
+| `cancelled` | Whether the alarm or its scheduler has been stopped |
+
+If the alarm falls due while its callback is still running, one more run follows the current one.
+
+### `sleep`
+
+```ts
+import { createScheduler } from '@sozai/scheduler'
+
+declare const signal: AbortSignal
+
+const scheduler = createScheduler()
+
+await scheduler.sleep(1_000, { signal })
+```
+
+Rejects with the reason of `signal` if it aborts, and with the dispose reason if the scheduler is disposed.
+
+### `deadline`
+
+A signal that aborts after a delay, in place of `AbortSignal.timeout()` or a hand-made abort timer.
+
+```ts
+import { createScheduler } from '@sozai/scheduler'
+
+declare const url: string
+declare const signal: AbortSignal
+
+const scheduler = createScheduler()
+
+const deadline = scheduler.deadline(5_000, { signal, message: 'Request timed out' })
+try {
+  await fetch(url, { signal: deadline.signal })
+} finally {
+  deadline.cancel()
+}
+```
+
+The signal aborts with a `TimeoutInterruption` from `@sozai/async`, with the reason of the `signal` option if that aborts first, or with the dispose reason. `cancel()` stops the timer and leaves the signal as it is, no longer following the `signal` option.
+
+### Keeping a Node.js process alive
+
+A waiting `after` or `sleep` keeps the process alive. A waiting `every`, `alarm` or `deadline` does not, where the timer supports `unref`. The `keepAlive` option changes this for one call.
+
+```ts
+import { createScheduler } from '@sozai/scheduler'
+
+const scheduler = createScheduler()
+
+scheduler.every(1_000, () => console.log('tick'), { keepAlive: true })
+```
+
+### Time
+
+A due time is absolute and measured with `monotonicNow`, so a change to the system clock has no effect. Time while the computer sleeps may not count, depending on the platform, as with `setTimeout`: a wait can get longer, never shorter. Delays above what `setTimeout` accepts (2,147,483,647 ms) are split into steps.
+
+### Errors
+
+A callback that throws or rejects emits `taskFailed` with `{ name, kind, scope, error }` and is logged. It never becomes an unhandled rejection. Throwing the abort reason of its own signal, or the dispose reason during a dispose, is not a failure.
+
+`taskFailed` is emitted only by the scheduler that owns the task, not by the schedulers above it. Its `scope` holds the name of that scheduler alone.
+
+## Scopes and attached schedulers
+
+`scope(name)` creates a child of a scheduler. A module that is given a scheduler creates a scope and disposes that scope, not the scheduler it was given.
+
+```ts
+import { createScheduler } from '@sozai/scheduler'
+
+const scheduler = createScheduler({ name: 'app' })
+
+const client = scheduler.scope('client')
+client.every(10_000, () => console.log('ping'))
+
+await client.dispose()
+```
+
+`attach(other)` makes a scheduler created with `createScheduler` a child of this one, and returns a function that detaches it without disposing it.
+
+```ts
+import { createScheduler } from '@sozai/scheduler'
+
+const scheduler = createScheduler({ name: 'app' })
+const engine = createScheduler({ name: 'engine', disposeTimeoutMs: false })
+
+const detach = scheduler.attach(engine)
+detach()
+```
+
+| | `parent.scope(name)` | `parent.attach(own)` |
+| --- | --- | --- |
+| For | A client or engine that uses the shared scheduler | A module that needs its own settings or limits |
+| Clock, timer functions and logger | The parent's | Its own |
+| Dispose limit | The parent's, unless `disposeTimeoutMs` is given | Its own |
+| Disposed with the parent | Yes | Yes |
+| Listed in the parent's `pending()` | Yes | Yes |
+
+A scheduler has at most one parent. Attaching it to a second one, to itself or in a circle throws an `Error`. Attaching to a disposed parent disposes the child. The function that `attach` returns does nothing once the parent is being disposed.
+
+## Pending work
+
+`pending()` lists the waiting and running work of a scheduler, its scopes and its attached schedulers.
+
+```ts
+import { createScheduler } from '@sozai/scheduler'
+
+const scheduler = createScheduler({ name: 'app' })
+scheduler.scope('client').after(1_000, () => {}, { name: 'timeout' })
+
+for (const { name, kind, scope, state, dueAt } of scheduler.pending()) {
+  console.log(scope.join('/'), name, kind, state, dueAt)
+}
+```
+
+This prints `app/client timeout after waiting` and the due time, which is a `monotonicNow` time. `name` defaults to the kind. `scope` is the path of names from the scheduler that was asked.
+
+## Dispose
+
+```ts
+import { createScheduler } from '@sozai/scheduler'
+
+const scheduler = createScheduler()
+
+scheduler.events.on('disposeTimedOut', ({ running }) => console.warn('still running', running))
+
+await scheduler.dispose()
+```
+
+`await using` disposes a scheduler too. `scheduler.signal` aborts when it is disposed.
+
+`dispose(reason?)` closes the scheduler and everything below it in one synchronous step:
+
+1. No new work is accepted and all timers are cleared.
+2. The signals abort with a `DisposeInterruption` from `@sozai/async`, or with the given reason. Pending `sleep` promises reject and live `deadline` signals abort with that same reason.
+3. The returned promise waits for callbacks that are still running, up to `disposeTimeoutMs`. It never rejects.
+
+A callback counts as running until its own promise settles, even if its caller already gave up.
+
+If callbacks are still running at the limit, the scheduler emits and logs `disposeTimedOut` with them, then resolves. The scheduler that owns a stuck callback does this, and so does each disposed scheduler above it, each with its own limit. A child without a limit therefore cannot block its parent. A limit whose timer cannot be started counts as reached.
+
+After dispose:
+
+- No new callback starts.
+- `after`, `every` and `alarm` return a cancelled task, because calls during shutdown are normal. `scope` returns a disposed scope. `sleep` rejects and `deadline` returns an aborted signal.
+- Disposing twice returns the same promise.
+- `pending()` still lists callbacks that have not ended.
+
+## Rules for users
+
+- A callback must not wait for the `dispose()` of its own scheduler or of any scheduler above it.
+- A module that closes a resource its callbacks use, such as a database, sets `disposeTimeoutMs: false` on its scope and waits for that scope's `dispose()` before it closes the resource. Its callbacks must stop when their signal aborts.
+- Packages shut down first, and the host disposes the root scheduler last. It then catches whatever a package forgot.
+- A host that removes its timer functions, as a worker may when it shuts down, disposes its scheduler first.
+- Time limits for the shutdown itself do not come from the scheduler, because it no longer starts timers then. Use `raceAttempt` or `ScheduledTimeout` from `@sozai/async`.
+
+## Testing
+
+`createTestClock()` returns the `now`, `monotonicNow` and `timers` parameters of a scheduler, and `advance(ms)`, so a test never waits for real time.
+
+```ts
+import { createScheduler, createTestClock } from '@sozai/scheduler'
+
+const clock = createTestClock()
+const scheduler = createScheduler(clock)
+
+let runs = 0
+scheduler.every(1_000, () => {
+  runs++
+})
+
+await clock.advance(2_000)
+console.log(runs) // 2
+console.log(scheduler.pending().length) // 1
+
+await scheduler.dispose()
+console.log(scheduler.pending().length) // 0
+```
+
+`advance` runs due callbacks in order and lets ready promise reactions run between them. It does not wait for a callback to finish, because that callback may itself wait for a later timer.
+
+An empty `pending()` after shutdown is the standard teardown check. To check that a module uses the scheduler it was given, start its timed work and look for it in `pending()`.

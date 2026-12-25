@@ -110,10 +110,43 @@ describe('checkInput()', () => {
     expect(reads).toBe(0)
   })
 
-  test('takes the schema path from a marked issue', () => {
-    const issue = { message: 'no', [Symbol.for('@sozai/schema:schemaPath')]: '#/type' }
+  const marker = Symbol.for('@sozai/schema:schemaPath')
+
+  test('takes the schema path from an own data property of the marker', () => {
+    const issue = Object.defineProperty({ message: 'no' }, marker, { value: '#/type' })
     const validator: CheckValidator<unknown> = () => ({ issues: [issue] })
     expect(failureOf(checkInput({}, validator)).data.schemaPath).toBe('#/type')
+  })
+
+  test.each([
+    [
+      'a proxy that answers every property',
+      () =>
+        new Proxy(
+          { message: 'no' },
+          { get: (target, key) => Reflect.get(target, key) ?? 'private-value' },
+        ),
+    ],
+    [
+      'an inherited marker',
+      () => Object.assign(Object.create({ [marker]: 'private-value' }), { message: 'no' }),
+    ],
+    [
+      'a marker that is a getter',
+      () => ({
+        message: 'no',
+        get [marker](): string {
+          throw new Error('private-value')
+        },
+      }),
+    ],
+    ['a marker that is no string', () => ({ message: 'no', [marker]: { private: 'value' } })],
+  ])('takes no schema path from %s', (_name, createIssue) => {
+    const validator: CheckValidator<unknown> = () => ({ issues: [createIssue()] })
+    expect(failureOf(checkInput({}, validator)).data).toStrictEqual({
+      reason: 'INVALID_INPUT',
+      problem: 'shape',
+    })
   })
 
   test('an error thrown by the check itself is not caught', () => {

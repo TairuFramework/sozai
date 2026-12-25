@@ -29,6 +29,8 @@ export type ValidatorFactory = {
 
 export const DEFAULT_MAX_COMPILES = 256
 
+const SCHEMA_PATH = Symbol.for('@sozai/schema:schemaPath')
+
 const instances = new Map<string, SharedAjvContext>()
 
 const validators = new WeakMap<Schema, Map<string, Validator<unknown>>>()
@@ -106,8 +108,15 @@ function compileValidator<T>(context: AjvContext, schema: Schema): Validator<T> 
       return { value: value as T }
     }
     const error = new ValidationError(schema, value, check.errors)
+    markSchemaPaths(error)
     emptyErrorList(check)
     return error
+  }
+}
+
+function markSchemaPaths(error: ValidationError): void {
+  for (const issue of error.issues) {
+    Object.defineProperty(issue, SCHEMA_PATH, { value: issue.details.schemaPath })
   }
 }
 

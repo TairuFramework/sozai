@@ -66,13 +66,17 @@ function assertUnchanged(value: unknown, checked: unknown): void {
 
 function getSchemaPath(checked: unknown): string | undefined {
   const issues = getProperty(checked, 'issues')
-  const schemaPath = getProperty(Array.isArray(issues) ? issues[0] : undefined, SCHEMA_PATH)
+  const issue: unknown = Array.isArray(issues) ? issues[0] : undefined
+  if (typeof issue !== 'object' || issue === null) {
+    return undefined
+  }
+  const schemaPath: unknown = Object.getOwnPropertyDescriptor(issue, SCHEMA_PATH)?.value
   return typeof schemaPath === 'string' ? schemaPath : undefined
 }
 
-function getProperty(target: unknown, name: PropertyKey): unknown {
+function getProperty(target: unknown, name: string): unknown {
   return typeof target === 'object' && target !== null
-    ? (target as Record<PropertyKey, unknown>)[name]
+    ? (target as Record<string, unknown>)[name]
     : undefined
 }
 

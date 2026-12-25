@@ -3,7 +3,13 @@ import { toErrorObject } from '@sozai/error'
 import { checkInput, type InvalidInputError, readJSON } from '@sozai/json'
 import { describe, expect, expectTypeOf, test } from 'vitest'
 
-import { createValidator, type FromSchema, type Schema, type Validator } from '../src/index.js'
+import {
+  createValidator,
+  type FromSchema,
+  type Schema,
+  ValidationErrorObject,
+  type Validator,
+} from '../src/index.js'
 
 const personSchema = {
   type: 'object',
@@ -50,6 +56,21 @@ describe('readJSON() with a schema validator', () => {
     expect(JSON.stringify(toErrorObject(error))).not.toContain('secret')
     expect(error.stack).not.toContain('secret')
     expect(inspect(error, { depth: 9 })).not.toContain('secret')
+  })
+
+  test('takes no schema path from an issue made with the public constructor', () => {
+    const issue = new ValidationErrorObject({
+      keyword: 'type',
+      instancePath: '',
+      params: {},
+      schemaPath: 'private-value',
+    })
+    const validator: Validator<Person> = () => ({ issues: [issue] })
+    const result = checkInput({ age: 1 }, validator)
+    expect(result.ok ? undefined : result.error.data).toStrictEqual({
+      reason: 'INVALID_INPUT',
+      problem: 'shape',
+    })
   })
 
   test('infers the type from a validator', () => {

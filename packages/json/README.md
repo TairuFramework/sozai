@@ -57,9 +57,12 @@ const body = checkInput(await response.json(), validatePerson).orThrow()
 
 The value is returned as it is, never copied or changed. A failure is an `InvalidInputError`
 with the message `Invalid input` and `data.problem` set to `'syntax'` or `'shape'`. A schema
-validator from `@sozai/schema` also gives `data.schemaPath`, the first broken rule of the schema.
-It is the path that Ajv reports, which can be relative to a referenced schema rather than to the root. The error holds
-nothing from the input and has no `cause`. An error thrown by the check itself is not caught.
+validator from `@sozai/schema` also gives `data.schemaPath`: the path of Ajv's first diagnostic,
+which may not resolve through references. The error holds nothing from the input and has no
+`cause`. An error thrown by the check itself is not caught.
+
+The types of this package need the ES2022 library and the `AbortSignal` types, from `DOM` or
+from the Node types.
 
 A check must not convert the value: a validator that returns another value throws a `TypeError`.
 A check that calls itself for nested data can overflow the stack on hostile text, so pass

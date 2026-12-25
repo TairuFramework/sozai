@@ -914,3 +914,21 @@ describe('reading options', () => {
     },
   )
 })
+
+describe('public error constructors', () => {
+  const errorObject = {
+    keyword: 'type',
+    instancePath: '',
+    params: {},
+    get schemaPath(): string {
+      throw new Error('read')
+    },
+  }
+
+  test('do not read the schema path', () => {
+    expect(new ValidationErrorObject(errorObject).message).toBe('Validation failed for type')
+    expect(new ValidationError({ type: 'number' }, 0, [errorObject]).message).toBe(
+      'Validation failed for schema number (/ type)',
+    )
+  })
+})

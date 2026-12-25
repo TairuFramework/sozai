@@ -6,4 +6,4 @@ Add `createLazyValidator`, a validator that compiles its schema on the first cal
 
 Validators take an `allErrors` option. It is `true` by default, except in `createLazyValidator`, which stops at the first broken rule. A compound rule such as `anyOf` can still give several issues.
 
-The value type of a draft 2020-12 schema is `unknown`.
+Under draft 2020-12, `createLazyValidator` gives the value type `unknown`. The other validators keep their inference.

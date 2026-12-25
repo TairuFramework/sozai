@@ -4,8 +4,6 @@ import type { ErrorObject } from 'ajv'
 import type { Schema } from './types.js'
 import { unescapePointer } from './utils.js'
 
-const SCHEMA_PATH = Symbol.for('@sozai/schema:schemaPath')
-
 export class ValidationErrorObject extends Error implements StandardSchemaV1.Issue {
   #details: ErrorObject
   #path: Array<string>
@@ -17,7 +15,6 @@ export class ValidationErrorObject extends Error implements StandardSchemaV1.Iss
       .split('/')
       .filter((part) => part !== '')
       .map(unescapePointer)
-    Object.defineProperty(this, SCHEMA_PATH, { value: errorObject.schemaPath })
   }
 
   get details(): ErrorObject {

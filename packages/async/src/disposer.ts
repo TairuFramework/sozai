@@ -28,7 +28,13 @@ export class Disposer extends AbortController implements AsyncDisposable {
           if (params.dispose == null) {
             this.#deferred.resolve()
           } else {
-            params.dispose(this.signal.reason).then(
+            let disposal: Promise<void>
+            try {
+              disposal = params.dispose(this.signal.reason)
+            } catch (error) {
+              disposal = Promise.reject(error)
+            }
+            disposal.then(
               () => this.#deferred.resolve(),
               (error) => {
                 try {
@@ -52,9 +58,9 @@ export class Disposer extends AbortController implements AsyncDisposable {
     const signal = params.signal
     if (signal?.aborted) {
       this.#pendingReason = signal.reason
-      scheduleMicrotask(() => this.dispose(signal.reason))
+      scheduleMicrotask(() => void this.dispose(signal.reason))
     } else {
-      this.#unsubscribeSignal = onAbort(signal, () => this.dispose(signal?.reason))
+      this.#unsubscribeSignal = onAbort(signal, () => void this.dispose(signal?.reason))
     }
   }
 

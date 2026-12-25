@@ -276,16 +276,106 @@ describe('retries blocked past their delay', () => {
 
   test('a condition that changes every 1.5 s resets at most once per 5 s', async () => {
     const { clock, scheduler, setOnline, requires } = setupOnline()
+    const backoff = { initialMs: 150, maxMs: 60_000 }
     const { times } = startFailingJob({ clock, scheduler, backoff, requires })
     for (let change = 1; change <= 40; change++) {
       await clock.advance(1_500)
       setOnline(change % 2 === 0)
     }
-    await clock.advance(100)
-    const resets = times.filter((time, index) => index > 0 && times[index + 1] === time + 100)
+    await clock.advance(150)
+    const resets = times.filter((time, index) => index > 0 && times[index + 1] === time + 150)
     const gaps = resets.slice(1).map((time, index) => time - (resets[index] ?? 0))
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(5_000)
     expect(resets).toHaveLength(10)
+  })
+})
+
+describe('a clock that jumps past the delay before the timer fires', () => {
+  const backoff = { initialMs: 100, maxMs: 60_000 }
+
+  function setupJump() {
+    const { source, set } = createConditions({ online: { initial: true } })
+    const base = createTestClock()
+    let jumpedMs = 0
+    const clock = { ...base, monotonicNow: () => base.monotonicNow() + jumpedMs }
+    const { scheduler } = setup({ ...clock, conditions: source })
+    const jump = (ms: number) => {
+      jumpedMs += ms
+    }
+    return { clock, scheduler, jump, setOnline: (value: boolean) => set('online', value) }
+  }
+
+  test.each([
+    ['a wake', false, 'retry'],
+    ['a condition', true, 'retry'],
+    ['a wake after afterMs', false, { afterMs: 1_600 }],
+    ['a condition after afterMs', true, { afterMs: 1_600 }],
+  ] satisfies Array<[string, boolean, JobDecision]>)(
+    '%s then runs the job once and resets the delays',
+    async (_, usesCondition, lastDecision) => {
+      const { clock, scheduler, jump, setOnline } = setupJump()
+      let failures = 0
+      const classify = (): JobDecision => (++failures === 5 ? lastDecision : 'retry')
+      const requires = ['online']
+      const { times } = startFailingJob({ clock, scheduler, backoff, requires, classify })
+      await clock.advance(1_600)
+      if (usesCondition) setOnline(false)
+      await clock.advance(0)
+      jump(10_000)
+      if (usesCondition) setOnline(true)
+      else scheduler.wake()
+      await clock.advance(299)
+      expect(times).toEqual([0, 100, 300, 700, 1_500, 11_600, 11_700])
+    },
+  )
+
+  test('a late timer without an event resets nothing', async () => {
+    const { clock, scheduler, jump } = setupJump()
+    const { times } = startFailingJob({ clock, scheduler, backoff })
+    await clock.advance(1_600)
+    jump(10_000)
+    await clock.advance(5_000)
+    expect(times.slice(5)).toEqual([13_100, 16_300])
+  })
+
+  test.each([
+    ['resets', 10_000, 1_000],
+    ['does not reset', 2_000, 2_000],
+  ])(
+    'a wake %s the delays when the last forced attempt was %d ms before',
+    async (_, jumpMs, nextDelay) => {
+      const { clock, scheduler, jump } = setupJump()
+      const { times } = startFailingJob({ clock, scheduler, backoff: { initialMs: 1_000 } })
+      await clock.advance(10)
+      scheduler.wake()
+      await clock.advance(0)
+      jump(jumpMs)
+      scheduler.wake()
+      await clock.advance(nextDelay)
+      const start = 10 + jumpMs
+      expect(times).toEqual([0, 10, start, start + nextDelay])
+    },
+  )
+
+  test('a second wake keeps the reset of a kept attempt whose timer is late', async () => {
+    const { clock, scheduler, jump } = setupJump()
+    const { times } = startFailingJob({
+      clock,
+      scheduler,
+      backoff: { initialMs: 4_000, maxMs: 60_000 },
+    })
+    await clock.advance(10)
+    scheduler.wake()
+    await clock.advance(4_010)
+    expect(times).toEqual([0, 10, 4_010])
+    scheduler.wake()
+    await clock.advance(0)
+    jump(20_000)
+    scheduler.wake()
+    await clock.advance(3_999)
+    expect(times).toEqual([0, 10, 4_010, 24_020])
+    await clock.advance(1)
+    expect(times).toEqual([0, 10, 4_010, 24_020, 28_020])
   })
 })
 

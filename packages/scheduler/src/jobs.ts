@@ -206,10 +206,13 @@ class ScheduledJob implements Job {
     if (retry === undefined || (this.#asked && !retry.firm)) {
       return 'now'
     }
-    if (this.#forceWanted && !retry.firm) {
+    if (this.#forceWanted) {
       const now = this.#node.monotonicNow()
       const forcedAt = this.#lastForcedAt + FORCED_INTERVAL_MS
-      if (Math.max(now, forcedAt) < retry.dueAt) {
+      if (now >= retry.dueAt) {
+        return 'now'
+      }
+      if (!retry.firm && forcedAt < retry.dueAt) {
         return forcedAt <= now ? 'now' : forcedAt
       }
     }

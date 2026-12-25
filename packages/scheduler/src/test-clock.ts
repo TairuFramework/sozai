@@ -23,7 +23,7 @@ export function createTestClock(params: TestClockParams = {}): TestClock {
 
   const timers: Timers = {
     setTimeout: (fn, delayMs) => {
-      const timer = { dueAt: elapsed + delayMs, fn }
+      const timer = { dueAt: elapsed + Math.max(0, delayMs || 0), fn }
       pending.set(timer, timer)
       return timer
     },
@@ -55,7 +55,7 @@ export function createTestClock(params: TestClockParams = {}): TestClock {
         timer.fn()
         await flushMicrotasks()
       }
-      elapsed = until
+      elapsed = Math.max(elapsed, until)
     },
   }
 }

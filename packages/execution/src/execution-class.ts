@@ -260,9 +260,8 @@ export class Execution<V, E = never>
       chain.push(current)
       current = current.#previous
     }
-    chain.reverse()
 
-    for (const execution of chain) {
+    for (const execution of chain.reverse()) {
       const result = await execution.execute()
       if (!execution.#passedThrough) yield result
     }

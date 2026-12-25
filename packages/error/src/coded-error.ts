@@ -3,7 +3,7 @@ import {
   CodedError as CodedErrorClass,
   type CodedErrorOptions,
   type CodedErrorParams,
-} from './codedErrorClass.js'
+} from './coded-error-class.js'
 
 export {
   type CodedErrorOptions,
@@ -15,7 +15,7 @@ export {
   isPublicError,
   LOCAL,
   PUBLIC,
-} from './codedErrorClass.js'
+} from './coded-error-class.js'
 
 type CodedErrorConstructor = {
   new <

@@ -1,5 +1,5 @@
 import { codeParts, type ErrorCategory, type ErrorCodeParts } from './categories.js'
-import type { CodedError as PublicCodedError } from './codedError.js'
+import type { CodedError as PublicCodedError } from './coded-error.js'
 
 export type ErrorData<Reason extends string = string> = Record<string, unknown> & { reason: Reason }
 

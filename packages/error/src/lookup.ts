@@ -1,5 +1,5 @@
 import { codeParts, type ErrorCategory, type ErrorCodeParts } from './categories.js'
-import type { ErrorData } from './codedError.js'
+import type { ErrorData } from './coded-error.js'
 
 export type ErrorDetails = ErrorCodeParts & { data: ErrorData; error: unknown }
 

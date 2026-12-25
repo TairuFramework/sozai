@@ -1,5 +1,5 @@
 import { codeFor, type ErrorCategory, REASON_PATTERN } from './categories.js'
-import { CodedError, type IssuedParams, isLocalError, LOCAL, PUBLIC } from './codedError.js'
+import { CodedError, type IssuedParams, isLocalError, LOCAL, PUBLIC } from './coded-error.js'
 import { codedDetails, findCodedErrors } from './lookup.js'
 
 export type ErrorDefinition = ErrorCategory | { category: ErrorCategory; public?: boolean }

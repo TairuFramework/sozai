@@ -8,7 +8,7 @@ export {
   type IssuedParams,
   isLocalError,
   isPublicError,
-} from './codedError.js'
+} from './coded-error.js'
 export {
   codedDetails as getErrorDetails,
   type ErrorDetails,

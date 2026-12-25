@@ -184,8 +184,8 @@ settings:
 catalogs:
   default:
     '@hono/node-server':
-      specifier: ^2.1.13
-      version: 2.1.13
+      specifier: ^2.2.0
+      version: 2.2.0
     '@hono/otel':
       specifier: ^1.4.1
       version: 1.4.1
@@ -381,7 +381,7 @@ importers:
     dependencies:
       '@hono/node-server':
         specifier: 'catalog:'
-        version: 2.1.13(hono@5.0.5)
+        version: 2.2.0(hono@5.0.5)
       '@hono/otel':
         specifier: 'catalog:'
         version: 1.4.1(hono@5.0.5)
@@ -1278,9 +1278,9 @@ packages:
     resolution: {integrity: sha512-4aQzz9vgxcNXFfo/iyNgDDYfsU5XGKKxWxZopw0cVotHiW+U8IJbIxMaxsINs6bHhtkG3StKNPcOrn3eBuxKPw==}
     hasBin: true
 
-  '@hono/node-server@2.1.13':
-    resolution: {integrity: sha512-/GunSCimhJKMmv3jREzs5qk1DlWxjETtyxlqsQBSEsG7LUUeVpD2VEwrDsCqU4jdedRodnhJpOHW/64iugnQiw==}
-    engines: {node: '>=20'}
+  '@hono/node-server@2.2.0':
+    resolution: {integrity: sha512-eRiJ2DMgLE5RPSUmU/MApJpXf5TqK3RnGdqXldPExzX/90FdXN4o92r4TDSXowMSEJ6HSNJB6XfBiuiGsqdP4g==}
+    engines: {node: '>=22.12.0'}
     peerDependencies:
       hono: ^4 || ^5.0.0-0
 
@@ -5154,7 +5154,7 @@ snapshots:
       chalk: 4.1.2
       js-yaml: 4.3.0
 
-  '@hono/node-server@2.1.13(hono@5.0.5)':
+  '@hono/node-server@2.2.0(hono@5.0.5)':
     dependencies:
       hono: 5.0.5
 

@@ -233,10 +233,22 @@
   dir: packages/runtime-expo
   intents:
     - runtime-clock
+"@sozai/runtime-expo@0.3.2":
+  dir: packages/runtime-expo
+  intents:
+    - runtime-scheduler
 "@sozai/runtime@0.1.1":
   dir: packages/runtime
   intents:
     - runtime-clock
+"@sozai/runtime@0.1.2":
+  dir: packages/runtime
+  intents:
+    - runtime-scheduler
+"@sozai/scheduler@0.1.0":
+  dir: packages/scheduler
+  intents:
+    - scheduler-package
 "@sozai/schema@0.1.10":
   dir: packages/schema
   intents:

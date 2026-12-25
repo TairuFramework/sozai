@@ -22,7 +22,7 @@ publicHoistPattern:
 catalog:
   "@noble/hashes": ^2.5.1
   "@kigu/dev": ^0.4.3
-  "@hono/node-server": ^2.1.13
+  "@hono/node-server": ^2.2.0
   "@hono/otel": ^1.4.1
   "@logtape/logtape": ^2.4.3
   "@opentelemetry/api": ^1.10.0

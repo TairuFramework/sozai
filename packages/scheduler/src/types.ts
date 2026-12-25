@@ -1,0 +1,71 @@
+import type { MaybePromise } from '@sozai/async'
+import type { EventsSource } from '@sozai/event'
+import type { Logger } from '@sozai/log'
+
+export type TimerHandle = unknown
+
+export type Timers = {
+  setTimeout: (fn: () => void, delayMs: number) => TimerHandle
+  clearTimeout: (handle: TimerHandle) => void
+}
+
+export type SchedulerParams = {
+  name?: string
+  now?: () => number
+  monotonicNow?: () => number
+  timers?: Timers
+  logger?: Logger
+  disposeTimeoutMs?: number | false
+}
+
+export type ScheduledFn = (signal: AbortSignal) => MaybePromise<void>
+
+export type TaskOptions = { name?: string; keepAlive?: boolean; until?: PromiseLike<unknown> }
+
+export type EveryOptions = { name?: string; keepAlive?: boolean; immediate?: boolean }
+
+export type AlarmOptions = { name?: string; keepAlive?: boolean }
+
+export type SleepOptions = { name?: string; keepAlive?: boolean; signal?: AbortSignal }
+
+export type DeadlineOptions = {
+  name?: string
+  keepAlive?: boolean
+  signal?: AbortSignal
+  message?: string
+}
+
+export type Task = Disposable & {
+  readonly cancelled: boolean
+  cancel(): void
+}
+
+export type Alarm = Task & {
+  readonly isSet: boolean
+  set(delayMs: number): void
+  setEarlier(delayMs: number): void
+  clear(): void
+}
+
+export type Deadline = { signal: AbortSignal; cancel(): void }
+
+export type TaskKind = 'after' | 'every' | 'alarm' | 'sleep' | 'deadline'
+
+export type PendingTask = {
+  name: string
+  kind: TaskKind
+  scope: Array<string>
+  state: 'waiting' | 'running'
+  dueAt?: number
+}
+
+export type SchedulerEvents = {
+  taskFailed: { name: string; kind: TaskKind; scope: Array<string>; error: unknown }
+  disposeTimedOut: { running: Array<PendingTask> }
+}
+
+export type Scheduler = {
+  name: string
+  signal: AbortSignal
+  events: EventsSource<SchedulerEvents>
+}

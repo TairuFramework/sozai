@@ -60,6 +60,10 @@ with the message `Invalid input` and `data.problem` set to `'syntax'` or `'shape
 validator also gives `data.schemaPath`, the first broken rule of the schema. The error holds
 nothing from the input and has no `cause`. An error thrown by the check itself is not caught.
 
+A check must not convert the value: a validator that returns another value throws a `TypeError`.
+A check that calls itself for nested data can overflow the stack on hostile text, so pass
+`maxDepth` with such a check.
+
 `readJSON` also takes a `reviver`, and `protoKeys` and `maxDepth` as `parse` does, except that
 there is no depth limit unless `maxDepth` is given.
 

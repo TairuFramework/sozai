@@ -37,17 +37,27 @@ export function readJSON<T>(params: ReadJSONParams<T>): Result<T, InvalidInputEr
 
 export function checkInput<T>(value: unknown, check: Check<T>): Result<T, InvalidInputError> {
   const checked: unknown = check(value)
-  if (checked === true || isSuccess(checked)) {
+  if (isSuccess(checked)) {
+    assertUnchanged(value, checked.value)
+    return Result.ok(value as T)
+  }
+  if (checked === true) {
     return Result.ok(value as T)
   }
   return invalidInput('shape', getSchemaPath(checked))
 }
 
-function isSuccess(checked: unknown): boolean {
+function isSuccess(checked: unknown): checked is { value: unknown } {
   if (typeof checked !== 'object' || checked === null) {
     return false
   }
   return !('issues' in checked && checked.issues !== undefined) && 'value' in checked
+}
+
+function assertUnchanged(value: unknown, checked: unknown): void {
+  if (!Object.is(checked, value)) {
+    throw new TypeError('A check must not change the value')
+  }
 }
 
 function getSchemaPath(checked: unknown): string | undefined {

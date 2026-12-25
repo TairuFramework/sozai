@@ -29,10 +29,23 @@ describe('checkInput()', () => {
     expect(checkInput(value, isPerson).orThrow()).toBe(value)
   })
 
-  test('returns the input, not the value of a validator', () => {
-    const value = { age: 1 }
+  test('throws when a validator returns another value', () => {
     const validator: CheckValidator<Person> = () => ({ value: { age: 2 } })
-    expect(checkInput(value, validator).orThrow()).toBe(value)
+    let thrown: unknown
+    try {
+      checkInput({ age: 1 }, validator)
+    } catch (error) {
+      thrown = error
+    }
+    expect(thrown).toStrictEqual(new TypeError('A check must not change the value'))
+    expect(() => readJSON({ text: '{"age":1}', check: validator })).toThrow(
+      'A check must not change the value',
+    )
+  })
+
+  test('accepts a validator that returns NaN for NaN', () => {
+    const validator: CheckValidator<number> = (value) => ({ value: value as number })
+    expect(checkInput(Number.NaN, validator).orThrow()).toBeNaN()
   })
 
   test('a guard that fails has no schemaPath', () => {
@@ -155,6 +168,22 @@ describe('readJSON()', () => {
     const error = failureOf(readJSON({ text, check: isAnything, protoKeys: 'reject' }))
     expect(error.data.problem).toBe('syntax')
   })
+
+  test.each(['allow', 'strip', 'reject'] as const)(
+    'calls the reviver with a key and a value only, with protoKeys %s',
+    (protoKeys) => {
+      const calls: Array<{ holder: unknown; count: number }> = []
+      function reviver(this: unknown, ...args: [string, unknown]) {
+        calls.push({ holder: this, count: args.length })
+        return args[1]
+      }
+      readJSON({ text: '{"a":1}', check: isAnything, protoKeys, reviver }).orThrow()
+      expect(calls).toStrictEqual([
+        { holder: undefined, count: 2 },
+        { holder: undefined, count: 2 },
+      ])
+    },
+  )
 
   test('protoKeys apply before the reviver', () => {
     const keys: Array<string> = []

@@ -17,7 +17,7 @@ export function resolveMaxDepth(maxDepth: number | undefined): number {
 
 export function createReviver(protoKeys: ProtoKeysMode, reviver?: Reviver): Reviver | undefined {
   if (protoKeys === 'allow') {
-    return reviver
+    return reviver && ((key, value) => reviver(key, value))
   }
   return (key, value) => {
     if (PROTO_KEYS.has(key)) {

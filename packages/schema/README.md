@@ -52,7 +52,7 @@ The other functions report every broken rule. For input that may be hostile, pas
 
 A recursive schema, such as one with a property `{ $ref: '#' }`, has no type that can be derived: the compiler reports a circular reference. Check such a value with a type guard.
 
-Ajv does not enforce a rule for a property named `__proto__`. Check such a property with a type guard.
+Ajv does not enforce a rule for a property named `__proto__`, and it takes names that every object inherits, such as `constructor` or `toString`, as present. Check such a property with a type guard.
 
 Schemas with `$async: true` are not supported: compiling one throws.
 

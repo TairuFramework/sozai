@@ -298,7 +298,7 @@ release()
 
 A job needs its conditions only until it is idle, so with separate triggers the check stops and starts again each time. A check that reports its first value late then delays each of these runs. Give the condition an `initial` value, or let the host hold it for as long as the application runs.
 
-You can pass your own `ConditionsSource` as `conditions`. Four things in it must not throw: `get`, `hold`, the function that `hold` returns, and the subscription to `changed`. If `hold` throws while an `every` is created or a job is triggered, that call throws the error and leaves nothing behind. While a scheduler is attached or detached, nothing is undone.
+You can pass your own `ConditionsSource` as `conditions`. Four things in it must not throw: `get`, `hold`, the function that `hold` returns, and the subscription to `changed`. If `hold` throws while an `every` is created or a job is triggered, that call throws the error and leaves nothing behind. If one of them throws while a scheduler is attached or detached, conditions can stay held and work can stay blocked.
 
 Work that becomes possible starts just after the call that made it possible, never inside `set`, `attach`, `detach`, `trigger` or `wake`.
 
@@ -407,7 +407,7 @@ A condition that becomes true during a run counts as well, because the run may h
 
 `run` must not wait for `idle()` or `settled()` of its own job. They resolve only after the run has ended, so neither would ever end.
 
-`run` must wait for something, such as a timer or a request, before it triggers its own job again without end. Otherwise it keeps the process busy, and no timer or input gets a turn.
+`run` must wait for something, such as a timer or a request, before it triggers its own job again, or calls `wake()`, without end. Otherwise it keeps the process busy, and no timer or input gets a turn.
 
 ## Wake
 
@@ -429,7 +429,7 @@ onResume(() => scheduler.wake())
 - Attempts that are brought forward by `wake()`, or by a condition that becomes true, are at least 5 s apart for each job. One that comes sooner is kept and runs at the end of that time, if the normal retry is not due earlier. A network that keeps changing therefore causes no flood of attempts.
 - For a job that is running, `wake()` is remembered until the run ends. If the run ends in `'retry'`, the next attempt starts at once, because the run may have used a connection that is gone. The 5 s apply here too. After a success, `'stop'` or a trigger during the run, it no longer counts.
 - `wake()` does nothing for a job that is idle or that has been asked to run and has not started yet. Other tasks ignore it.
-- A wake that a stronger rule holds back is forgotten: during the wait of `{ afterMs }`, also if it comes during the run before that wait, or when the normal retry is due before the 5 s are over. That retry then starts without a reset, also if something else holds it back further. A condition that becomes true follows the same rule.
+- A wake that a stronger rule holds back is forgotten: during the wait of `{ afterMs }`, also if it comes during the run before that wait, or when the normal retry is due before the 5 s are over. That retry then starts without a reset, also if a full lane holds it back further. A condition that becomes true follows the same rule.
 - An attempt that a condition or a full lane holds back starts as soon as it can, also when its delay has long ended. The delays then start from the shortest again if `wake()` was called while it was held back, or had brought it forward. This happens at most once per 5 s, together with the attempts above.
 - `attempt` goes on counting.
 

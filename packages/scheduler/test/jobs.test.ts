@@ -333,6 +333,52 @@ describe('retries', () => {
     expect(times).toEqual([0, 500, 700])
   })
 
+  test('a decision object shared by two jobs is read once for each', async () => {
+    const { clock, scheduler } = setup()
+    const decision = { afterMs: 0 }
+    const starts = [500, 5].map((afterMs) => {
+      const { run, times } = createWork(clock, ['fail'])
+      const classify = () => Object.assign(decision, { afterMs })
+      scheduler.job(createJobParams({ run, classify })).trigger()
+      return times
+    })
+    await clock.advance(1_000)
+    expect(starts).toEqual([
+      [0, 500],
+      [0, 5],
+    ])
+  })
+
+  test('afterMs is read once when it is a getter', async () => {
+    const { clock, scheduler, failures } = setup()
+    const { run, times } = createWork(clock, ['fail'])
+    const read = vi.fn<() => number>(() => Number.NaN).mockReturnValueOnce(500)
+    const decision = {
+      get afterMs() {
+        return read()
+      },
+    }
+    scheduler.job(createJobParams({ run, classify: () => decision })).trigger()
+    await clock.advance(1_000)
+    expect(times).toEqual([0, 500])
+    expect(read).toHaveBeenCalledOnce()
+    expect(failures).toEqual([])
+  })
+
+  test('the backoff is copied with its jitter', async () => {
+    const { clock, timers, delays } = createRecordingClock()
+    const { scheduler } = setup({ ...clock, timers, random: () => 0 })
+    const { run } = createWork(clock, ['fail'])
+    const jitter = { ratio: 0 }
+    const backoff = { initialMs: 100, jitter }
+    const job = scheduler.job(createJobParams({ run, backoff }))
+    backoff.initialMs = 7
+    jitter.ratio = 1
+    job.trigger()
+    await clock.advance(0)
+    expect(delays).toEqual([100])
+  })
+
   test('a delay of 0 leaves the microtask queue', async () => {
     const { timers, started } = createTrackingTimers()
     const { clock, scheduler } = setup({ timers })
@@ -691,6 +737,34 @@ describe('lanes and conditions', () => {
     expect(stop).toHaveBeenCalledOnce()
     expect(resolved).toEqual(['idle', 'settled'])
     expect(scheduler.pending()).toEqual([])
+  })
+})
+
+describe('a source whose hold throws', () => {
+  test('trigger throws and leaves nothing behind, and a later one works', async () => {
+    const failure = new Error('no network API')
+    const conditions = createSource({})
+    const released: Array<string> = []
+    let fails = true
+    const hold = (name: string) => {
+      if (name === 'online' && fails) throw failure
+      return () => void released.push(name)
+    }
+    const { clock, scheduler } = setup({ conditions: { ...conditions.source, hold } })
+    const { run } = createWork(clock)
+    const job = scheduler.job(createJobParams({ run, requires: ['active', 'online'] }))
+    expect(() => job.trigger()).toThrow(failure)
+    expect(released).toEqual(['active'])
+    expect(job.state).toBe('idle')
+    expect(job.cancelled).toBe(false)
+    expect(scheduler.pending()).toEqual([])
+    await clock.advance(1_000)
+    expect(run).not.toHaveBeenCalled()
+    fails = false
+    job.trigger()
+    await clock.advance(0)
+    expect(run).toHaveBeenCalledOnce()
+    expect(released).toEqual(['active', 'active', 'online'])
   })
 })
 

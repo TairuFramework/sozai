@@ -9,6 +9,7 @@ import {
   createConditions,
   createScheduler,
   createTestClock,
+  type Job,
   type Lane,
   type Scheduler,
   type SchedulerParams,
@@ -17,6 +18,7 @@ import {
 import { SchedulerNode } from '../src/node.js'
 import { createFaultyClock, createSilentLogger, createTrackingTimers, setup } from './fixtures.js'
 
+const BLOCKED_RUNS = 1_000
 const LIMIT_ONE = { background: { limit: 1 } }
 
 function createRun() {
@@ -514,6 +516,236 @@ describe('blocked runs', () => {
   })
 })
 
+describe('a custom source', () => {
+  function createCustom(overrides: Partial<ConditionsSource>): ConditionsSource {
+    return { ...createSource({}).source, ...overrides }
+  }
+
+  test.each(['cancel', 'dispose', 'detach'] as const)(
+    'a run does not start when get calls %s',
+    async (end) => {
+      let onGet = () => {}
+      const conditions = createCustom({
+        get: () => {
+          onGet()
+          return true
+        },
+      })
+      const { clock, scheduler } = setup({ conditions })
+      const { source } = createSource({ online: { initial: false } })
+      const own = createOwn(clock, { conditions: source })
+      const detach = scheduler.attach(own)
+      const fn = vi.fn()
+      const task = own.every(10, fn, { requires: ['online'] })
+      const behind = vi.fn()
+      scheduler.every(10, behind, { requires: ['online'] })
+      onGet = () => {
+        if (end === 'cancel') task.cancel()
+        else if (end === 'dispose') void own.dispose()
+        else detach()
+      }
+      await clock.advance(10)
+      expect(fn).not.toHaveBeenCalled()
+      expect(behind).toHaveBeenCalledOnce()
+      expect(own.pending()).toHaveLength(end === 'detach' ? 1 : 0)
+    },
+  )
+
+  test.each(['go', 'other'])(
+    'a blocked run does not start when get of %s cancels it during the search',
+    async (cancels) => {
+      let onGet = () => {}
+      const { source, set } = createSource({ go: { initial: false }, other: { initial: false } })
+      const get = (name: string) => {
+        if (name === cancels) onGet()
+        return source.get(name)
+      }
+      const { clock, scheduler } = setup({ conditions: { ...source, get } })
+      const fn = vi.fn()
+      scheduler.every(10, () => {}, { requires: ['go', 'other'] })
+      const task = scheduler.every(20, fn, { lane: 'urgent', requires: ['go'] })
+      const kept = vi.fn()
+      scheduler.every(20, kept, { lane: 'urgent', requires: ['go'] })
+      await clock.advance(20)
+      onGet = () => task.cancel()
+      set('go', true)
+      await clock.advance(0)
+      expect(task.cancelled).toBe(true)
+      expect(fn).not.toHaveBeenCalled()
+      expect(kept).toHaveBeenCalledOnce()
+    },
+  )
+
+  test('get can cancel a job at any time', async () => {
+    const { source } = createSource({ online: { initial: true } })
+    for (let calls = 1; calls <= 5; calls++) {
+      let left = Number.POSITIVE_INFINITY
+      const get = (name: string) => {
+        if (--left === 0) job.cancel()
+        return source.get(name)
+      }
+      const { clock, scheduler } = setup({ conditions: { ...source, get } })
+      const cancelled: Array<boolean> = []
+      const run = () => {
+        cancelled.push(job.cancelled)
+        throw new Error('run failed')
+      }
+      const requires = ['online']
+      const backoff = { initialMs: 10 }
+      const job: Job = scheduler.job({ requires, backoff, classify: () => 'retry', run })
+      job.trigger()
+      left = calls
+      await clock.advance(100)
+      expect(job.cancelled).toBe(true)
+      expect(cancelled).not.toContain(true)
+      expect(countListeners(source)).toBe(0)
+      expect(scheduler.pending()).toEqual([])
+    }
+  })
+
+  test('an every whose second hold throws leaves nothing behind', async () => {
+    const failure = new Error('hold failed')
+    const release = vi.fn<() => void>()
+    const hold = (name: string) => {
+      if (name === 'b') throw failure
+      return release
+    }
+    const { clock, params, live } = createFaultyClock()
+    const { scheduler } = setup({ ...params, conditions: createCustom({ hold }) })
+    const fn = vi.fn()
+    expect(() => scheduler.every(10, fn, { requires: ['a', 'b'] })).toThrow(failure)
+    expect(release).toHaveBeenCalledOnce()
+    expect(live.size).toBe(0)
+    expect(scheduler.pending()).toEqual([])
+    await clock.advance(50)
+    await scheduler.dispose()
+    expect(fn).not.toHaveBeenCalled()
+    expect(release).toHaveBeenCalledOnce()
+  })
+
+  test('a hold that failed is not taken again when the scheduler moves', () => {
+    const failing = createCustom({
+      hold: () => {
+        throw new Error('hold failed')
+      },
+    })
+    const hold = vi.fn(() => () => {})
+    const { clock, scheduler } = setup({ conditions: createCustom({ hold }) })
+    const own = createOwn(clock, { conditions: failing })
+    expect(() => own.every(10, () => {}, { requires: ['a'] })).toThrow('hold failed')
+    scheduler.attach(own)
+    expect(hold).not.toHaveBeenCalled()
+  })
+
+  test.each(['cancel', 'dispose'] as const)(
+    'a release that throws does not stop the others: %s',
+    async (end) => {
+      const released: Array<string> = []
+      const hold = (name: string) => () => {
+        released.push(name)
+        if (name === 'a') throw new Error('release failed')
+      }
+      const { scheduler } = setup({ conditions: createCustom({ hold }) })
+      const task = scheduler.every(10, () => {}, { requires: ['a', 'b'] })
+      scheduler.every(10, () => {}, { requires: ['c'] })
+      if (end === 'cancel') expect(() => task.cancel()).toThrow('release failed')
+      await scheduler.dispose()
+      expect(released).toEqual(['a', 'b', 'c'])
+    },
+  )
+})
+
+describe('many blocked runs', () => {
+  function setupMany(params: SchedulerParams = {}) {
+    const { source, set } = createSource({ online: { initial: false }, other: { initial: false } })
+    const get = vi.fn(source.get)
+    const { clock, scheduler } = setup({ conditions: { ...source, get }, ...params })
+    const started: Array<number> = []
+    const add = (options: { lane?: Lane; requires?: Array<string> }, from = 0) =>
+      Array.from({ length: BLOCKED_RUNS }, (_, index) => {
+        const run = () => void started.push(from + index)
+        const job = scheduler.job({ classify: () => 'stop', run, ...options })
+        job.trigger()
+        return job
+      })
+    const countGets = async (fn: () => void) => {
+      get.mockClear()
+      fn()
+      await clock.advance(0)
+      return get.mock.calls.length
+    }
+    return { clock, scheduler, set, started, add, countGets }
+  }
+
+  const inOrder = Array.from({ length: BLOCKED_RUNS }, (_, index) => index)
+
+  test('a condition is read a few times for each run', async () => {
+    const { set, started, add, countGets } = setupMany()
+    const requires = ['online']
+    expect(await countGets(() => add({ requires }))).toBeLessThanOrEqual(5 * BLOCKED_RUNS)
+    expect(started).toEqual([])
+    expect(await countGets(() => set('online', true))).toBeLessThanOrEqual(10 * BLOCKED_RUNS)
+    expect(started).toEqual(inOrder)
+  })
+
+  test('runs that go on being blocked are not read for each one that starts', async () => {
+    const { set, started, add, countGets } = setupMany()
+    await countGets(() => add({ requires: ['other'] }))
+    await countGets(() => add({ requires: ['online'] }))
+    expect(await countGets(() => set('online', true))).toBeLessThanOrEqual(10 * BLOCKED_RUNS)
+    expect(started).toEqual(inOrder)
+  })
+
+  test('cancelling reads no condition for the others', async () => {
+    const { add, countGets } = setupMany()
+    let jobs: Array<Job> = []
+    await countGets(() => {
+      jobs = add({ requires: ['online'] })
+    })
+    const cancel = () => {
+      for (const job of jobs) job.cancel()
+    }
+    expect(await countGets(cancel)).toBeLessThanOrEqual(5 * BLOCKED_RUNS)
+  })
+
+  test('a full lane is not read at all', async () => {
+    const { clock, scheduler, set, started, add, countGets } = setupMany({ lanes: LIMIT_ONE })
+    set('online', true)
+    const { fn, end } = createRun()
+    addEvery(scheduler, fn, 'background')
+    await clock.advance(10)
+    const options = { lane: 'background' as const, requires: ['online'] }
+    expect(await countGets(() => add(options))).toBe(0)
+    expect(await countGets(end)).toBeLessThanOrEqual(10 * BLOCKED_RUNS)
+    for (let turn = 0; turn < BLOCKED_RUNS; turn++) await clock.advance(0)
+    expect(started).toEqual(inOrder)
+  })
+
+  test('the oldest run that can start goes first, between lanes and conditions', async () => {
+    const { source, set } = createSource({ online: { initial: false }, other: { initial: false } })
+    const { clock, scheduler } = setup({ conditions: source })
+    const order: Array<string> = []
+    const add = (name: string, lane: Lane, requires: Array<string>) => {
+      scheduler
+        .job({ lane, requires, classify: () => 'stop', run: () => void order.push(name) })
+        .trigger()
+    }
+    add('1', 'default', ['online'])
+    add('2', 'urgent', ['online', 'other'])
+    add('3', 'background', ['other', 'online'])
+    add('4', 'urgent', ['online'])
+    add('5', 'default', ['online', 'other'])
+    add('6', 'default', ['online'])
+    await clock.advance(0)
+    set('online', true)
+    await clock.advance(0)
+    expect(order).toEqual(['1', '4', '6'])
+    set('other', true)
+    await clock.advance(0)
+    expect(order).toEqual(['1', '4', '6', '2', '3', '5'])
+  })
+})
+
 describe('host calls', () => {
   async function setupBlocked() {
     const { source, set } = createSource({ online: { initial: false } })
@@ -873,7 +1105,16 @@ describe('gate of a node', () => {
       jitter: true,
     })
     host.attach(own)
-    expect(own.gate.getBackoff('urgent')).toBe(backoff)
+    expect(own.gate.getBackoff('urgent')).toEqual(backoff)
+  })
+
+  test('copies the settings of a lane with its backoff and jitter', () => {
+    const jitter = { ratio: 0.5 }
+    const backoff = { initialMs: 7, jitter }
+    const { gate } = createNode('host', { lanes: { urgent: { backoff } } })
+    backoff.initialMs = 9
+    jitter.ratio = 1
+    expect(gate.getBackoff('urgent')).toEqual({ initialMs: 7, jitter: { ratio: 0.5 } })
   })
 
   const Online = { lane: 'default' as const, requires: ['online'] }
@@ -952,6 +1193,39 @@ describe('gate of a node', () => {
     await Promise.resolve()
     expect(source.get('online')).toBe(false)
     expect(onMet).not.toHaveBeenCalled()
+  })
+
+  test.each(['before', 'after'] as const)(
+    'watch notices a dip that a listener added %s it ends at once',
+    async (position) => {
+      const { source, set } = createSource({ online: { initial: true } })
+      const { gate } = createNode('root', { conditions: source })
+      const onMet = vi.fn()
+      const listen = () => {
+        source.events.on('changed', ({ value }) => {
+          if (!value) set('online', true)
+        })
+      }
+      if (position === 'before') listen()
+      gate.watch(Online, onMet)
+      if (position === 'after') listen()
+      set('online', false)
+      await Promise.resolve()
+      expect(onMet).toHaveBeenCalledOnce()
+    },
+  )
+
+  test('a watcher whose get disposes its scheduler leaves nothing behind', () => {
+    const { source } = createSource({ online: { initial: true } })
+    let onGet = () => {}
+    const get = (name: string) => {
+      onGet()
+      return source.get(name)
+    }
+    const node = createNode('root', { conditions: { ...source, get } })
+    onGet = () => void node.dispose()
+    node.gate.watch(Online, () => {})
+    expect(countListeners(source)).toBe(0)
   })
 
   test('a watcher can make the conditions of an earlier one true', async () => {

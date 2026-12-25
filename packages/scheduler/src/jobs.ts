@@ -1,5 +1,4 @@
 import {
-  assertRetryBackoff,
   CancelInterruption,
   type Deferred,
   defer,
@@ -7,7 +6,7 @@ import {
   type RetryBackoff,
 } from '@sozai/async'
 
-import { createLaneConditions, type GateRequest, type LaneConditions } from './gate.js'
+import { copyBackoff, createLaneConditions, type GateRequest, type LaneConditions } from './gate.js'
 import type { Entry, SchedulerNode } from './node.js'
 import { assertDelay } from './timer.js'
 import type { Job, JobDecision, JobParams, JobRunParams } from './types.js'
@@ -22,14 +21,16 @@ type Start = number | 'now'
 
 type RetryTimer = { at: number; clear?: () => void }
 
-function assertDecision(decision: JobDecision): void {
+function readDecision(decision: JobDecision): JobDecision {
   if (decision === 'stop' || decision === 'retry') {
-    return
+    return decision
   }
   if (typeof decision !== 'object' || decision === null) {
     throw new RangeError("classify must return 'stop', 'retry' or { afterMs }")
   }
-  assertDelay(decision.afterMs, 'afterMs')
+  const { afterMs } = decision
+  assertDelay(afterMs, 'afterMs')
+  return { afterMs }
 }
 
 class ScheduledJob implements Job {
@@ -59,8 +60,7 @@ class ScheduledJob implements Job {
   constructor(node: SchedulerNode, params: JobParams) {
     const { name = 'job', backoff, keepAlive = false, classify, run } = params
     if (backoff !== undefined) {
-      assertRetryBackoff(backoff)
-      this.#backoff = { ...backoff }
+      this.#backoff = copyBackoff(backoff)
     }
     this.#held = createLaneConditions(params)
     this.#node = node
@@ -95,7 +95,14 @@ class ScheduledJob implements Job {
     }
     this.#node.track(this.#entry)
     this.#schedulePlan()
-    this.#hold()
+    try {
+      this.#hold()
+    } catch (error) {
+      this.#asked = false
+      this.#node.untrack(this.#entry)
+      this.#resolveWaits()
+      throw error
+    }
   }
 
   idle(): Promise<void> {
@@ -164,7 +171,7 @@ class ScheduledJob implements Job {
   }
 
   #force(): void {
-    if (this.#retry === undefined) {
+    if (this.#retry === undefined && this.#entry.state !== 'running') {
       return
     }
     this.#forceWanted = true
@@ -209,10 +216,10 @@ class ScheduledJob implements Job {
     if (this.#forceWanted) {
       const now = this.#node.monotonicNow()
       const forcedAt = this.#lastForcedAt + FORCED_INTERVAL_MS
-      if (now >= retry.dueAt) {
+      if (now >= retry.dueAt && (now >= forcedAt || this.#timer !== undefined)) {
         return 'now'
       }
-      if (!retry.firm && forcedAt < retry.dueAt) {
+      if (now < retry.dueAt && !retry.firm && forcedAt < retry.dueAt) {
         return forcedAt <= now ? 'now' : forcedAt
       }
     }
@@ -227,12 +234,12 @@ class ScheduledJob implements Job {
     }
     const timer: RetryTimer = { at }
     this.#timer = timer
-    const { clear, dueAt } = this.#node.startTimer({
+    const { clear } = this.#node.startTimer({
       delayMs: Math.max(0, at - this.#node.monotonicNow()),
       keepAlive: this.#keepAlive,
       onDue: () => {
         if (this.#timer === timer) {
-          this.#requestRun()
+          this.#onDue(at)
         }
       },
       onFailed: (error) => this.#fail(error),
@@ -242,7 +249,19 @@ class ScheduledJob implements Job {
       return
     }
     timer.clear = clear
-    this.#entry.dueAt = dueAt
+    this.#entry.dueAt = at
+  }
+
+  #onDue(at: number): void {
+    try {
+      if (this.#node.monotonicNow() < at) {
+        this.#startTimer(at)
+      } else {
+        this.#requestRun()
+      }
+    } catch (error) {
+      this.#fail(error)
+    }
   }
 
   #clearTimer(): void {
@@ -250,6 +269,15 @@ class ScheduledJob implements Job {
     this.#timer = undefined
     this.#entry.dueAt = undefined
     timer?.clear?.()
+  }
+
+  #startWatch(): void {
+    const unwatch = this.#node.gate.watch(this.#held, () => this.#force())
+    if (this.#ended) {
+      unwatch()
+    } else {
+      this.#unwatch = unwatch
+    }
   }
 
   #endWatch(): void {
@@ -276,8 +304,9 @@ class ScheduledJob implements Job {
 
   async #run(): Promise<void> {
     try {
-      this.#endWatch()
       this.#countForced()
+      this.#endWatch()
+      this.#startWatch()
     } catch (error) {
       this.#fail(error)
     }
@@ -299,12 +328,11 @@ class ScheduledJob implements Job {
   }
 
   #countForced(): void {
-    const retry = this.#retry
-    if (retry === undefined || this.#asked || !this.#forceWanted) {
+    if (this.#asked || !this.#forceWanted) {
       return
     }
     const now = this.#node.monotonicNow()
-    if (now < retry.dueAt || now >= this.#lastForcedAt + FORCED_INTERVAL_MS) {
+    if (now >= this.#lastForcedAt + FORCED_INTERVAL_MS) {
       this.#lastForcedAt = now
       this.#step = 0
     }
@@ -326,8 +354,7 @@ class ScheduledJob implements Job {
   #decide(error: unknown): Outcome {
     const classify = this.#classify
     try {
-      const decision = classify(error)
-      assertDecision(decision)
+      const decision = readDecision(classify(error))
       if (decision !== 'stop') {
         return decision
       }
@@ -347,6 +374,7 @@ class ScheduledJob implements Job {
     if (outcome === 'done') {
       this.#attempts = 0
       this.#step = 0
+      this.#endWatch()
     } else {
       try {
         this.#retry = this.#createRetry(outcome)
@@ -359,9 +387,6 @@ class ScheduledJob implements Job {
     }
     if (this.state === 'waiting') {
       this.#node.track(this.#entry)
-    }
-    if (this.#retry !== undefined && !this.#asked) {
-      this.#unwatch = this.#node.gate.watch(this.#held, () => this.#force())
     }
     this.#schedulePlan()
     this.#resolveWaits()

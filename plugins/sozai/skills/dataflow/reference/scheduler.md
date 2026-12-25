@@ -71,4 +71,6 @@ refreshing.trigger()
 await refreshing.idle()
 ```
 
-A job must not wait for another job in the same limited lane. A condition that nobody set up counts as true. When a required condition becomes true, or after `wake()`, a waiting retry runs as soon as it can and the delays start from the shortest again, at most once per 5 s for each job. Inside `run`, never wait for `idle()` or `settled()` of the same job.
+A job must not wait for another job in the same limited lane. A condition that nobody set up counts as true. When a required condition becomes true, or after `wake()`, a waiting retry runs as soon as it can and the delays start from the shortest again, at most once per 5 s for each job. If this happens during a run that ends in `'retry'`, the next attempt starts at once. A trigger during a run that fails skips the delay, so work that triggers itself must not fail in a loop. Inside `run`, never wait for `idle()` or `settled()` of the same job.
+
+A job needs its conditions only until it is idle, so their checks start again with each separate trigger. Give a condition whose check reports late an `initial` value, or let the host hold it. A host that changes `backoff` of a lane gives `jitter` again, otherwise there is none. In a custom `ConditionsSource`, `get`, `hold`, its release function and the subscription to `changed` must not throw.

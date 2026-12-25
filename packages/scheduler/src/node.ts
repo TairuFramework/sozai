@@ -27,6 +27,7 @@ export type Entry = {
   state: 'waiting' | 'running'
   dueAt?: number
   settled?: Promise<void>
+  startOrder?: number
   clear(): void
   close?(reason: unknown): void
   wake?(): void
@@ -49,9 +50,9 @@ type Disposal = Deferred<void> & { reason: unknown }
 
 type TrackedTask = { order: number; task: PendingTask }
 
-let trackedCount = 0
+let orderCount = 0
 
-const wokenNodes = new Set<SchedulerNode>()
+const wokenNodes = new Map<SchedulerNode, number>()
 
 function describeTask({ name, scope }: Pick<PendingTask, 'name' | 'scope'>): string {
   return `"${name}" in ${scope.join('/')}`
@@ -135,7 +136,7 @@ export class SchedulerNode {
 
   track(entry: Entry): void {
     if (!this.#entries.has(entry)) {
-      this.#entries.set(entry, trackedCount++)
+      this.#entries.set(entry, orderCount++)
     }
   }
 
@@ -189,7 +190,7 @@ export class SchedulerNode {
     if (wokenNodes.size === 0) {
       void Promise.resolve().then(() => SchedulerNode.#wakeAll())
     }
-    wokenNodes.add(this)
+    wokenNodes.set(this, orderCount++)
   }
 
   dispose(reason: unknown = new DisposeInterruption()): Promise<void> {
@@ -236,6 +237,7 @@ export class SchedulerNode {
     const controller = new AbortController()
     const settled = defer<void>()
     entry.state = 'running'
+    entry.startOrder = orderCount++
     entry.dueAt = undefined
     entry.settled = settled.promise
     entry.close = (reason) => controller.abort(reason)
@@ -261,26 +263,31 @@ export class SchedulerNode {
   }
 
   static #wakeAll(): void {
-    const woken = new Set(wokenNodes)
+    const woken = new Map(wokenNodes)
     wokenNodes.clear()
-    const nodes = new Set(Array.from(woken).flatMap((node) => node.#listSubtree()))
+    const nodes = new Set(Array.from(woken.keys()).flatMap((node) => node.#listSubtree()))
     for (const node of nodes) {
-      if (!node.closed && node.#isBelowAny(woken)) {
+      const wakeOrder = node.#findWakeOrder(woken)
+      if (!node.closed && wakeOrder !== undefined) {
         node.#events.fire('wake', {})
         for (const entry of node.#entries.keys()) {
-          entry.wake?.()
+          if (entry.startOrder === undefined || entry.startOrder < wakeOrder) {
+            entry.wake?.()
+          }
         }
       }
     }
   }
 
-  #isBelowAny(nodes: ReadonlySet<SchedulerNode>): boolean {
+  #findWakeOrder(woken: ReadonlyMap<SchedulerNode, number>): number | undefined {
+    let latest: number | undefined
     for (let node: SchedulerNode | undefined = this; node !== undefined; node = node.#parent) {
-      if (nodes.has(node)) {
-        return true
+      const order = woken.get(node)
+      if (order !== undefined && (latest === undefined || order > latest)) {
+        latest = order
       }
     }
-    return false
+    return latest
   }
 
   #isExpected(error: unknown, { aborted, reason }: AbortSignal): boolean {

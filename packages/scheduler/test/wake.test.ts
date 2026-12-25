@@ -1,6 +1,9 @@
+import type { EventEmitter } from '@sozai/event'
 import { describe, expect, test, vi } from 'vitest'
 
 import {
+  type ConditionEvents,
+  type ConditionsSource,
   createConditions,
   createTestClock,
   type JobDecision,
@@ -10,7 +13,7 @@ import {
   type TestClock,
   type Timers,
 } from '../src/index.js'
-import { createSilentLogger, setup } from './fixtures.js'
+import { createSilentLogger, createTrackingTimers, setup } from './fixtures.js'
 
 const LONG_BACKOFF = { initialMs: 60_000, maxMs: 60_000 }
 
@@ -27,6 +30,10 @@ function startFailingJob({ clock, scheduler, ...params }: FailingJobParams) {
   const job = scheduler.job({ backoff: LONG_BACKOFF, classify: () => 'retry', run, ...params })
   job.trigger()
   return { job, times, attempts }
+}
+
+function countListeners(source: ConditionsSource): number {
+  return (source.events as EventEmitter<ConditionEvents>).listenerCount('changed')
 }
 
 function recordWakes(schedulers: Array<Scheduler>): Array<string> {
@@ -153,7 +160,7 @@ describe('waiting retries', () => {
   function setupEarlyTimers() {
     const clock = createTestClock()
     const setTimeout: Timers['setTimeout'] = (fn, delayMs) =>
-      clock.timers.setTimeout(fn, delayMs - 1)
+      clock.timers.setTimeout(fn, delayMs > 1 ? delayMs - 1 : delayMs)
     const { scheduler } = setup({ ...clock, timers: { ...clock.timers, setTimeout } })
     return { clock, scheduler }
   }
@@ -166,10 +173,10 @@ describe('waiting retries', () => {
     await clock.advance(1_000)
     scheduler.wake()
     await clock.advance(4_010)
-    expect(times).toEqual([0, 10, 5_009])
+    expect(times).toEqual([0, 10, 5_010])
     scheduler.wake()
     await clock.advance(1_000)
-    expect(times).toEqual([0, 10, 5_009])
+    expect(times).toEqual([0, 10, 5_010])
   })
 
   test('a normal retry whose timer fires early does not count as forced', async () => {
@@ -181,7 +188,68 @@ describe('waiting retries', () => {
     await clock.advance(1_000)
     scheduler.wake()
     await clock.advance(3_000)
-    expect(times).toEqual([0, 10, 1_209, 3_608])
+    expect(times).toEqual([0, 10, 1_210, 3_610])
+  })
+
+  test('a timer that fires early does not shorten afterMs', async () => {
+    const { clock, scheduler } = setupEarlyTimers()
+    const classify = vi.fn<() => JobDecision>(() => 'retry').mockReturnValueOnce({ afterMs: 500 })
+    const { times } = startFailingJob({ clock, scheduler, classify })
+    await clock.advance(1_000)
+    expect(times).toEqual([0, 500])
+  })
+
+  test('a timer that fires a fraction early is armed for at least 1 ms', async () => {
+    const clock = createTestClock()
+    const delays: Array<number> = []
+    const setTimeout: Timers['setTimeout'] = (fn, delayMs) => {
+      delays.push(delayMs)
+      return clock.timers.setTimeout(fn, delays.length === 1 ? delayMs - 0.25 : delayMs)
+    }
+    const { scheduler } = setup({ ...clock, timers: { ...clock.timers, setTimeout } })
+    const { times } = startFailingJob({ clock, scheduler, backoff: { initialMs: 100 } })
+    await clock.advance(150)
+    expect(times).toEqual([0, 100.75])
+    expect(delays.slice(0, 2)).toEqual([100, 1])
+  })
+
+  test('an early timer that cannot be armed again cancels and reports the job', async () => {
+    const clock = createTestClock()
+    const failure = new Error('no timers')
+    let started = 0
+    const setTimeout: Timers['setTimeout'] = (fn, delayMs) => {
+      if (++started > 1) throw failure
+      return clock.timers.setTimeout(fn, delayMs - 1)
+    }
+    const { scheduler, failures } = setup({ ...clock, timers: { ...clock.timers, setTimeout } })
+    const { job, times } = startFailingJob({ clock, scheduler })
+    await clock.advance(60_000)
+    expect(failures).toEqual([failure])
+    expect(job.cancelled).toBe(true)
+    expect(times).toEqual([0])
+    expect(scheduler.pending()).toEqual([])
+  })
+})
+
+describe('a condition that dips', () => {
+  test.each([
+    ['before', false],
+    ['after', true],
+  ])('is noticed when a listener added %s the job sets it back', async (_, late) => {
+    const { source, set } = createConditions({ online: { initial: true } })
+    const { clock, scheduler } = setup({ conditions: source })
+    const listen = () => {
+      source.events.on('changed', ({ value }) => {
+        if (!value) set('online', true)
+      })
+    }
+    if (!late) listen()
+    const { times } = startFailingJob({ clock, scheduler, requires: ['online'] })
+    await clock.advance(10)
+    if (late) listen()
+    set('online', false)
+    await clock.advance(10)
+    expect(times).toEqual([0, 10])
   })
 })
 
@@ -444,20 +512,225 @@ describe('work that is not woken', () => {
     expect(run).toHaveBeenCalledTimes(4)
   })
 
-  test('a wake during a run or right after a trigger is not remembered', async () => {
-    const { clock, scheduler } = setup()
-    const starts: Array<number> = []
+  test.each(['asked for', 'blocked'] as const)(
+    'a wake for a job that is %s is not remembered',
+    async (state) => {
+      const { source, set } = createConditions({ online: { initial: state !== 'blocked' } })
+      const { clock, scheduler } = setup({ conditions: source })
+      const { times } = startFailingJob({ clock, scheduler, requires: ['online'] })
+      scheduler.wake()
+      await clock.advance(10)
+      if (state === 'blocked') {
+        scheduler.wake()
+        await clock.advance(0)
+        set('online', true)
+      }
+      await clock.advance(10_000)
+      expect(times).toHaveLength(1)
+    },
+  )
+})
+
+describe('events during a run', () => {
+  const backoff = { initialMs: 1_000, maxMs: 60_000 }
+
+  type SlowJobParams = Partial<JobParams> & { clock: TestClock; scheduler: Scheduler }
+
+  function startSlowJob({ clock, scheduler, ...params }: SlowJobParams) {
+    const times: Array<number> = []
+    const calls: Array<PromiseWithResolvers<void>> = []
+    const run = () => {
+      times.push(clock.monotonicNow())
+      const call = Promise.withResolvers<void>()
+      calls.push(call)
+      return call.promise
+    }
+    const job = scheduler.job({ backoff, classify: () => 'retry', run, ...params })
+    job.trigger()
+    const end = async (outcome: 'success' | 'failure') => {
+      if (outcome === 'success') calls.at(-1)?.resolve()
+      else calls.at(-1)?.reject(new Error('run failed'))
+      await clock.advance(0)
+    }
+    return { job, times, end }
+  }
+
+  function setupSlowJob(params: Partial<JobParams> = {}) {
+    const { source, set } = createConditions({ online: { initial: true } })
+    const { clock, scheduler } = setup({ conditions: source })
+    const setOnline = (value: boolean) => set('online', value)
+    const recover = (kind: 'wake' | 'condition') => {
+      if (kind === 'wake') {
+        scheduler.wake()
+      } else {
+        setOnline(false)
+        setOnline(true)
+      }
+    }
+    const slow = startSlowJob({ clock, scheduler, requires: ['online'], ...params })
+    return { ...slow, clock, scheduler, source, setOnline, recover }
+  }
+
+  test.each(['wake', 'condition'] as const)(
+    'a %s starts the next attempt at once and resets the delays',
+    async (kind) => {
+      const { clock, times, end, recover } = setupSlowJob()
+      await clock.advance(0)
+      await end('failure')
+      await clock.advance(1_000)
+      await end('failure')
+      await clock.advance(2_000)
+      expect(times).toEqual([0, 1_000, 3_000])
+      recover(kind)
+      await clock.advance(50)
+      expect(times).toHaveLength(3)
+      await end('failure')
+      expect(times.slice(3)).toEqual([3_050])
+      await end('failure')
+      await clock.advance(1_000)
+      expect(times.slice(4)).toEqual([4_050])
+    },
+  )
+
+  test.each(['wake', 'condition'] as const)(
+    'a %s is kept until 5 s after the last forced attempt',
+    async (kind) => {
+      const { clock, scheduler, times, end, recover } = setupSlowJob({ backoff: LONG_BACKOFF })
+      await clock.advance(0)
+      await end('failure')
+      await clock.advance(10)
+      scheduler.wake()
+      await clock.advance(1_000)
+      expect(times).toEqual([0, 10])
+      recover(kind)
+      await clock.advance(10)
+      await end('failure')
+      await clock.advance(3_989)
+      expect(times).toEqual([0, 10])
+      await clock.advance(1)
+      expect(times).toEqual([0, 10, 5_010])
+      await end('failure')
+      await clock.advance(59_999)
+      expect(times).toHaveLength(3)
+    },
+  )
+
+  test('a condition that is false again blocks, then causes one start with a reset', async () => {
+    const { clock, times, end, setOnline } = setupSlowJob()
+    await clock.advance(0)
+    await end('failure')
+    await clock.advance(1_000)
+    setOnline(false)
+    await clock.advance(10)
+    setOnline(true)
+    await clock.advance(10)
+    setOnline(false)
+    await end('failure')
+    await clock.advance(10_000)
+    expect(times).toEqual([0, 1_000])
+    setOnline(true)
+    await clock.advance(1_000)
+    expect(times).toEqual([0, 1_000, 11_020])
+    await end('failure')
+    await clock.advance(1_000)
+    expect(times.slice(3)).toEqual([13_020])
+  })
+
+  test('afterMs keeps its wait and drops the wake', async () => {
+    const classify = vi.fn<() => JobDecision>(() => 'retry').mockReturnValueOnce({ afterMs: 700 })
+    const { clock, times, end, recover } = setupSlowJob({ classify })
+    await clock.advance(0)
+    recover('wake')
+    await clock.advance(10)
+    await end('failure')
+    await clock.advance(699)
+    expect(times).toEqual([0])
+    await clock.advance(1)
+    expect(times).toEqual([0, 710])
+    await end('failure')
+    await clock.advance(1_999)
+    expect(times).toEqual([0, 710])
+    await clock.advance(1)
+    expect(times).toEqual([0, 710, 2_710])
+  })
+
+  test.each(['success', 'stop', 'trigger'] as const)('%s makes it void', async (kind) => {
+    const classify = vi.fn<() => JobDecision>(() => 'retry')
+    if (kind === 'stop') classify.mockReturnValueOnce('stop')
+    const { clock, job, times, end, recover } = setupSlowJob({ classify })
+    await clock.advance(0)
+    recover('wake')
+    recover('condition')
+    await clock.advance(10)
+    if (kind === 'trigger') job.trigger()
+    await end(kind === 'success' ? 'success' : 'failure')
+    if (kind !== 'trigger') job.trigger()
+    await clock.advance(0)
+    expect(times).toEqual([0, 10])
+    await end('failure')
+    const nextDelay = kind === 'trigger' ? 2_000 : 1_000
+    await clock.advance(nextDelay - 1)
+    expect(times).toEqual([0, 10])
+    await clock.advance(1)
+    expect(times).toEqual([0, 10, 10 + nextDelay])
+  })
+
+  test('an attempt that causes the change itself is repeated at most every 5 s', async () => {
+    const { source, set } = createConditions({ online: { initial: true } })
+    const { clock, scheduler } = setup({ conditions: source })
+    const times: Array<number> = []
     const run = async () => {
-      starts.push(clock.monotonicNow())
+      times.push(clock.monotonicNow())
+      set('online', false)
+      set('online', true)
+      scheduler.wake()
       await scheduler.sleep(100)
       throw new Error('run failed')
     }
-    scheduler.job({ backoff: LONG_BACKOFF, classify: () => 'retry', run }).trigger()
-    scheduler.wake()
-    await clock.advance(50)
-    scheduler.wake()
-    await clock.advance(10_000)
-    expect(starts).toEqual([0])
+    const requires = ['online']
+    scheduler.job({ backoff: LONG_BACKOFF, classify: () => 'retry', requires, run }).trigger()
+    await clock.advance(12_000)
+    expect(times).toEqual([0, 100, 5_100, 10_100])
+  })
+
+  test('an attempt with a delay of 0 that wakes itself leaves the microtask queue', async () => {
+    const { timers, started } = createTrackingTimers()
+    const { clock, scheduler } = setup({ timers })
+    const run = vi.fn(async () => {
+      scheduler.wake()
+      for (let turn = 0; turn < 10; turn++) await Promise.resolve()
+      throw new Error('run failed')
+    })
+    scheduler.job({ backoff: { initialMs: 0 }, classify: () => 'retry', run }).trigger()
+    for (let turn = 0; turn < 10; turn++) await clock.advance(0)
+    expect(run).toHaveBeenCalledTimes(2)
+    expect(started).toHaveLength(1)
+  })
+
+  test('the watch ends with the hold', async () => {
+    const stop = vi.fn<() => void>()
+    const { source } = createConditions({ online: { initial: true, start: () => stop } })
+    const { clock, scheduler } = setup({ conditions: source })
+    const { times, end } = startSlowJob({ clock, scheduler, requires: ['online'] })
+    await clock.advance(0)
+    expect(countListeners(source)).toBe(1)
+    stop.mockImplementation(() => {
+      expect(countListeners(source)).toBe(0)
+    })
+    await end('success')
+    expect(stop).toHaveBeenCalledOnce()
+    expect(countListeners(source)).toBe(0)
+    expect(times).toEqual([0])
+  })
+
+  test.each(['cancel', 'dispose'] as const)('%s during a run ends the watch', async (kind) => {
+    const { clock, job, scheduler, source, times, end } = setupSlowJob()
+    await clock.advance(0)
+    if (kind === 'cancel') job.cancel()
+    else void scheduler.dispose()
+    expect(countListeners(source)).toBe(0)
+    await end('success')
+    expect(times).toEqual([0])
   })
 })
 

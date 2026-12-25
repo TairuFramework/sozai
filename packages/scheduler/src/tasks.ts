@@ -73,7 +73,12 @@ class TimedTask implements Task {
   }
 
   hold(conditions: LaneConditions): void {
-    this.#releaseHold = this.#node.gate.hold(conditions)
+    try {
+      this.#releaseHold = this.#node.gate.hold(conditions)
+    } catch (error) {
+      this.cancel()
+      throw error
+    }
   }
 
   arm(delayMs: number): void {

@@ -1,6 +1,13 @@
 import { assertRetryBackoff, type RetryBackoff } from '@sozai/async'
 
-import type { ConditionsSource, Lane, LaneOptions, LaneSettings, SchedulerParams } from './types.js'
+import type {
+  ConditionEvents,
+  ConditionsSource,
+  Lane,
+  LaneOptions,
+  LaneSettings,
+  SchedulerParams,
+} from './types.js'
 
 export type LaneConditions = { lane: Lane; requires: Array<string> }
 
@@ -17,9 +24,14 @@ export type Gate = {
 
 type BlockedRun = {
   held: LaneConditions
+  key: string
   order: number
   begin: (giveBack: () => void) => void
 }
+
+type RunGroup = { names: Array<string>; runs: Set<BlockedRun> }
+
+type LaneQueue = LaneSettings & { running: number; groups: Map<string, RunGroup> }
 
 type Watcher = { held: LaneConditions; met: boolean; due: boolean; onMet: () => void }
 
@@ -45,6 +57,20 @@ const DEFAULT_LANES: Record<Lane, LaneSettings> = {
 
 let requestCount = 0
 
+function callAll(fns: Array<() => void>): void {
+  const errors: Array<unknown> = []
+  for (const fn of fns) {
+    try {
+      fn()
+    } catch (error) {
+      errors.push(error)
+    }
+  }
+  if (errors.length > 0) {
+    throw errors[0]
+  }
+}
+
 function assertLane(lane: string): void {
   if (!Object.hasOwn(DEFAULT_LANES, lane)) {
     throw new RangeError(`Unknown lane: ${lane}`)
@@ -57,26 +83,39 @@ export function createLaneConditions(options: LaneOptions): LaneConditions {
   return { lane, requires: [...requires] }
 }
 
-function createLaneSettings(lane: Lane, settings: Partial<LaneSettings> = {}): LaneSettings {
+export function copyBackoff(backoff: RetryBackoff): RetryBackoff {
+  assertRetryBackoff(backoff)
+  const { jitter } = backoff
+  return { ...backoff, jitter: typeof jitter === 'object' ? { ...jitter } : jitter }
+}
+
+function createLaneQueue(lane: Lane, settings: Partial<LaneSettings> = {}): LaneQueue {
   const defaults = DEFAULT_LANES[lane]
   const {
     backoff = defaults.backoff,
     limit = defaults.limit,
     requires = defaults.requires,
   } = settings
-  assertRetryBackoff(backoff)
   if (limit !== false && (!Number.isInteger(limit) || limit < 1)) {
     throw new RangeError('limit must be false or an integer of at least 1')
   }
-  return { backoff, limit, requires: [...requires] }
+  return {
+    backoff: copyBackoff(backoff),
+    limit,
+    requires: [...requires],
+    running: 0,
+    groups: new Map(),
+  }
+}
+
+function hasPlace({ limit, running }: LaneQueue): boolean {
+  return limit === false || running < limit
 }
 
 export class RootGate {
-  #blocked = new Set<BlockedRun>()
   #conditions: ConditionsSource | undefined
   #hasDueWatcher = false
-  #lanes: Record<Lane, LaneSettings>
-  #running: Record<Lane, number> = { urgent: 0, default: 0, background: 0 }
+  #lanes: Record<Lane, LaneQueue>
   #scheduled = false
   #unlisten: (() => void) | undefined
   #watchers = new Set<Watcher>()
@@ -87,9 +126,9 @@ export class RootGate {
     }
     this.#conditions = conditions
     this.#lanes = {
-      urgent: createLaneSettings('urgent', lanes.urgent),
-      default: createLaneSettings('default', lanes.default),
-      background: createLaneSettings('background', lanes.background),
+      urgent: createLaneQueue('urgent', lanes.urgent),
+      default: createLaneQueue('default', lanes.default),
+      background: createLaneQueue('background', lanes.background),
     }
   }
 
@@ -102,31 +141,49 @@ export class RootGate {
     if (source === undefined) {
       return () => {}
     }
-    const releases = this.#listNames(conditions).map((name) => source.hold(name))
-    return () => {
-      for (const release of releases) {
-        release()
+    const releases: Array<() => void> = []
+    try {
+      for (const name of this.#listNames(conditions)) {
+        releases.push(source.hold(name))
       }
+    } catch (error) {
+      try {
+        callAll(releases)
+      } catch {}
+      throw error
     }
+    return () => callAll(releases)
   }
 
   areMet(held: LaneConditions): boolean {
-    const source = this.#conditions
-    return source === undefined || this.#listNames(held).every((name) => source.get(name) === true)
+    return this.#areTrue(this.#listNames(held))
   }
 
   addRun(run: BlockedRun): void {
-    this.#blocked.add(run)
-    this.#startRuns()
+    this.#enqueue(run)
+    if (hasPlace(this.#lanes[run.held.lane]) && this.areMet(run.held)) {
+      this.#startRuns()
+    } else {
+      this.#updateListener()
+    }
   }
 
   addWatcher(watcher: Watcher): void {
     this.#watchers.add(watcher)
+    watcher.met = this.areMet(watcher.held)
     this.#updateListener()
   }
 
   adopt(runs: Array<BlockedRun>, watchers: Array<Watcher>): void {
-    this.#blocked = new Set([...this.#blocked, ...runs].sort((a, b) => a.order - b.order))
+    const queued = Object.values(this.#lanes).flatMap(({ groups }) =>
+      Array.from(groups.values()).flatMap((group) => Array.from(group.runs)),
+    )
+    for (const { groups } of Object.values(this.#lanes)) {
+      groups.clear()
+    }
+    for (const run of [...queued, ...runs].sort((a, b) => a.order - b.order)) {
+      this.#enqueue(run)
+    }
     for (const watcher of watchers) {
       this.#watchers.add(watcher)
     }
@@ -136,7 +193,7 @@ export class RootGate {
 
   remove(runs: Iterable<BlockedRun>, watchers: Iterable<Watcher> = []): void {
     for (const run of runs) {
-      this.#blocked.delete(run)
+      this.#dequeue(run)
     }
     for (const watcher of watchers) {
       this.#watchers.delete(watcher)
@@ -148,9 +205,37 @@ export class RootGate {
     return [...this.#lanes[lane].requires, ...requires]
   }
 
-  #onChanged(): void {
+  #areTrue(names: Array<string>): boolean {
+    const source = this.#conditions
+    return source === undefined || names.every((name) => source.get(name) === true)
+  }
+
+  #enqueue(run: BlockedRun): void {
+    const { groups } = this.#lanes[run.held.lane]
+    const group = groups.get(run.key)
+    if (group === undefined) {
+      groups.set(run.key, { names: this.#listNames(run.held), runs: new Set([run]) })
+    } else {
+      group.runs.add(run)
+    }
+  }
+
+  #dequeue(run: BlockedRun): void {
+    const { groups } = this.#lanes[run.held.lane]
+    const group = groups.get(run.key)
+    if (group?.runs.delete(run) && group.runs.size === 0) {
+      groups.delete(run.key)
+    }
+  }
+
+  #isQueued(run: BlockedRun): boolean {
+    return this.#lanes[run.held.lane].groups.get(run.key)?.runs.has(run) === true
+  }
+
+  #onChanged(change?: ConditionEvents['changed']): void {
     for (const watcher of this.#watchers) {
-      const wasMet = watcher.met
+      const fell = change?.value === false && this.#listNames(watcher.held).includes(change.name)
+      const wasMet = watcher.met && !fell
       watcher.met = this.areMet(watcher.held)
       watcher.due ||= watcher.met && !wasMet
       this.#hasDueWatcher ||= watcher.due
@@ -172,9 +257,13 @@ export class RootGate {
     }
     this.#hasDueWatcher = false
     for (const watcher of Array.from(this.#watchers)) {
-      if (watcher.due && this.#watchers.has(watcher)) {
+      if (!watcher.due || !this.#watchers.has(watcher)) {
+        continue
+      }
+      const isMet = this.areMet(watcher.held)
+      if (this.#watchers.has(watcher)) {
         watcher.due = false
-        if (this.areMet(watcher.held)) {
+        if (isMet) {
           watcher.onMet()
         }
       }
@@ -183,11 +272,11 @@ export class RootGate {
 
   #startRuns(): void {
     for (let run = this.#findNext(); run !== undefined; run = this.#findNext()) {
-      const { lane } = run.held
-      this.#blocked.delete(run)
-      this.#running[lane]++
+      const lane = this.#lanes[run.held.lane]
+      this.#dequeue(run)
+      lane.running++
       run.begin(() => {
-        this.#running[lane]--
+        lane.running--
         this.#startRuns()
       })
     }
@@ -196,12 +285,23 @@ export class RootGate {
 
   #findNext(): BlockedRun | undefined {
     this.#notifyWatchers()
-    for (const run of this.#blocked) {
-      const { limit } = this.#lanes[run.held.lane]
-      if ((limit === false || this.#running[run.held.lane] < limit) && this.areMet(run.held)) {
-        return run
+    let next: BlockedRun | undefined
+    for (const lane of Object.values(this.#lanes)) {
+      if (!hasPlace(lane)) {
+        continue
+      }
+      for (const { names, runs } of lane.groups.values()) {
+        const [oldest] = runs
+        if (
+          oldest !== undefined &&
+          (next === undefined || oldest.order < next.order) &&
+          this.#areTrue(names)
+        ) {
+          next = oldest
+        }
       }
     }
+    return next === undefined || this.#isQueued(next) ? next : this.#findNext()
   }
 
   #updateListener(): void {
@@ -209,17 +309,12 @@ export class RootGate {
       this.#unlisten?.()
       this.#unlisten = undefined
     } else if (this.#unlisten === undefined) {
-      this.#unlisten = this.#conditions?.events.on('changed', () => this.#onChanged())
+      this.#unlisten = this.#conditions?.events.on('changed', (change) => this.#onChanged(change))
     }
   }
 
   #hasUnmetRun(): boolean {
-    for (const { held } of this.#blocked) {
-      if (!this.areMet(held)) {
-        return true
-      }
-    }
-    return false
+    return Object.values(this.#lanes).some((lane) => hasPlace(lane) && lane.groups.size > 0)
   }
 }
 
@@ -264,6 +359,7 @@ export class NodeGate implements Gate {
     }
     const run: BlockedRun = {
       held: request.held,
+      key: JSON.stringify(request.held.requires),
       order: requestCount++,
       begin: (giveBack) => {
         this.#blocked.delete(request)
@@ -295,7 +391,12 @@ export class NodeGate implements Gate {
     }
     const hold: Hold = { conditions, release: () => {} }
     this.#holds.add(hold)
-    this.#renew(hold)
+    try {
+      this.#renew(hold)
+    } catch (error) {
+      this.#holds.delete(hold)
+      throw error
+    }
     return () => this.#end(hold)
   }
 
@@ -303,7 +404,7 @@ export class NodeGate implements Gate {
     if (this.#closed) {
       return () => {}
     }
-    const watcher: Watcher = { held, met: this.#root.areMet(held), due: false, onMet }
+    const watcher: Watcher = { held, met: true, due: false, onMet }
     this.#watchers.add(watcher)
     this.#root.addWatcher(watcher)
     return () => {
@@ -324,9 +425,7 @@ export class NodeGate implements Gate {
   }
 
   releaseHolds(): void {
-    for (const hold of this.#holds) {
-      this.#end(hold)
-    }
+    callAll(Array.from(this.#holds, (hold) => () => this.#end(hold)))
   }
 
   #renew(hold: Hold): void {

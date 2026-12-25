@@ -234,7 +234,7 @@ scheduler.every(1_000, () => console.log('tick'), { keepAlive: true })
 
 ### Time
 
-A due time is absolute and measured with `monotonicNow`, so a change to the system clock has no effect. Time while the computer sleeps may not count, depending on the platform, as with `setTimeout`, so a wait can get longer. Delays are rounded up to whole milliseconds for `setTimeout`, but a platform timer can still fire up to about 1 ms early, and the scheduler does not wait for the rest. A callback that handles an expiry therefore checks the time itself and sets its alarm again for what is left.
+A due time is absolute and measured with `monotonicNow`, so a change to the system clock has no effect. Time while the computer sleeps may not count, depending on the platform, as with `setTimeout`, so a wait can get longer. Delays are rounded up to whole milliseconds for `setTimeout`, but a platform timer can still fire up to about 1 ms early. A [job](#jobs) then waits for the rest, so no attempt starts too early. Everything else does not. A callback that handles an expiry therefore checks the time itself and sets its alarm again for what is left.
 
 Delays above what `setTimeout` accepts (2,147,483,647 ms) are split into steps.
 
@@ -296,7 +296,9 @@ stopListening()
 release()
 ```
 
-You can pass your own `ConditionsSource` as `conditions`. Its `get` must not throw.
+A job needs its conditions only until it is idle, so with separate triggers the check stops and starts again each time. A check that reports its first value late then delays each of these runs. Give the condition an `initial` value, or let the host hold it for as long as the application runs.
+
+You can pass your own `ConditionsSource` as `conditions`. Four things in it must not throw: `get`, `hold`, the function that `hold` returns, and the subscription to `changed`. If `hold` throws while an `every` is created or a job is triggered, that call throws the error and leaves nothing behind. While a scheduler is attached or detached, nothing is undone.
 
 Work that becomes possible starts just after the call that made it possible, never inside `set`, `attach`, `detach`, `trigger` or `wake`.
 
@@ -333,7 +335,7 @@ scheduler.every(600_000, cleanUp, { lane: 'background' })
 
 - `limit` is an integer of at least `1`, or `false` for no limit. It counts the running jobs and `every` runs of the whole tree: the scheduler at the top, its scopes and its attached schedulers. Waiting work does not count.
 - `requires` lists conditions for all work in the lane, in addition to those of the work itself.
-- `backoff` is a `RetryBackoff` from `@sozai/async`. A job can have its own.
+- `backoff` is a `RetryBackoff` from `@sozai/async`. A job can have its own. It replaces the whole default, so there is no jitter unless you give `jitter` again. Jitter keeps many jobs from trying again at the same moment.
 
 An unknown lane or an invalid setting throws a `RangeError`.
 
@@ -397,7 +399,11 @@ If `classify` throws or returns anything else, both errors are reported and the 
 
 After `cancel()` or dispose, `idle()` and `settled()` resolve at once, while `state` stays `'running'` until the callback has ended. To wait for the callback, use the `dispose()` of the scheduler.
 
+A trigger during a run also skips the delay if that run fails, but not the wait of `{ afterMs }`. Work that triggers itself must therefore not fail in a loop, because it would run again and again without a wait.
+
 When a condition that a job requires becomes true, a waiting retry runs at once and the delays start from the shortest again, as with [`wake`](#wake). This also holds for a retry whose delay or `afterMs` ended while the condition was false. Within 5 s of the last time this happened, such a retry still runs at once, but the delays go on growing. After a retry that only waited for a place in its lane, they go on growing too.
+
+A condition that becomes true during a run counts as well, because the run may have begun without the network. If that run ends in `'retry'`, the next attempt starts at once in the same way.
 
 `run` must not wait for `idle()` or `settled()` of its own job. They resolve only after the run has ended, so neither would ever end.
 
@@ -421,7 +427,9 @@ onResume(() => scheduler.wake())
 ```
 
 - Attempts that are brought forward by `wake()`, or by a condition that becomes true, are at least 5 s apart for each job. One that comes sooner is kept and runs at the end of that time, if the normal retry is not due earlier. A network that keeps changing therefore causes no flood of attempts.
-- `wake()` does nothing for a job that is idle, running or already asked to run, and it is not remembered for later. Other tasks ignore it.
+- For a job that is running, `wake()` is remembered until the run ends. If the run ends in `'retry'`, the next attempt starts at once, because the run may have used a connection that is gone. The 5 s apply here too. After a success, `'stop'` or a trigger during the run, it no longer counts.
+- `wake()` does nothing for a job that is idle or that has been asked to run and has not started yet. Other tasks ignore it.
+- A wake that a stronger rule holds back is forgotten: during the wait of `{ afterMs }`, also if it comes during the run before that wait, or when the normal retry is due before the 5 s are over. That retry then starts without a reset, also if something else holds it back further. A condition that becomes true follows the same rule.
 - An attempt that a condition or a full lane holds back starts as soon as it can, also when its delay has long ended. The delays then start from the shortest again if `wake()` was called while it was held back, or had brought it forward. This happens at most once per 5 s, together with the attempts above.
 - `attempt` goes on counting.
 

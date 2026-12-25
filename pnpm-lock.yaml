@@ -190,8 +190,8 @@ catalogs:
       specifier: ^1.4.1
       version: 1.4.1
     '@kigu/dev':
-      specifier: ^0.4.3
-      version: 0.4.3
+      specifier: ^0.4.4
+      version: 0.4.4
     '@logtape/logtape':
       specifier: ^2.4.3
       version: 2.4.3
@@ -238,7 +238,7 @@ importers:
     devDependencies:
       '@kigu/dev':
         specifier: 'catalog:'
-        version: 0.4.3(@opentelemetry/api@1.10.0)(supports-color@8.1.1)(vite@8.1.3(@types/node@26.6.12)(esbuild@0.28.2)(terser@5.48.0)(tsx@4.23.16)(yaml@2.9.0))
+        version: 0.4.4(@opentelemetry/api@1.10.0)(supports-color@8.1.1)(vite@8.1.3(@types/node@26.6.12)(esbuild@0.28.2)(terser@5.48.0)(tsx@4.23.16)(yaml@2.9.0))
 
   packages/async: {}
 
@@ -416,6 +416,12 @@ importers:
       '@sozai/codec':
         specifier: workspace:^
         version: link:../codec
+      '@sozai/error':
+        specifier: workspace:^
+        version: link:../error
+      '@sozai/result':
+        specifier: workspace:^
+        version: link:../result
     devDependencies:
       '@sozai/golden-testing':
         specifier: workspace:^
@@ -515,6 +521,10 @@ importers:
       json-schema-to-ts:
         specifier: 'catalog:'
         version: 3.1.1
+    devDependencies:
+      '@sozai/error':
+        specifier: workspace:^
+        version: link:../error
 
   packages/state:
     dependencies:
@@ -1323,8 +1333,8 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
-  '@kigu/dev@0.4.3':
-    resolution: {integrity: sha512-s6VU3DPNdGjAXtEyQ1AnYZZFdyHdZbyagmJVMBTQyBnxlPt96Aj+HZHKiqXOqrtALgetJwpwuorT9/QzVfH9Uw==}
+  '@kigu/dev@0.4.4':
+    resolution: {integrity: sha512-NxAc6gIGoFGjrUyN8gcTs5/wOb4xFecEECs3TA5tCzlF2RA8kyV9aA3+Sa/O0ZjF14Gas7l3dLJrRn3tGbqT8Q==}
     hasBin: true
 
   '@logtape/logtape@2.4.3':
@@ -5205,7 +5215,7 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@kigu/dev@0.4.3(@opentelemetry/api@1.10.0)(supports-color@8.1.1)(vite@8.1.3(@types/node@26.6.12)(esbuild@0.28.2)(terser@5.48.0)(tsx@4.23.16)(yaml@2.9.0))':
+  '@kigu/dev@0.4.4(@opentelemetry/api@1.10.0)(supports-color@8.1.1)(vite@8.1.3(@types/node@26.6.12)(esbuild@0.28.2)(terser@5.48.0)(tsx@4.23.16)(yaml@2.9.0))':
     dependencies:
       '@biomejs/biome': 2.6.12
       '@swc/cli': 0.8.2(@swc/core@1.16.32)(supports-color@8.1.1)

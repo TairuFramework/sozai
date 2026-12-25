@@ -542,7 +542,7 @@ describe('lanes and conditions', () => {
     },
   )
 
-  test('a delay that ends while the condition is false waits for it and is not forced', async () => {
+  test('a condition that becomes true after the delay counts as a forced attempt', async () => {
     const conditions = createSource({ online: { initial: true } })
     const { clock, scheduler } = setup({ conditions: conditions.source })
     const { run, times } = createWork(clock, ['fail', 'fail', 'fail'])
@@ -557,9 +557,9 @@ describe('lanes and conditions', () => {
     conditions.set('online', false)
     conditions.set('online', true)
     await clock.advance(0)
-    expect(times).toEqual([0, 150, 150])
+    expect(times).toEqual([0, 150])
     await clock.advance(100)
-    expect(times).toEqual([0, 150, 150, 250])
+    expect(times).toEqual([0, 150, 250])
   })
 
   test('forced attempts are 5 s apart and a sooner one is kept', async () => {
@@ -616,7 +616,7 @@ describe('lanes and conditions', () => {
     expect(times).toEqual([0, 10, 1_010, 1_020, 5_020])
   })
 
-  test('a forced attempt that a full lane holds back past the delay is not forced', async () => {
+  test('a forced attempt that a full lane holds back past the delay still resets the delays', async () => {
     const conditions = createSource({ online: { initial: true } })
     const lanes = { background: { limit: 1 } }
     const { clock, scheduler } = setup({ conditions: conditions.source, lanes })
@@ -633,10 +633,10 @@ describe('lanes and conditions', () => {
     await clock.advance(1_490)
     expect(times).toEqual([0])
     blocking.end()
-    await clock.advance(1_999)
+    await clock.advance(999)
     expect(times).toEqual([0, 1_500])
     await clock.advance(1)
-    expect(times).toEqual([0, 1_500, 3_500])
+    expect(times).toEqual([0, 1_500, 2_500])
   })
 
   test('holds its conditions from trigger to idle', async () => {

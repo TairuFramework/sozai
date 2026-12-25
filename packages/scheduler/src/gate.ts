@@ -74,6 +74,7 @@ function createLaneSettings(lane: Lane, settings: Partial<LaneSettings> = {}): L
 export class RootGate {
   #blocked = new Set<BlockedRun>()
   #conditions: ConditionsSource | undefined
+  #hasDueWatcher = false
   #lanes: Record<Lane, LaneSettings>
   #running: Record<Lane, number> = { urgent: 0, default: 0, background: 0 }
   #scheduled = false
@@ -152,6 +153,7 @@ export class RootGate {
       const wasMet = watcher.met
       watcher.met = this.areMet(watcher.held)
       watcher.due ||= watcher.met && !wasMet
+      this.#hasDueWatcher ||= watcher.due
     }
     if (!this.#scheduled) {
       this.#scheduled = true
@@ -161,6 +163,14 @@ export class RootGate {
 
   #runScheduled(): void {
     this.#scheduled = false
+    this.#startRuns()
+  }
+
+  #notifyWatchers(): void {
+    if (!this.#hasDueWatcher) {
+      return
+    }
+    this.#hasDueWatcher = false
     for (const watcher of Array.from(this.#watchers)) {
       if (watcher.due && this.#watchers.has(watcher)) {
         watcher.due = false
@@ -169,7 +179,6 @@ export class RootGate {
         }
       }
     }
-    this.#startRuns()
   }
 
   #startRuns(): void {
@@ -186,6 +195,7 @@ export class RootGate {
   }
 
   #findNext(): BlockedRun | undefined {
+    this.#notifyWatchers()
     for (const run of this.#blocked) {
       const { limit } = this.#lanes[run.held.lane]
       if ((limit === false || this.#running[run.held.lane] < limit) && this.areMet(run.held)) {

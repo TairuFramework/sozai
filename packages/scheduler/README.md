@@ -390,14 +390,16 @@ If `classify` throws or returns anything else, both errors are reported and the 
 | --- | --- |
 | `trigger()` | Asks for a run. Any number of triggers before a run starts cause one run, and any number during a run cause one more. While a retry waits for its delay, a trigger runs the job at once, but not before `afterMs` has passed. Does nothing after `cancel()` or dispose |
 | `state` | `'idle'`, `'running'` or `'waiting'`. A job waits when it was asked to run or when a retry is due later |
-| `idle()` | Resolves when no run is active or asked for. A retry that waits for its delay does not count |
+| `idle()` | Resolves when no run is active or asked for. A waiting retry does not count |
 | `settled()` | Like `idle()`, but also waits for retries |
 | `cancel()` | Ends the job for good and aborts a running callback |
 | `cancelled` | Whether the job or its scheduler has been stopped |
 
 After `cancel()` or dispose, `idle()` and `settled()` resolve at once, while `state` stays `'running'` until the callback has ended. To wait for the callback, use the `dispose()` of the scheduler.
 
-When a condition that a job requires becomes true, a retry that waits for its delay runs at once, as with [`wake`](#wake).
+When a condition that a job requires becomes true, a waiting retry runs at once and the delays start from the shortest again, as with [`wake`](#wake). This also holds for a retry whose delay or `afterMs` ended while the condition was false. Within 5 s of the last time this happened, such a retry still runs at once, but the delays go on growing. After a retry that only waited for a place in its lane, they go on growing too.
+
+`run` must not wait for `idle()` or `settled()` of its own job. They resolve only after the run has ended, so neither would ever end.
 
 `run` must wait for something, such as a timer or a request, before it triggers its own job again without end. Otherwise it keeps the process busy, and no timer or input gets a turn.
 
@@ -420,9 +422,10 @@ onResume(() => scheduler.wake())
 
 - Attempts that are brought forward by `wake()`, or by a condition that becomes true, are at least 5 s apart for each job. One that comes sooner is kept and runs at the end of that time, if the normal retry is not due earlier. A network that keeps changing therefore causes no flood of attempts.
 - `wake()` does nothing for a job that is idle, running or already asked to run, and it is not remembered for later. Other tasks ignore it.
+- An attempt that a condition or a full lane holds back starts as soon as it can, also when its delay has long ended. The delays then start from the shortest again if `wake()` was called while it was held back, or had brought it forward. This happens at most once per 5 s, together with the attempts above.
 - `attempt` goes on counting.
 
-The scheduler and each one below it emit a `wake` event before their jobs run, also if they have no jobs. Several calls in the same tick cause one event for each scheduler. A disposed scheduler emits none. A module with an open connection can use the event to check that the connection still works.
+The scheduler and each one below it emit a `wake` event before their jobs run, also if they have no jobs. Several calls in the same tick cause one event for each scheduler. A disposed scheduler emits none. A module with an open connection can use the event to check that the connection still works. A listener must not call `wake()` every time it is called, because each call causes another event, without end.
 
 ### Which rule wins
 
@@ -464,7 +467,7 @@ detach()
 
 | | `parent.scope(name)` | `parent.attach(own)` |
 | --- | --- | --- |
-| For | A client or engine that uses the shared scheduler | A module that needs its own settings or limits |
+| For | A client or engine that uses the shared scheduler | A module that needs its own clock, logger or dispose limit |
 | Clock, timer functions, `random` and logger | The parent's | Its own |
 | Lanes and conditions | The parent's | The parent's while it is attached |
 | Dispose limit | The parent's, unless `disposeTimeoutMs` is given | Its own |

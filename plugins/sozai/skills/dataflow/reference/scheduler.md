@@ -71,4 +71,4 @@ refreshing.trigger()
 await refreshing.idle()
 ```
 
-A job must not wait for another job in the same limited lane. A condition that nobody set up counts as true.
+A job must not wait for another job in the same limited lane. A condition that nobody set up counts as true. When a required condition becomes true, or after `wake()`, a waiting retry runs as soon as it can and the delays start from the shortest again, at most once per 5 s for each job. Inside `run`, never wait for `idle()` or `settled()` of the same job.

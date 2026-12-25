@@ -2,11 +2,13 @@ import { describe, expect, test, vi } from 'vitest'
 
 import {
   createConditions,
+  createTestClock,
   type JobDecision,
   type JobParams,
   type JobRunParams,
   type Scheduler,
   type TestClock,
+  type Timers,
 } from '../src/index.js'
 import { createSilentLogger, setup } from './fixtures.js'
 
@@ -148,15 +150,30 @@ describe('waiting retries', () => {
     expect(times).toEqual([0, 10, 3_010, 3_030, 15_030])
   })
 
+  function setupEarlyTimers() {
+    const clock = createTestClock()
+    const setTimeout: Timers['setTimeout'] = (fn, delayMs) =>
+      clock.timers.setTimeout(fn, delayMs - 1)
+    const { scheduler } = setup({ ...clock, timers: { ...clock.timers, setTimeout } })
+    return { clock, scheduler }
+  }
+
+  test('a kept attempt whose timer fires early counts as forced', async () => {
+    const { clock, scheduler } = setupEarlyTimers()
+    const { times } = startFailingJob({ clock, scheduler })
+    await clock.advance(10)
+    scheduler.wake()
+    await clock.advance(1_000)
+    scheduler.wake()
+    await clock.advance(4_010)
+    expect(times).toEqual([0, 10, 5_009])
+    scheduler.wake()
+    await clock.advance(1_000)
+    expect(times).toEqual([0, 10, 5_009])
+  })
+
   test('a normal retry whose timer fires early does not count as forced', async () => {
-    const { clock } = setup()
-    const { scheduler } = setup({
-      ...clock,
-      timers: {
-        ...clock.timers,
-        setTimeout: (fn, delayMs) => clock.timers.setTimeout(fn, delayMs - 1),
-      },
-    })
+    const { clock, scheduler } = setupEarlyTimers()
     const backoff = { initialMs: 1_200, maxMs: 60_000 }
     const { times } = startFailingJob({ clock, scheduler, backoff })
     await clock.advance(10)
@@ -165,6 +182,110 @@ describe('waiting retries', () => {
     scheduler.wake()
     await clock.advance(3_000)
     expect(times).toEqual([0, 10, 1_209, 3_608])
+  })
+})
+
+describe('retries blocked past their delay', () => {
+  const backoff = { initialMs: 100, maxMs: 60_000 }
+
+  function setupOnline() {
+    const { source, set } = createConditions({ online: { initial: true } })
+    const { clock, scheduler } = setup({ conditions: source })
+    const setOnline = (value: boolean) => set('online', value)
+    return { clock, scheduler, setOnline, requires: ['online'] }
+  }
+
+  test('a condition that becomes true after an outage resets the delays', async () => {
+    const { clock, scheduler, setOnline, requires } = setupOnline()
+    const { times, attempts } = startFailingJob({ clock, scheduler, backoff, requires })
+    await clock.advance(1_600)
+    expect(times).toEqual([0, 100, 300, 700, 1_500])
+    setOnline(false)
+    await clock.advance(10_000)
+    setOnline(true)
+    await clock.advance(300)
+    expect(times.slice(5)).toEqual([11_600, 11_700, 11_900])
+    expect(attempts).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+  })
+
+  test('a second outage within 5 s starts the retry without a reset', async () => {
+    const { clock, scheduler, setOnline, requires } = setupOnline()
+    const { times } = startFailingJob({ clock, scheduler, backoff, requires })
+    await clock.advance(50)
+    setOnline(false)
+    await clock.advance(9_950)
+    setOnline(true)
+    await clock.advance(150)
+    setOnline(false)
+    await clock.advance(1_000)
+    setOnline(true)
+    await clock.advance(30_000)
+    expect(times).toEqual([
+      0, 10_000, 10_100, 11_150, 11_550, 12_350, 13_950, 17_150, 23_550, 36_350,
+    ])
+  })
+
+  test('a condition that becomes true after afterMs resets the delays', async () => {
+    const { clock, scheduler, setOnline, requires } = setupOnline()
+    let failures = 0
+    const classify = (): JobDecision => (++failures === 4 ? { afterMs: 500 } : 'retry')
+    const { times } = startFailingJob({ clock, scheduler, backoff, requires, classify })
+    await clock.advance(800)
+    setOnline(false)
+    await clock.advance(5_000)
+    setOnline(true)
+    await clock.advance(100)
+    expect(times).toEqual([0, 100, 300, 700, 5_800, 5_900])
+  })
+
+  test.each([
+    ['a wake', true, 100],
+    ['a full lane alone', false, 3_200],
+  ])('%s: the delay after a full lane', async (_, wakes, nextDelay) => {
+    const { clock, scheduler } = setup({ lanes: { background: { limit: 1 } } })
+    const lane = 'background'
+    const { times } = startFailingJob({ clock, scheduler, backoff, lane })
+    await clock.advance(1_600)
+    const blocking = Promise.withResolvers<void>()
+    scheduler.job({ lane, classify: () => 'stop', run: () => blocking.promise }).trigger()
+    await clock.advance(3_400)
+    if (wakes) scheduler.wake()
+    await clock.advance(10)
+    expect(times).toEqual([0, 100, 300, 700, 1_500])
+    blocking.resolve()
+    await clock.advance(nextDelay)
+    expect(times.slice(5)).toEqual([5_010, 5_010 + nextDelay])
+  })
+
+  test('a condition set by a callback that starts just before still resets', async () => {
+    const { source, set } = createConditions({
+      online: { initial: true },
+      other: { initial: false },
+    })
+    const { clock, scheduler } = setup({ conditions: source })
+    const run = () => set('online', true)
+    scheduler.job({ requires: ['other'], classify: () => 'stop', run }).trigger()
+    const { times } = startFailingJob({ clock, scheduler, backoff, requires: ['online'] })
+    await clock.advance(1_600)
+    set('online', false)
+    await clock.advance(10_000)
+    set('other', true)
+    await clock.advance(100)
+    expect(times.slice(5)).toEqual([11_600, 11_700])
+  })
+
+  test('a condition that changes every 1.5 s resets at most once per 5 s', async () => {
+    const { clock, scheduler, setOnline, requires } = setupOnline()
+    const { times } = startFailingJob({ clock, scheduler, backoff, requires })
+    for (let change = 1; change <= 40; change++) {
+      await clock.advance(1_500)
+      setOnline(change % 2 === 0)
+    }
+    await clock.advance(100)
+    const resets = times.filter((time, index) => index > 0 && times[index + 1] === time + 100)
+    const gaps = resets.slice(1).map((time, index) => time - (resets[index] ?? 0))
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(5_000)
+    expect(resets).toHaveLength(10)
   })
 })
 
@@ -268,6 +389,36 @@ describe('events', () => {
     child.wake()
     await clock.advance(0)
     expect(woken.slice(4)).toEqual(['child', 'inner'])
+  })
+
+  test('unrelated schedulers woken in one tick are all woken', async () => {
+    const { clock, scheduler: first } = setup({ name: 'first' })
+    const { scheduler: second } = setup({ ...clock, name: 'second' })
+    const jobs = [first, second].map((scheduler) => startFailingJob({ clock, scheduler }))
+    await clock.advance(10)
+    const woken = recordWakes([first, second])
+    first.wake()
+    second.wake()
+    await clock.advance(0)
+    expect(woken).toEqual(['first', 'second'])
+    expect(jobs.map(({ times }) => times)).toEqual([
+      [0, 10],
+      [0, 10],
+    ])
+  })
+
+  test('a listener that wakes once more causes one more event', async () => {
+    const { clock, scheduler } = setup({ name: 'root' })
+    const { times } = startFailingJob({ clock, scheduler })
+    await clock.advance(10)
+    const woken = recordWakes([scheduler])
+    scheduler.events.on('wake', () => {
+      if (woken.length === 1) scheduler.wake()
+    })
+    scheduler.wake()
+    await clock.advance(1_000)
+    expect(woken).toEqual(['root', 'root'])
+    expect(times).toEqual([0, 10])
   })
 
   test('a listener is called before the job runs and can cancel it', async () => {

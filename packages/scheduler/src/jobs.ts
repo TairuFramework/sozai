@@ -164,8 +164,11 @@ class ScheduledJob implements Job {
   }
 
   #force(): void {
-    if (this.#retry !== undefined) {
-      this.#forceWanted = true
+    if (this.#retry === undefined) {
+      return
+    }
+    this.#forceWanted = true
+    if (this.#request === undefined) {
       this.#schedulePlan()
     }
   }
@@ -253,7 +256,6 @@ class ScheduledJob implements Job {
 
   #requestRun(): void {
     this.#clearTimer()
-    this.#endWatch()
     if (this.#ended) {
       return
     }
@@ -271,6 +273,7 @@ class ScheduledJob implements Job {
 
   async #run(): Promise<void> {
     try {
+      this.#endWatch()
       this.#countForced()
     } catch (error) {
       this.#fail(error)
@@ -293,11 +296,12 @@ class ScheduledJob implements Job {
   }
 
   #countForced(): void {
-    if (!this.#forceWanted || this.#asked || this.#retry === undefined) {
+    const retry = this.#retry
+    if (retry === undefined || this.#asked || !this.#forceWanted) {
       return
     }
     const now = this.#node.monotonicNow()
-    if (now < this.#retry.dueAt) {
+    if (now < retry.dueAt || now >= this.#lastForcedAt + FORCED_INTERVAL_MS) {
       this.#lastForcedAt = now
       this.#step = 0
     }
@@ -353,7 +357,7 @@ class ScheduledJob implements Job {
     if (this.state === 'waiting') {
       this.#node.track(this.#entry)
     }
-    if (this.#retry?.firm === false && !this.#asked) {
+    if (this.#retry !== undefined && !this.#asked) {
       this.#unwatch = this.#node.gate.watch(this.#held, () => this.#force())
     }
     this.#schedulePlan()

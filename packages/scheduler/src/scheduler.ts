@@ -35,6 +35,7 @@ function fromNode(node: SchedulerNode): Scheduler {
     scope: (name, options) => fromNode(node.createScope(name, options)),
     attach: (child) => node.attach(getNode(child)),
     pending: () => node.pending(),
+    wake: () => node.wake(),
     dispose: (reason) => node.dispose(reason),
     [Symbol.asyncDispose]: () => node.dispose(),
   }

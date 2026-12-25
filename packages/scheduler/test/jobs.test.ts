@@ -195,6 +195,25 @@ describe('triggers', () => {
     expect(failures).toEqual([FAILURE])
   })
 
+  test.each<[string, JobDecision, Array<number>, Array<number>]>([
+    ['retry', 'retry', [0, 0], [1, 2]],
+    ['stop', 'stop', [0, 0], [1, 1]],
+    ['afterMs', { afterMs: 500 }, [0, 500], [1, 2]],
+  ])('a trigger from inside classify is not lost: %s', async (_, decision, starts, counts) => {
+    const { clock, scheduler } = setup()
+    const { run, times, attempts } = createWork(clock, ['fail'])
+    const classify = () => {
+      job.trigger()
+      return decision
+    }
+    const job: Job = scheduler.job(createJobParams({ run, classify, backoff: LONG_BACKOFF }))
+    job.trigger()
+    await clock.advance(1_000)
+    expect(times).toEqual(starts)
+    expect(attempts).toEqual(counts)
+    expect(job.state).toBe('idle')
+  })
+
   test('a trigger from a taskFailed listener is not lost', async () => {
     const { clock, scheduler } = setup()
     const { run, attempts } = createWork(clock, ['fail'])
@@ -417,6 +436,7 @@ describe('waits and pending', () => {
     const job = scheduler.job(createJobParams({ run }))
     job.trigger()
     const waits = Array.from({ length: 10_000 }, () => [job.idle(), job.settled()]).flat()
+    expect(new Set(waits).size).toBe(2)
     await clock.advance(1_000)
     await expect(Promise.all(waits)).resolves.toHaveLength(20_000)
   })
@@ -495,6 +515,32 @@ describe('lanes and conditions', () => {
     expect(times).toEqual([0, 100, 110, 210])
     expect(attempts).toEqual([1, 2, 3, 4])
   })
+
+  test.each(['delay', 'blocked', 'running'] as const)(
+    'a job that moves to a host follows its conditions: %s',
+    async (state) => {
+      const ownConditions = createSource({ online: { initial: state !== 'blocked' } })
+      const hostConditions = createSource({ online: { initial: false } })
+      const { clock, scheduler: host } = setup({ conditions: hostConditions.source })
+      const { scheduler: own } = setup({ ...clock, conditions: ownConditions.source })
+      const work = createSlowWork()
+      const params = { run: work.run, requires: ['online'], backoff: LONG_BACKOFF }
+      own.job(createJobParams(params)).trigger()
+      await clock.advance(0)
+      if (state === 'delay') work.fail()
+      await clock.advance(10)
+      host.attach(own)
+      ownConditions.set('online', true)
+      if (state === 'running') work.fail()
+      await clock.advance(10)
+      const runs = state === 'blocked' ? 0 : 1
+      expect(work.run).toHaveBeenCalledTimes(runs)
+      hostConditions.set('online', true)
+      expect(work.run).toHaveBeenCalledTimes(runs)
+      await clock.advance(0)
+      expect(work.run).toHaveBeenCalledTimes(runs + 1)
+    },
+  )
 
   test('a delay that ends while the condition is false waits for it and is not forced', async () => {
     const conditions = createSource({ online: { initial: true } })

@@ -29,6 +29,7 @@ export type Entry = {
   settled?: Promise<void>
   clear(): void
   close?(reason: unknown): void
+  wake?(): void
 }
 
 export type SchedulerNodeParams = {
@@ -49,6 +50,8 @@ type Disposal = Deferred<void> & { reason: unknown }
 type TrackedTask = { order: number; task: PendingTask }
 
 let trackedCount = 0
+
+const wokenNodes = new Set<SchedulerNode>()
 
 function describeTask({ name, scope }: Pick<PendingTask, 'name' | 'scope'>): string {
   return `"${name}" in ${scope.join('/')}`
@@ -182,6 +185,13 @@ export class SchedulerNode {
     }
   }
 
+  wake(): void {
+    if (wokenNodes.size === 0) {
+      void Promise.resolve().then(() => SchedulerNode.#wakeAll())
+    }
+    wokenNodes.add(this)
+  }
+
   dispose(reason: unknown = new DisposeInterruption()): Promise<void> {
     if (this.#disposal !== undefined) {
       return this.#disposal.promise
@@ -248,6 +258,29 @@ export class SchedulerNode {
       this.untrack(entry)
     }
     settled.resolve()
+  }
+
+  static #wakeAll(): void {
+    const woken = new Set(wokenNodes)
+    wokenNodes.clear()
+    const nodes = new Set(Array.from(woken).flatMap((node) => node.#listSubtree()))
+    for (const node of nodes) {
+      if (!node.closed && node.#isBelowAny(woken)) {
+        node.#events.fire('wake', {})
+        for (const entry of node.#entries.keys()) {
+          entry.wake?.()
+        }
+      }
+    }
+  }
+
+  #isBelowAny(nodes: ReadonlySet<SchedulerNode>): boolean {
+    for (let node: SchedulerNode | undefined = this; node !== undefined; node = node.#parent) {
+      if (nodes.has(node)) {
+        return true
+      }
+    }
+    return false
   }
 
   #isExpected(error: unknown, { aborted, reason }: AbortSignal): boolean {

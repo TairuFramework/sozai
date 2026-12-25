@@ -18,9 +18,9 @@ type Outcome = 'done' | Exclude<JobDecision, 'stop'>
 
 type Retry = { dueAt: number; firm: boolean }
 
-type Start = { at: number | 'now'; forced: boolean }
+type Start = number | 'now'
 
-type RetryTimer = Start & { clear?: () => void }
+type RetryTimer = { at: number; clear?: () => void }
 
 function assertDecision(decision: JobDecision): void {
   if (decision === 'stop' || decision === 'retry') {
@@ -74,6 +74,9 @@ class ScheduledJob implements Job {
   get state(): Job['state'] {
     if (this.#entry.state === 'running') {
       return 'running'
+    }
+    if (this.#ended) {
+      return 'idle'
     }
     return this.#asked || this.#retry !== undefined ? 'waiting' : 'idle'
   }
@@ -133,7 +136,13 @@ class ScheduledJob implements Job {
   }
 
   #createEntry(): Entry {
-    return { name: this.#name, kind: 'job', state: 'waiting', clear: () => this.#end() }
+    return {
+      name: this.#name,
+      kind: 'job',
+      state: 'waiting',
+      clear: () => this.#end(),
+      wake: () => this.#force(),
+    }
   }
 
   #hold(): void {
@@ -179,10 +188,10 @@ class ScheduledJob implements Job {
         return
       }
       const start = this.#findStart()
-      if (start.at === 'now') {
-        this.#requestRun(start)
-      } else if (start.at !== this.#timer?.at) {
-        this.#startTimer(start.at, start.forced)
+      if (start === 'now') {
+        this.#requestRun()
+      } else if (start !== this.#timer?.at) {
+        this.#startTimer(start)
       }
     } catch (error) {
       this.#fail(error)
@@ -192,31 +201,32 @@ class ScheduledJob implements Job {
   #findStart(): Start {
     const retry = this.#retry
     if (retry === undefined || (this.#asked && !retry.firm)) {
-      return { at: 'now', forced: false }
+      return 'now'
     }
     if (this.#forceWanted && !retry.firm) {
       const now = this.#node.monotonicNow()
       const forcedAt = this.#lastForcedAt + FORCED_INTERVAL_MS
       if (Math.max(now, forcedAt) < retry.dueAt) {
-        return { at: forcedAt <= now ? 'now' : forcedAt, forced: true }
+        return forcedAt <= now ? 'now' : forcedAt
       }
     }
-    return { at: retry.dueAt, forced: false }
+    this.#forceWanted = false
+    return retry.dueAt
   }
 
-  #startTimer(at: number, forced: boolean): void {
+  #startTimer(at: number): void {
     this.#clearTimer()
     if (this.#ended) {
       return
     }
-    const timer: RetryTimer = { at, forced }
+    const timer: RetryTimer = { at }
     this.#timer = timer
     const { clear, dueAt } = this.#node.startTimer({
       delayMs: Math.max(0, at - this.#node.monotonicNow()),
       keepAlive: this.#keepAlive,
       onDue: () => {
         if (this.#timer === timer) {
-          this.#requestRun(timer)
+          this.#requestRun()
         }
       },
       onFailed: (error) => this.#fail(error),
@@ -241,7 +251,7 @@ class ScheduledJob implements Job {
     this.#unwatch = undefined
   }
 
-  #requestRun({ forced }: Start): void {
+  #requestRun(): void {
     this.#clearTimer()
     this.#endWatch()
     if (this.#ended) {
@@ -252,16 +262,16 @@ class ScheduledJob implements Job {
       held: this.#held,
       start: () => {
         this.#request = undefined
-        void this.#run(forced).finally(() => gate.release(request))
+        void this.#run().finally(() => gate.release(request))
       },
     }
     this.#request = request
     gate.request(request)
   }
 
-  async #run(forced: boolean): Promise<void> {
+  async #run(): Promise<void> {
     try {
-      this.#countForced(forced)
+      this.#countForced()
     } catch (error) {
       this.#fail(error)
     }
@@ -282,8 +292,8 @@ class ScheduledJob implements Job {
     )
   }
 
-  #countForced(forced: boolean): void {
-    if (!forced || this.#asked || this.#retry === undefined) {
+  #countForced(): void {
+    if (!this.#forceWanted || this.#asked || this.#retry === undefined) {
       return
     }
     const now = this.#node.monotonicNow()
@@ -337,7 +347,6 @@ class ScheduledJob implements Job {
         this.#fail(error)
       }
       if (this.#ended) {
-        this.#retry = undefined
         return
       }
     }

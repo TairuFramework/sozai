@@ -1,0 +1,372 @@
+import { describe, expect, test, vi } from 'vitest'
+
+import {
+  createConditions,
+  type JobDecision,
+  type JobParams,
+  type JobRunParams,
+  type Scheduler,
+  type TestClock,
+} from '../src/index.js'
+import { createSilentLogger, setup } from './fixtures.js'
+
+const LONG_BACKOFF = { initialMs: 60_000, maxMs: 60_000 }
+
+type FailingJobParams = Partial<JobParams> & { clock: TestClock; scheduler: Scheduler }
+
+function startFailingJob({ clock, scheduler, ...params }: FailingJobParams) {
+  const times: Array<number> = []
+  const attempts: Array<number> = []
+  const run = ({ attempt }: JobRunParams) => {
+    times.push(clock.monotonicNow())
+    attempts.push(attempt)
+    throw new Error('run failed')
+  }
+  const job = scheduler.job({ backoff: LONG_BACKOFF, classify: () => 'retry', run, ...params })
+  job.trigger()
+  return { job, times, attempts }
+}
+
+function recordWakes(schedulers: Array<Scheduler>): Array<string> {
+  const woken: Array<string> = []
+  for (const { events, name } of schedulers) {
+    events.on('wake', () => {
+      woken.push(name)
+    })
+  }
+  return woken
+}
+
+describe('waiting retries', () => {
+  test('wakes waiting retries below, not beside', async () => {
+    const { clock, scheduler } = setup()
+    const { scheduler: attached } = setup(clock)
+    const child = scheduler.scope('child')
+    child.attach(attached)
+    const above = startFailingJob({ clock, scheduler })
+    const own = startFailingJob({ clock, scheduler: child })
+    const below = startFailingJob({ clock, scheduler: child.scope('inner') })
+    const belowAttached = startFailingJob({ clock, scheduler: attached })
+    const beside = startFailingJob({ clock, scheduler: scheduler.scope('sibling') })
+    await clock.advance(10)
+    child.wake()
+    expect(own.times).toEqual([0])
+    await clock.advance(1_000)
+    for (const { times } of [own, below, belowAttached]) expect(times).toEqual([0, 10])
+    for (const { times } of [above, beside]) expect(times).toEqual([0])
+  })
+
+  test('starts delays from the shortest', async () => {
+    const { clock, scheduler } = setup()
+    const backoff = { initialMs: 100, maxMs: 10_000 }
+    const { times, attempts } = startFailingJob({ clock, scheduler, backoff })
+    await clock.advance(400)
+    expect(times).toEqual([0, 100, 300])
+    scheduler.wake()
+    await clock.advance(100)
+    expect(times).toEqual([0, 100, 300, 400, 500])
+    expect(attempts).toEqual([1, 2, 3, 4, 5])
+  })
+
+  test('keeps forced attempts 5 s apart', async () => {
+    const { clock, scheduler } = setup()
+    const { times } = startFailingJob({ clock, scheduler })
+    await clock.advance(0)
+    scheduler.wake()
+    await clock.advance(1_000)
+    scheduler.wake()
+    await clock.advance(3_999)
+    expect(times).toEqual([0, 0])
+    await clock.advance(1)
+    expect(times).toEqual([0, 0, 5_000])
+    await clock.advance(59_999)
+    expect(times).toEqual([0, 0, 5_000])
+    await clock.advance(1)
+    expect(times).toEqual([0, 0, 5_000, 65_000])
+  })
+
+  test('a condition and a wake share the 5 s', async () => {
+    const { source, set } = createConditions({ online: { initial: true } })
+    const { clock, scheduler } = setup({ conditions: source })
+    const { times } = startFailingJob({ clock, scheduler, requires: ['online'] })
+    await clock.advance(10)
+    set('online', false)
+    set('online', true)
+    await clock.advance(10)
+    scheduler.wake()
+    await clock.advance(10_000)
+    expect(times).toEqual([0, 10, 5_010])
+  })
+
+  test.each([
+    ['true every second time', false],
+    ['false and true again each time, with a wake', true],
+  ])('20 changes of a condition within a minute: %s', async (_, flips) => {
+    const { source, set } = createConditions({ online: { initial: true } })
+    const { clock, scheduler } = setup({ conditions: source })
+    const { times } = startFailingJob({ clock, scheduler, requires: ['online'] })
+    for (let change = 1; change <= 20; change++) {
+      await clock.advance(3_000)
+      if (flips) {
+        set('online', false)
+        set('online', true)
+        scheduler.wake()
+      } else {
+        set('online', change % 2 === 0)
+      }
+    }
+    await clock.advance(0)
+    expect(times.length).toBeGreaterThan(5)
+    expect(times.length).toBeLessThanOrEqual(13)
+  })
+
+  test('a wake never delays a retry that is due earlier', async () => {
+    const { clock, scheduler } = setup()
+    const backoff = { initialMs: 1_200, maxMs: 60_000 }
+    const { times } = startFailingJob({ clock, scheduler, backoff })
+    await clock.advance(10)
+    scheduler.wake()
+    await clock.advance(1_000)
+    scheduler.wake()
+    await clock.advance(200)
+    expect(times).toEqual([0, 10, 1_210])
+    await clock.advance(2_400)
+    expect(times).toEqual([0, 10, 1_210, 3_610])
+  })
+
+  test('a trigger while a forced attempt is kept does not reset the delays', async () => {
+    const { clock, scheduler } = setup()
+    const backoff = { initialMs: 3_000, maxMs: 60_000 }
+    const { job, times } = startFailingJob({ clock, scheduler, backoff })
+    await clock.advance(10)
+    scheduler.wake()
+    await clock.advance(3_010)
+    scheduler.wake()
+    await clock.advance(10)
+    job.trigger()
+    await clock.advance(12_000)
+    expect(times).toEqual([0, 10, 3_010, 3_030, 15_030])
+  })
+
+  test('a normal retry whose timer fires early does not count as forced', async () => {
+    const { clock } = setup()
+    const { scheduler } = setup({
+      ...clock,
+      timers: {
+        ...clock.timers,
+        setTimeout: (fn, delayMs) => clock.timers.setTimeout(fn, delayMs - 1),
+      },
+    })
+    const backoff = { initialMs: 1_200, maxMs: 60_000 }
+    const { times } = startFailingJob({ clock, scheduler, backoff })
+    await clock.advance(10)
+    scheduler.wake()
+    await clock.advance(1_000)
+    scheduler.wake()
+    await clock.advance(3_000)
+    expect(times).toEqual([0, 10, 1_209, 3_608])
+  })
+})
+
+describe('stronger rules', () => {
+  test('cannot pass afterMs', async () => {
+    const { clock, scheduler } = setup()
+    const classify = vi.fn<() => JobDecision>(() => 'retry').mockReturnValueOnce({ afterMs: 500 })
+    const backoff = { initialMs: 100 }
+    const { times } = startFailingJob({ clock, scheduler, classify, backoff })
+    await clock.advance(10)
+    scheduler.wake()
+    await clock.advance(489)
+    expect(times).toEqual([0])
+    await clock.advance(1)
+    expect(times).toEqual([0, 500])
+    await clock.advance(199)
+    expect(times).toEqual([0, 500])
+    await clock.advance(1)
+    expect(times).toEqual([0, 500, 700])
+  })
+
+  test('cannot pass a false condition', async () => {
+    const { source, set } = createConditions({ online: { initial: true } })
+    const { clock, scheduler } = setup({ conditions: source })
+    const { times } = startFailingJob({ clock, scheduler, requires: ['online'] })
+    await clock.advance(10)
+    set('online', false)
+    scheduler.wake()
+    await clock.advance(1_000)
+    expect(times).toEqual([0])
+    set('online', true)
+    await clock.advance(0)
+    expect(times).toEqual([0, 1_010])
+  })
+
+  test('cannot pass a full lane', async () => {
+    const { clock, scheduler } = setup({ lanes: { background: { limit: 1 } } })
+    const { times } = startFailingJob({ clock, scheduler, lane: 'background' })
+    await clock.advance(10)
+    const blocking = Promise.withResolvers<void>()
+    const run = () => blocking.promise
+    scheduler.job({ lane: 'background', classify: () => 'stop', run }).trigger()
+    await clock.advance(0)
+    scheduler.wake()
+    await clock.advance(1_000)
+    expect(times).toEqual([0])
+    blocking.resolve()
+    await clock.advance(0)
+    expect(times).toEqual([0, 1_010])
+  })
+})
+
+describe('work that is not woken', () => {
+  test('idle jobs and other tasks ignore it', async () => {
+    const { clock, scheduler } = setup()
+    const run = vi.fn()
+    scheduler.job({ classify: () => 'stop', run })
+    scheduler.after(1_000, run)
+    scheduler.every(1_000, run)
+    scheduler.alarm(run).set(1_000)
+    void scheduler.sleep(1_000).then(run)
+    scheduler.wake()
+    await clock.advance(999)
+    expect(run).not.toHaveBeenCalled()
+    await clock.advance(1)
+    expect(run).toHaveBeenCalledTimes(4)
+  })
+
+  test('a wake during a run or right after a trigger is not remembered', async () => {
+    const { clock, scheduler } = setup()
+    const starts: Array<number> = []
+    const run = async () => {
+      starts.push(clock.monotonicNow())
+      await scheduler.sleep(100)
+      throw new Error('run failed')
+    }
+    scheduler.job({ backoff: LONG_BACKOFF, classify: () => 'retry', run }).trigger()
+    scheduler.wake()
+    await clock.advance(50)
+    scheduler.wake()
+    await clock.advance(10_000)
+    expect(starts).toEqual([0])
+  })
+})
+
+describe('events', () => {
+  test.each([
+    ['root', 'child'],
+    ['child', 'root'],
+  ])('several wakes in one tick fire one event per scheduler: %s first', async (first) => {
+    const { clock, scheduler: root } = setup({ name: 'root' })
+    const child = root.scope('child')
+    const woken = recordWakes([root, child, child.scope('inner'), root.scope('beside')])
+    const order = first === 'root' ? [root, child] : [child, root]
+    for (let index = 0; index < 3; index++) {
+      for (const scheduler of order) scheduler.wake()
+    }
+    expect(woken).toEqual([])
+    await clock.advance(0)
+    expect(woken.toSorted()).toEqual(['beside', 'child', 'inner', 'root'])
+    child.wake()
+    await clock.advance(0)
+    expect(woken.slice(4)).toEqual(['child', 'inner'])
+  })
+
+  test('a listener is called before the job runs and can cancel it', async () => {
+    const { clock, scheduler } = setup()
+    const { times } = startFailingJob({ clock, scheduler })
+    const { job, times: cancelledTimes } = startFailingJob({ clock, scheduler })
+    await clock.advance(10)
+    const runsBefore: Array<number> = []
+    scheduler.events.on('wake', () => {
+      runsBefore.push(times.length)
+      job.cancel()
+    })
+    scheduler.wake()
+    await clock.advance(0)
+    expect(runsBefore).toEqual([1])
+    expect(times).toEqual([0, 10])
+    expect(cancelledTimes).toEqual([0])
+  })
+
+  test.each(['dispose', 'detach'] as const)(
+    'a listener that calls %s on a scheduler below keeps the wake from it',
+    async (end) => {
+      const { clock, scheduler: root } = setup({ name: 'root' })
+      const { scheduler: child } = setup({ ...clock, name: 'child' })
+      const detach = root.attach(child)
+      const inner = child.scope('inner')
+      const { times } = startFailingJob({ clock, scheduler: inner })
+      await clock.advance(10)
+      const woken = recordWakes([root, child, inner])
+      root.events.on('wake', () => {
+        if (end === 'detach') detach()
+        else void child.dispose()
+      })
+      root.wake()
+      await clock.advance(1_000)
+      expect(woken).toEqual(['root'])
+      expect(times).toEqual([0])
+    },
+  )
+
+  test('a detached scheduler that was woken itself is still woken', async () => {
+    const { clock, scheduler: root } = setup({ name: 'root' })
+    const { scheduler: child } = setup({ ...clock, name: 'child' })
+    const detach = root.attach(child)
+    const { times } = startFailingJob({ clock, scheduler: child })
+    await clock.advance(10)
+    const woken = recordWakes([root, child])
+    root.events.on('wake', detach)
+    root.wake()
+    child.wake()
+    await clock.advance(0)
+    expect(woken).toEqual(['root', 'child'])
+    expect(times).toEqual([0, 10])
+  })
+
+  test('the tree counts as it is when the wake acts', async () => {
+    const { clock, scheduler: root } = setup({ name: 'root' })
+    const { scheduler: leaving } = setup({ ...clock, name: 'leaving' })
+    const { scheduler: joining } = setup({ ...clock, name: 'joining' })
+    const { scheduler: late } = setup({ ...clock, name: 'late' })
+    const detach = root.attach(leaving)
+    const woken = recordWakes([root, leaving, joining, late])
+    root.events.on('wake', () => {
+      root.attach(late)
+    })
+    root.wake()
+    detach()
+    root.attach(joining)
+    await clock.advance(0)
+    expect(woken).toEqual(['root', 'joining'])
+  })
+
+  test('a listener that throws does not stop the wake', async () => {
+    const warn = vi.fn()
+    const { clock, scheduler } = setup({ logger: createSilentLogger({ warn }) })
+    const { times } = startFailingJob({ clock, scheduler: scheduler.scope('child') })
+    await clock.advance(10)
+    scheduler.events.on('wake', () => {
+      throw new Error('listener failed')
+    })
+    scheduler.wake()
+    await clock.advance(0)
+    expect(times).toEqual([0, 10])
+    expect(warn).toHaveBeenCalledOnce()
+  })
+
+  test.each(['before', 'after'] as const)(
+    'a disposed scheduler does nothing: dispose %s the wake',
+    async (order) => {
+      const { clock, scheduler } = setup()
+      const { times } = startFailingJob({ clock, scheduler })
+      await clock.advance(10)
+      const woken = recordWakes([scheduler])
+      if (order === 'after') scheduler.wake()
+      void scheduler.dispose()
+      if (order === 'before') scheduler.wake()
+      await clock.advance(1_000)
+      expect(woken).toEqual([])
+      expect(times).toEqual([0])
+    },
+  )
+})

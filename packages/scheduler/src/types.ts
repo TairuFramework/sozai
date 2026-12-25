@@ -118,6 +118,7 @@ export type PendingTask = {
 export type SchedulerEvents = {
   taskFailed: { name: string; kind: TaskKind; scope: Array<string>; error: unknown }
   disposeTimedOut: { running: Array<PendingTask> }
+  wake: Record<string, never>
 }
 
 export type ScopeOptions = { disposeTimeoutMs?: number | false }
@@ -135,5 +136,6 @@ export type Scheduler = AsyncDisposable & {
   scope(name: string, options?: ScopeOptions): Scheduler
   attach(scheduler: Scheduler): () => void
   pending(): Array<PendingTask>
+  wake(): void
   dispose(reason?: unknown): Promise<void>
 }

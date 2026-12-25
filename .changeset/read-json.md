@@ -1,0 +1,5 @@
+---
+"@sozai/json": patch
+---
+
+Add `readJSON` and `checkInput`, which check data with a schema validator or a type guard and return a typed `Result`. The value is not changed, and the `InvalidInputError` of a failure holds nothing from the input.

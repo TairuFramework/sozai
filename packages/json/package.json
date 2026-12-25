@@ -35,7 +35,9 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
-    "@sozai/codec": "workspace:^"
+    "@sozai/codec": "workspace:^",
+    "@sozai/error": "workspace:^",
+    "@sozai/result": "workspace:^"
   },
   "devDependencies": {
     "@sozai/golden-testing": "workspace:^"

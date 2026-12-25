@@ -36,6 +36,33 @@ parse(deeplyNested, { maxDepth: 32 })
 parse(untrusted, { protoKeys: 'strip' })
 ```
 
+## Reading data from outside
+
+```ts
+import { checkInput, readJSON } from '@sozai/json'
+import { createValidator } from '@sozai/schema'
+
+const validatePerson = createValidator({
+  type: 'object',
+  properties: { age: { type: 'number' } },
+  required: ['age'],
+} as const)
+
+// Parses the text and checks the value: returns a Result from @sozai/result.
+const person = readJSON({ text, check: validatePerson }).orThrow()
+
+// Checks a value that is already parsed. A type guard works as a check too.
+const body = checkInput(await response.json(), validatePerson).orThrow()
+```
+
+The value is returned as it is, never copied or changed. A failure is an `InvalidInputError`
+with the message `Invalid input` and `data.problem` set to `'syntax'` or `'shape'`. A schema
+validator also gives `data.schemaPath`, the first broken rule of the schema. The error holds
+nothing from the input and has no `cause`. An error thrown by the check itself is not caught.
+
+`readJSON` also takes a `reviver`, and `protoKeys` and `maxDepth` as `parse` does, except that
+there is no depth limit unless `maxDepth` is given.
+
 ## Encoded JSON
 
 ```ts

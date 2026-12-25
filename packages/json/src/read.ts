@@ -1,0 +1,69 @@
+import { Result } from '@sozai/result'
+
+import { type InvalidInputError, JSONErrors } from './error-registry.js'
+import { checkDepth, createReviver, type ParseOptions, resolveMaxDepth } from './parse.js'
+
+export type CheckIssue = { readonly message: string }
+
+export type CheckValidator<T> = (
+  value: unknown,
+) =>
+  | { readonly value: T; readonly issues?: undefined }
+  | { readonly issues: ReadonlyArray<CheckIssue> }
+
+export type Check<T> = CheckValidator<T> | ((value: unknown) => value is T)
+
+export type ReadJSONParams<T> = ParseOptions & {
+  text: string
+  check: Check<T>
+  reviver?: (key: string, value: unknown) => unknown
+}
+
+type Problem = 'syntax' | 'shape'
+
+export function readJSON<T>(params: ReadJSONParams<T>): Result<T, InvalidInputError> {
+  const { text, check, reviver, maxDepth, protoKeys = 'allow' } = params
+  let value: unknown
+  try {
+    if (maxDepth !== undefined) {
+      checkDepth(text, resolveMaxDepth(maxDepth))
+    }
+    value = JSON.parse(text, createReviver(protoKeys, reviver))
+  } catch {
+    return invalidInput('syntax')
+  }
+  return checkInput(value, check)
+}
+
+export function checkInput<T>(value: unknown, check: Check<T>): Result<T, InvalidInputError> {
+  const checked: unknown = check(value)
+  if (checked === true || isSuccess(checked)) {
+    return Result.ok(value as T)
+  }
+  return invalidInput('shape', getSchemaPath(checked))
+}
+
+function isSuccess(checked: unknown): boolean {
+  if (typeof checked !== 'object' || checked === null) {
+    return false
+  }
+  return !('issues' in checked && checked.issues !== undefined) && 'value' in checked
+}
+
+function getSchemaPath(checked: unknown): string | undefined {
+  const issues = getProperty(checked, 'issues')
+  const details = getProperty(Array.isArray(issues) ? issues[0] : undefined, 'details')
+  const schemaPath = getProperty(details, 'schemaPath')
+  return typeof schemaPath === 'string' ? schemaPath : undefined
+}
+
+function getProperty(target: unknown, name: string): unknown {
+  return typeof target === 'object' && target !== null
+    ? (target as Record<string, unknown>)[name]
+    : undefined
+}
+
+function invalidInput<T>(problem: Problem, schemaPath?: string): Result<T, InvalidInputError> {
+  const data = schemaPath === undefined ? { problem } : { problem, schemaPath }
+  return Result.error(JSONErrors.create('INVALID_INPUT', { message: 'Invalid input', data }))
+}

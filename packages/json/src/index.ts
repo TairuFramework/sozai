@@ -1,5 +1,18 @@
 import { b64uFromUTF, b64uToUTF } from '@sozai/codec'
 
+import { checkDepth, createReviver, type ParseOptions, resolveMaxDepth } from './parse.js'
+
+export { type InvalidInputError, JSONErrors } from './error-registry.js'
+export type { ParseOptions, ProtoKeysMode } from './parse.js'
+export {
+  type Check,
+  type CheckIssue,
+  type CheckValidator,
+  checkInput,
+  type ReadJSONParams,
+  readJSON,
+} from './read.js'
+
 export function canonicalize(value: unknown): string | undefined {
   return encodeMember(value, '', new Set())
 }
@@ -272,61 +285,10 @@ function encodeObject(object: Record<string, unknown>, ancestors: Ancestors): st
   return `{${members.join(',')}}`
 }
 
-const DEFAULT_MAX_DEPTH = 128
-
-const PROTO_KEYS = new Set(['__proto__', 'constructor'])
-
-export type ProtoKeysMode = 'allow' | 'strip' | 'reject'
-
-export type ParseOptions = {
-  maxDepth?: number
-  protoKeys?: ProtoKeysMode
-}
-
 export function parse<T = unknown>(json: string, options: ParseOptions = {}): T {
   const { maxDepth, protoKeys = 'allow' } = options
-  checkDepth(json, Number.isFinite(maxDepth) ? Math.floor(maxDepth as number) : DEFAULT_MAX_DEPTH)
-  if (protoKeys === 'allow') {
-    return JSON.parse(json) as T
-  }
-  return JSON.parse(json, (key, value) => {
-    if (PROTO_KEYS.has(key)) {
-      if (protoKeys === 'reject') {
-        throw new TypeError(`Forbidden key: ${key}`)
-      }
-
-      return undefined
-    }
-    return value
-  }) as T
-}
-
-function checkDepth(json: string, maxDepth: number): void {
-  let depth = 0
-  let inString = false
-  let isEscaped = false
-  for (let i = 0; i < json.length; i++) {
-    const char = json[i]
-    if (isEscaped) {
-      isEscaped = false
-      continue
-    }
-    if (inString) {
-      if (char === '\\') isEscaped = true
-      else if (char === '"') inString = false
-      continue
-    }
-    if (char === '"') {
-      inString = true
-    } else if (char === '{' || char === '[') {
-      depth++
-      if (depth > maxDepth) {
-        throw new Error(`JSON exceeds maximum nesting depth of ${maxDepth}`)
-      }
-    } else if (char === '}' || char === ']') {
-      depth--
-    }
-  }
+  checkDepth(json, resolveMaxDepth(maxDepth))
+  return JSON.parse(json, createReviver(protoKeys)) as T
 }
 
 export function canonicalStringify(value: unknown): string {

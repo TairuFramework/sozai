@@ -1,3 +1,4 @@
+/// <reference lib="esnext.disposable" preserve="true" />
 import { defer } from './defer.js'
 import { DisposeInterruption } from './interruptions.js'
 import { scheduleMicrotask } from './microtask.js'

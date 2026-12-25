@@ -1,177 +1,72 @@
 import { describe, expect, test } from 'vitest'
 
-import { type ErrorResult, type OKResult, Result } from '../src/result.js'
+import { Result } from '../src/result.js'
+
+class CustomError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'CustomError'
+  }
+}
+
+function failureOf<E>(result: Result<unknown, E>): E {
+  if (result.ok) throw new Error('Expected a failure')
+  return result.error
+}
+
+function okOf<V>(value: V): Result<V, 'gone'> {
+  return Result.ok(value)
+}
+
+function goneOf<V>(): Result<V, 'gone'> {
+  return Result.error('gone')
+}
 
 describe('Result', () => {
   describe('static methods', () => {
     describe('Result.ok', () => {
-      test('creates a Result with a value', () => {
-        const result = Result.ok('test')
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('test')
+      test.each([
+        ['a value', 'test'],
+        ['null value', null],
+        ['undefined value', undefined],
+        ['complex object', { id: 1, name: 'test' }],
+        ['number', 42],
+        ['boolean', true],
+      ])('creates a Result with %s', (_name, value) => {
+        const result = Result.ok(value)
+        expect(result.ok).toBe(true)
+        expect(result.value).toBe(value)
       })
 
-      test('creates a Result with null value', () => {
-        const result = Result.ok(null)
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe(null)
-      })
-
-      test('creates a Result with undefined value', () => {
-        const result = Result.ok(undefined)
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe(undefined)
-      })
-
-      test('creates a Result with complex object', () => {
-        const obj = { id: 1, name: 'test' }
-        const result = Result.ok(obj)
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe(obj)
-      })
-
-      test('creates a Result with number', () => {
-        const result = Result.ok(42)
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe(42)
-      })
-
-      test('creates a Result with boolean', () => {
-        const result = Result.ok(true)
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe(true)
+      test('an Error can be a value', () => {
+        const value = new Error('x')
+        const result = Result.ok(value)
+        expect(result.ok).toBe(true)
+        expect(result.value).toBe(value)
       })
     })
 
     describe('Result.error', () => {
-      test('creates a Result with an error', () => {
-        const error = new Error('test error')
+      test.each([
+        ['an error', new Error('test error')],
+        ['custom error type', new CustomError('custom error')],
+        ['TypeError', new TypeError('type error')],
+        ['a literal reason', 'gone'],
+        ['undefined', undefined],
+      ])('creates a Result with %s', (_name, error) => {
         const result = Result.error(error)
-        expect(result.isError()).toBe(true)
-        expect(() => result.value).toThrow('test error')
-      })
-
-      test('creates a Result with custom error type', () => {
-        class CustomError extends Error {
-          constructor(message: string) {
-            super(message)
-            this.name = 'CustomError'
-          }
-        }
-        const error = new CustomError('custom error')
-        const result = Result.error(error)
-        expect(result.isError()).toBe(true)
-        expect(() => result.value).toThrow('custom error')
-      })
-
-      test('creates a Result with TypeError', () => {
-        const error = new TypeError('type error')
-        const result = Result.error(error)
-        expect(result.isError()).toBe(true)
-        expect(() => result.value).toThrow('type error')
-      })
-    })
-
-    describe('Result.toError', () => {
-      test('creates Result.error from Error instance', () => {
-        const error = new Error('test error')
-        const result = Result.toError(error)
-        expect(result.isError()).toBe(true)
-        expect(() => result.value).toThrow('test error')
-      })
-
-      test('creates Result.error from non-Error with default error', () => {
-        const result = Result.toError('string error')
-        expect(result.isError()).toBe(true)
-        expect(() => result.value).toThrow('Unknown error')
-      })
-
-      test('creates Result.error from non-Error with custom error factory', () => {
-        const result = Result.toError('string error', () => new Error('custom error'))
-        expect(result.isError()).toBe(true)
-        expect(() => result.value).toThrow('custom error')
-      })
-
-      test('creates Result.error from null', () => {
-        const result = Result.toError(null)
-        expect(result.isError()).toBe(true)
-        expect(() => result.value).toThrow('Unknown error')
-      })
-    })
-
-    describe('Result.from', () => {
-      test('returns the same Result if input is already a Result', () => {
-        const original = Result.ok('test')
-        const result = Result.from(original)
-        expect(result).toBe(original)
-      })
-
-      test('creates Result.ok for non-error values', () => {
-        const result = Result.from('test')
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('test')
-      })
-
-      test('creates Result.ok for null', () => {
-        const result = Result.from(null)
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe(null)
-      })
-
-      test('creates Result.ok for undefined', () => {
-        const result = Result.from(undefined)
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe(undefined)
-      })
-
-      test('creates Result.ok for 0', () => {
-        const result = Result.from(0)
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe(0)
-      })
-
-      test('creates Result.ok for empty string', () => {
-        const result = Result.from('')
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe('')
-      })
-
-      test('creates Result.ok for false', () => {
-        const result = Result.from(false)
-        expect(result.isOK()).toBe(true)
-        expect(result.value).toBe(false)
-      })
-
-      test('creates Result.error for Error instances', () => {
-        const error = new Error('test error')
-        const result = Result.from(error)
-        expect(result.isError()).toBe(true)
-        expect(() => result.value).toThrow('test error')
-      })
-
-      test('creates Result.error for custom error types', () => {
-        class CustomError extends Error {
-          constructor(message: string) {
-            super(message)
-            this.name = 'CustomError'
-          }
-        }
-        const error = new CustomError('custom error')
-        const result = Result.from(error)
-        expect(result.isError()).toBe(true)
-        expect(() => result.value).toThrow('custom error')
+        expect(result.ok).toBe(false)
+        expect(result.error).toBe(error)
       })
     })
 
     describe('Result.is', () => {
       test('returns true for Result instances', () => {
-        const result = Result.ok('test')
-        expect(Result.is(result)).toBe(true)
+        expect(Result.is(Result.ok('test'))).toBe(true)
       })
 
       test('returns true for error Result instances', () => {
-        const result = Result.error(new Error('test'))
-        expect(Result.is(result)).toBe(true)
+        expect(Result.is(Result.error(new Error('test')))).toBe(true)
       })
 
       test('returns false for non-Result values', () => {
@@ -181,573 +76,316 @@ describe('Result', () => {
         expect(Result.is({})).toBe(false)
         expect(Result.is([])).toBe(false)
         expect(Result.is(new Error('test'))).toBe(false)
+        expect(Result.is({ ok: true, value: 1 })).toBe(false)
+      })
+    })
+
+    describe('Result.attempt', () => {
+      test('returns the value', () => {
+        const result = Result.attempt(
+          () => 1,
+          () => 'failed',
+        )
+        expect(result).toEqual(Result.ok(1))
+      })
+
+      test('returns the matched error', () => {
+        const thrown = new CustomError('boom')
+        const result = Result.attempt(
+          () => {
+            throw thrown
+          },
+          (cause) => (cause instanceof CustomError ? cause : undefined),
+        )
+        expect(failureOf(result)).toBe(thrown)
+      })
+
+      test('returns a matched failure that is falsy', () => {
+        const result = Result.attempt(
+          () => {
+            throw new Error('boom')
+          },
+          () => null,
+        )
+        expect(failureOf(result)).toBeNull()
+      })
+
+      test('throws the identical object when it is not matched', () => {
+        const thrown = { reason: 'not an error' }
+        let caught: unknown
+        try {
+          Result.attempt(
+            () => {
+              throw thrown
+            },
+            () => undefined,
+          )
+        } catch (error) {
+          caught = error
+        }
+        expect(caught).toBe(thrown)
+      })
+
+      test.each([
+        ['resolves', async () => 'bad'],
+        ['rejects', () => Promise.reject(new Error('match failed'))],
+      ])('throws a TypeError when match returns a promise that %s', (_name, match) => {
+        const cause = new RangeError('unexpected')
+        let caught: unknown
+        try {
+          Result.attempt(
+            () => {
+              throw cause
+            },
+            // @ts-expect-error match must be synchronous
+            match,
+          )
+        } catch (error) {
+          caught = error
+        }
+        expect(caught).toBeInstanceOf(TypeError)
+        expect(caught).toMatchObject({ message: 'Expected match to be synchronous', cause })
       })
     })
   })
 
   describe('instance methods', () => {
-    describe('isOK', () => {
-      test('returns true for Result.ok', () => {
-        const result = Result.ok('test')
-        expect(result.isOK()).toBe(true)
+    describe('ok', () => {
+      test('acts as type guard for a value', () => {
+        const result = okOf('test')
+        expect(result.ok ? result.value : undefined).toBe('test')
       })
 
-      test('returns false for Result.error', () => {
-        const result = Result.error(new Error('test'))
-        expect(result.isOK()).toBe(false)
-      })
-
-      test('acts as type guard', () => {
-        const result: Result<string, Error> = Result.ok('test')
-        if (result.isOK()) {
-          expect(result.value).toBe('test')
-        }
+      test('acts as type guard for an error', () => {
+        const result = goneOf<string>()
+        expect(result.ok ? undefined : result.error).toBe('gone')
       })
     })
 
-    describe('isError', () => {
-      test('returns false for Result.ok', () => {
-        const result = Result.ok('test')
-        expect(result.isError()).toBe(false)
-      })
-
-      test('returns true for Result.error', () => {
-        const result = Result.error(new Error('test'))
-        expect(result.isError()).toBe(true)
-      })
-
-      test('acts as type guard', () => {
-        const result: Result<string, Error> = Result.error(new Error('test'))
-        if (result.isError()) {
-          expect(() => result.value).toThrow('test')
-        }
-      })
-    })
-
-    describe('error', () => {
-      test('returns null for Result.ok', () => {
-        const result = Result.ok('test')
-        expect(result.error).toBe(null)
-      })
-
-      test('returns error for Result.error', () => {
-        const error = new Error('test error')
-        const result = Result.error(error)
-        expect(result.error).toBe(error)
-      })
-
-      test('returns custom error type for Result.error', () => {
-        class CustomError extends Error {
-          constructor(message: string) {
-            super(message)
-            this.name = 'CustomError'
-          }
-        }
-        const error = new CustomError('custom error')
-        const result = Result.error(error)
-        expect(result.error).toBe(error)
-        expect(result.error?.name).toBe('CustomError')
-      })
-    })
-
-    describe('optional', () => {
-      test('returns Option.some for Result.ok', () => {
-        const result = Result.ok('test')
-        const option = result.optional
-        expect(option.isSome()).toBe(true)
-        expect(option.orNull).toBe('test')
-      })
+    describe('toOption', () => {
+      test.each(['test', null, undefined, { id: 1, nested: { value: 'test' } }])(
+        'returns Option.some for a value: %s',
+        (value) => {
+          const option = Result.ok(value).toOption()
+          expect(option.isSome()).toBe(true)
+          expect(option.orNull).toBe(value)
+        },
+      )
 
       test('returns Option.none for Result.error', () => {
-        const result = Result.error(new Error('test'))
-        const option = result.optional
-        expect(option.isNone()).toBe(true)
-      })
-
-      test('returns Option.some for Result.ok with null', () => {
-        const result = Result.ok(null)
-        const option = result.optional
-        expect(option.isSome()).toBe(true)
-        expect(option.orNull).toBe(null)
-      })
-
-      test('returns Option.some for Result.ok with undefined', () => {
-        const result = Result.ok(undefined)
-        const option = result.optional
-        expect(option.isSome()).toBe(true)
-        expect(option.orNull).toBe(undefined)
-      })
-    })
-
-    describe('orNull', () => {
-      test('returns value for Result.ok', () => {
-        const result = Result.ok('test')
-        expect(result.orNull).toBe('test')
-      })
-
-      test('returns null for Result.error', () => {
-        const result = Result.error(new Error('test'))
-        expect(result.orNull).toBe(null)
-      })
-
-      test('returns null value for Result.ok with null', () => {
-        const result = Result.ok(null)
-        expect(result.orNull).toBe(null)
-      })
-
-      test('returns undefined for Result.ok with undefined', () => {
-        const result = Result.ok(undefined)
-        expect(result.orNull).toBe(undefined)
+        expect(Result.error('gone').toOption().isNone()).toBe(true)
       })
     })
 
     describe('or', () => {
       test('returns value for Result.ok', () => {
-        const result = Result.ok('test')
-        expect(result.or('default')).toBe('test')
+        expect(okOf('test').or('default')).toBe('test')
+        expect(okOf('test').or(null)).toBe('test')
+        expect(okOf(undefined).or(null)).toBe(undefined)
       })
 
       test('returns default value for Result.error', () => {
-        const result = Result.error(new Error('test'))
-        expect(result.or('default')).toBe('default')
+        expect(goneOf<string>().or('default')).toBe('default')
+        expect(goneOf<string>().or(null)).toBe(null)
       })
 
       test('returns complex default value for Result.error', () => {
-        const result = Result.error(new Error('test'))
         const defaultObj = { id: 1, name: 'default' }
-        expect(result.or(defaultObj)).toBe(defaultObj)
+        expect(Result.error('gone').or(defaultObj)).toBe(defaultObj)
       })
     })
 
-    describe('value', () => {
+    describe('orThrow', () => {
       test('returns value for Result.ok', () => {
-        const result = Result.ok('test')
-        expect(result.value).toBe('test')
-      })
-
-      test('throws error for Result.error', () => {
-        const error = new Error('test error')
-        const result = Result.error(error)
-        expect(() => result.value).toThrow('test error')
+        expect(Result.ok('test').orThrow()).toBe('test')
       })
 
       test('throws the exact error instance for Result.error', () => {
-        const error = new Error('test error')
-        const result = Result.error(error)
-        expect(() => result.value).toThrow(error)
+        const error = new CustomError('test error')
+        let caught: unknown
+        try {
+          Result.error(error).orThrow()
+        } catch (thrown) {
+          caught = thrown
+        }
+        expect(caught).toBe(error)
       })
     })
 
     describe('map', () => {
       test('applies function to value for Result.ok', () => {
-        const result = Result.ok('test')
-        const mapped = result.map((value) => value.toUpperCase())
-        expect(mapped.isOK()).toBe(true)
-        expect(mapped.value).toBe('TEST')
+        expect(okOf('test').map((value) => value.toUpperCase())).toEqual(Result.ok('TEST'))
       })
 
-      test('returns Result.error for Result.error', () => {
-        const result = Result.error(new Error('test'))
-        // @ts-expect-error - value is never
-        const mapped = result.map((value) => value.toUpperCase())
-        expect(mapped.isError()).toBe(true)
-        expect(() => mapped.value).toThrow('test')
+      test('returns the same object for Result.error', () => {
+        const result = goneOf<string>()
+        expect(result.map((value) => value.toUpperCase())).toBe(result)
       })
 
-      test('handles function returning Result.ok', () => {
-        const result = Result.ok('test')
-        const mapped = result.map((value) => Result.ok(value.toUpperCase()))
-        expect(mapped.isOK()).toBe(true)
-        expect(mapped.value).toBe('TEST')
+      test('keeps a returned Result as the value', () => {
+        const mapped = Result.ok(1).map(() => Result.error('x'))
+        expect(mapped.ok).toBe(true)
+        expect(mapped.orThrow()).toEqual(Result.error('x'))
       })
 
-      test('handles function returning Result.error', () => {
-        const result = Result.ok('test')
-        const mapped = result.map(() => Result.error(new Error('mapped error')))
-        expect(mapped.isError()).toBe(true)
-        expect(() => mapped.value).toThrow('mapped error')
-      })
-
-      test('handles function throwing error', () => {
-        const result = Result.ok('test')
-        const mapped = result.map(() => {
-          throw new Error('thrown error')
-        })
-        expect(mapped.isError()).toBe(true)
-        expect(() => mapped.value).toThrow('thrown error')
+      test('keeps a returned Error as the value', () => {
+        const value = new Error('carried')
+        expect(
+          Result.ok(1)
+            .map(() => value)
+            .orThrow(),
+        ).toBe(value)
       })
 
       test('handles complex transformation', () => {
-        const result = Result.ok({ id: 1, name: 'test' })
-        const mapped = result.map((obj) => ({ ...obj, name: obj.name.toUpperCase() }))
-        expect(mapped.isOK()).toBe(true)
-        expect(mapped.value).toEqual({ id: 1, name: 'TEST' })
+        const mapped = Result.ok({ id: 1, name: 'test' }).map((obj) => ({
+          ...obj,
+          name: obj.name.toUpperCase(),
+        }))
+        expect(mapped).toEqual(Result.ok({ id: 1, name: 'TEST' }))
+      })
+    })
+
+    describe('andThen', () => {
+      test('continues with a returned Result.ok', () => {
+        expect(okOf('test').andThen((value) => Result.ok(value.length))).toEqual(Result.ok(4))
       })
 
-      test('preserves error type when mapping error result', () => {
-        class CustomError extends Error {
-          constructor(message: string) {
-            super(message)
-            this.name = 'CustomError'
-          }
-        }
-        const result = Result.error(new CustomError('custom error'))
-        // @ts-expect-error - value is never
-        const mapped = result.map((value) => value.toUpperCase())
-        expect(mapped.isError()).toBe(true)
-        expect(() => mapped.value).toThrow('custom error')
-        expect(() => mapped.value).toThrow(CustomError)
+      test('continues with a returned Result.error', () => {
+        const failure = Result.error('denied')
+        expect(okOf('test').andThen(() => failure)).toBe(failure)
+      })
+
+      test('returns the same object for Result.error', () => {
+        const result = goneOf<string>()
+        expect(result.andThen((value) => Result.ok(value.length))).toBe(result)
       })
     })
 
     describe('mapError', () => {
-      test('returns same Result for Result.ok', () => {
-        const result = Result.ok('test')
-        const mapped = result.mapError(() => new Error('transformed error'))
-        expect(mapped.isOK()).toBe(true)
-        expect(mapped.value).toBe('test')
+      test('returns the same object for Result.ok', () => {
+        const result = okOf('test')
+        expect(result.mapError(() => 'other')).toBe(result)
       })
 
       test('transforms error for Result.error', () => {
-        const originalError = new Error('original error')
-        const result = Result.error(originalError)
-        const mapped = result.mapError((error) => new Error(`transformed: ${error.message}`))
-        expect(mapped.isError()).toBe(true)
-        expect(() => mapped.value).toThrow('transformed: original error')
-      })
-
-      test('handles function returning Result.ok', () => {
-        const result = Result.error<string>(new Error('test error'))
-        const mapped = result.mapError(() => Result.ok('recovered value'))
-        expect(mapped.isOK()).toBe(true)
-        expect(mapped.value).toBe('recovered value')
-      })
-
-      test('handles function returning Result.error', () => {
-        const result = Result.error(new Error('original error'))
-        const mapped = result.mapError(() => Result.error(new Error('new error')))
-        expect(mapped.isError()).toBe(true)
-        expect(() => mapped.value).toThrow('new error')
-      })
-
-      test('handles function throwing error', () => {
-        const result = Result.error(new Error('original error'))
-        const mapped = result.mapError(() => {
-          throw new Error('thrown error')
-        })
-        expect(mapped.isError()).toBe(true)
-        expect(() => mapped.value).toThrow('thrown error')
-      })
-
-      test('transforms custom error types', () => {
-        class CustomError extends Error {
-          constructor(message: string) {
-            super(message)
-            this.name = 'CustomError'
-          }
-        }
-        class TransformedError extends Error {
-          constructor(message: string) {
-            super(message)
-            this.name = 'TransformedError'
-          }
-        }
-        const result = Result.error(new CustomError('custom error'))
-        const mapped = result.mapError(
-          (error) => new TransformedError(`transformed: ${error.message}`),
+        const mapped = Result.error(new CustomError('original')).mapError(
+          (error) => new TypeError(`transformed: ${error.message}`),
         )
-        expect(mapped.isError()).toBe(true)
-        expect(() => mapped.value).toThrow('transformed: custom error')
-        expect(() => mapped.value).toThrow(TransformedError)
+        const error = failureOf(mapped)
+        expect(error).toBeInstanceOf(TypeError)
+        expect(error.message).toBe('transformed: original')
       })
 
-      test('preserves value type when mapping error result', () => {
-        const result = Result.error(new Error('test'))
-        const mapped = result.mapError(() => new Error('transformed'))
-        expect(mapped.isError()).toBe(true)
-        expect(() => mapped.value).toThrow('transformed')
+      test('keeps a returned Result as the error', () => {
+        const mapped = goneOf<string>().mapError(() => Result.ok('not recovered'))
+        expect(failureOf(mapped)).toEqual(Result.ok('not recovered'))
+      })
+    })
+
+    describe('recover', () => {
+      test('replaces a failure with a value, using the error', () => {
+        const recovered = goneOf<string>().recover((error) => Result.ok(`was ${error}`))
+        expect(recovered).toEqual(Result.ok('was gone'))
+      })
+
+      test('replaces a failure with another one', () => {
+        expect(goneOf<string>().recover(() => Result.error('denied'))).toEqual(
+          Result.error('denied'),
+        )
+      })
+
+      test('returns the same object for Result.ok', () => {
+        const result = okOf('test')
+        expect(result.recover(() => Result.ok('fallback'))).toBe(result)
+      })
+    })
+
+    describe('a throw in a callback goes through unchanged', () => {
+      const thrown = { reason: 'not an error' }
+      const fail = (): never => {
+        throw thrown
+      }
+
+      test.each([
+        ['map', () => okOf(1).map(fail)],
+        ['andThen', () => okOf(1).andThen(fail)],
+        ['mapError', () => goneOf<number>().mapError(fail)],
+        ['recover', () => goneOf<number>().recover(fail)],
+      ])('%s', (_name, run) => {
+        let caught: unknown
+        try {
+          run()
+        } catch (error) {
+          caught = error
+        }
+        expect(caught).toBe(thrown)
       })
     })
   })
 
   describe('edge cases and integration', () => {
     test('chaining map operations', () => {
-      const result = Result.ok<string>('hello world')
-      const mapped = result
+      const mapped = okOf('hello world')
         .map((str) => str.split(' '))
         .map((words) => words.join('-'))
         .map((str) => str.toUpperCase())
-
-      expect(mapped.isOK()).toBe(true)
-      expect(mapped.value).toBe('HELLO-WORLD')
+      expect(mapped).toEqual(Result.ok('HELLO-WORLD'))
     })
 
     test('chaining with Result.error in middle', () => {
-      const result = Result.ok('hello world')
-      const mapped = result
+      const mapped = okOf('hello world')
         .map((str) => str.split(' '))
-        .map(() => Result.error(new Error('middle error')))
-        // @ts-expect-error - value is never
-        .map((words) => words.join('-'))
-
-      expect(mapped.isError()).toBe(true)
-      expect(() => mapped.value).toThrow('middle error')
-    })
-
-    test('chaining with thrown error in middle', () => {
-      const result = Result.ok('hello world')
-      const mapped = result
-        .map((str) => str.split(' '))
-        .map(() => {
-          throw new Error('thrown middle error')
+        .andThen((words): Result<Array<string>, 'middle'> => {
+          return words.length > 1 ? Result.error('middle') : Result.ok(words)
         })
-        // @ts-expect-error - value is never
         .map((words) => words.join('-'))
-
-      expect(mapped.isError()).toBe(true)
-      expect(() => mapped.value).toThrow('thrown middle error')
+      expect(mapped).toEqual(Result.error('middle'))
     })
 
-    test('map with different return types', () => {
-      const result = Result.ok('123')
-      const mapped = result.map((str) => Number.parseInt(str, 10))
-      expect(mapped.isOK()).toBe(true)
-      expect(mapped.value).toBe(123)
-    })
-
-    test('map with async-like operations', () => {
-      const result = Result.ok({ id: 1, data: 'test' })
-      const mapped = result.map((obj) => ({ ...obj, processed: true }))
-      expect(mapped.isOK()).toBe(true)
-      expect(mapped.value).toEqual({ id: 1, data: 'test', processed: true })
+    test('a result is sent as plain data', () => {
+      const value = { ok: true, value: { id: 1 } }
+      const failure = { ok: false, error: 'gone' }
+      expect(structuredClone(Result.ok({ id: 1 }))).toStrictEqual(value)
+      expect(structuredClone(Result.error('gone'))).toStrictEqual(failure)
+      expect(JSON.parse(JSON.stringify(Result.ok({ id: 1 })))).toStrictEqual(value)
+      expect(JSON.parse(JSON.stringify(Result.error('gone')))).toStrictEqual(failure)
     })
 
     test('Result.ok with falsy values', () => {
-      expect(Result.ok(0).isOK()).toBe(true)
-      expect(Result.ok('').isOK()).toBe(true)
-      expect(Result.ok(false).isOK()).toBe(true)
-      expect(Result.ok(Number.NaN).isOK()).toBe(true)
-    })
-
-    test('Result.from with falsy values', () => {
-      expect(Result.from(0).isOK()).toBe(true)
-      expect(Result.from('').isOK()).toBe(true)
-      expect(Result.from(false).isOK()).toBe(true)
-      expect(Result.from(Number.NaN).isOK()).toBe(true)
-    })
-
-    test('optional property with complex objects', () => {
-      const complexObj = { id: 1, nested: { value: 'test' } }
-      const result = Result.ok(complexObj)
-      const option = result.optional
-      expect(option.isSome()).toBe(true)
-      expect(option.orNull).toBe(complexObj)
-    })
-
-    test('error propagation through map chain', () => {
-      const result = Result.error(new Error('initial error'))
-      const mapped = result
-        // @ts-expect-error - value is never
-        .map((value) => value.toUpperCase())
-        .map((value) => value.split(''))
-        .map((chars) => chars.join('-'))
-
-      expect(mapped.isError()).toBe(true)
-      expect(() => mapped.value).toThrow('initial error')
-    })
-
-    test('type safety with generic constraints', () => {
-      const result: Result<string, Error> = Result.ok('test')
-      if (result.isOK()) {
-        const value: string = result.value
-        expect(value).toBe('test')
+      for (const value of [0, '', false, Number.NaN]) {
+        expect(Result.ok(value).ok).toBe(true)
       }
     })
 
-    test('mapError chaining', () => {
-      const result = Result.error(new Error('original error'))
+    test('error propagation through map chain', () => {
+      const result = goneOf<string>()
       const mapped = result
+        .map((value) => value.toUpperCase())
+        .map((value) => value.split(''))
+        .map((chars) => chars.join('-'))
+      expect(mapped).toBe(result)
+    })
+
+    test('mapError chaining', () => {
+      const mapped = Result.error(new Error('original error'))
         .mapError((error) => new Error(`level1: ${error.message}`))
         .mapError((error) => new Error(`level2: ${error.message}`))
         .mapError((error) => new Error(`level3: ${error.message}`))
-
-      expect(mapped.isError()).toBe(true)
-      expect(() => mapped.value).toThrow('level3: level2: level1: original error')
+      expect(() => mapped.orThrow()).toThrow('level3: level2: level1: original error')
     })
 
-    test('mapError with recovery', () => {
-      const result = Result.error(new Error('database error'))
-      const mapped = result.mapError((error) => {
-        if (error.message.includes('database')) {
-          return Result.ok('fallback value')
-        }
-        return error
-      })
-
-      expect(mapped.isOK()).toBe(true)
-      expect(mapped.value).toBe('fallback value')
+    test('recover from some errors only', () => {
+      function recoverDatabase(error: Error): Result<string, Error> {
+        return error.message.includes('database')
+          ? Result.ok('fallback value')
+          : Result.error(error)
+      }
+      const other = new Error('network error')
+      expect(Result.error(new Error('database error')).recover(recoverDatabase)).toEqual(
+        Result.ok('fallback value'),
+      )
+      expect(failureOf(Result.error(other).recover(recoverDatabase))).toBe(other)
     })
-
-    test('mapError preserves original error when function throws', () => {
-      const originalError = new Error('original error')
-      const result = Result.error(originalError)
-      const mapped = result.mapError(() => {
-        throw new Error('mapping failed')
-      })
-      expect(mapped.isError()).toBe(true)
-      expect(() => mapped.value).toThrow('mapping failed')
-    })
-
-    test('orNull and or methods work together', () => {
-      const okResult = Result.ok('success')
-      const errorResult = Result.error(new Error('failure'))
-
-      expect(okResult.orNull).toBe('success')
-      expect(okResult.or('default')).toBe('success')
-      expect(errorResult.orNull).toBe(null)
-      expect(errorResult.or('default')).toBe('default')
-    })
-
-    test('error getter provides access to error without throwing', () => {
-      const error = new Error('test error')
-      const result = Result.error(error)
-
-      expect(result.error).toBe(error)
-      expect(() => result.value).toThrow('test error')
-    })
-
-    test('toError static method handles various input types', () => {
-      const errorResult = Result.toError(new Error('explicit error'))
-      const stringResult = Result.toError('string error')
-      const nullResult = Result.toError(null)
-      const customResult = Result.toError('custom', () => new Error('custom error'))
-
-      expect(errorResult.isError()).toBe(true)
-      expect(() => errorResult.value).toThrow('explicit error')
-
-      expect(stringResult.isError()).toBe(true)
-      expect(() => stringResult.value).toThrow('Unknown error')
-
-      expect(nullResult.isError()).toBe(true)
-      expect(() => nullResult.value).toThrow('Unknown error')
-
-      expect(customResult.isError()).toBe(true)
-      expect(() => customResult.value).toThrow('custom error')
-    })
-  })
-})
-
-describe('Result narrowing', () => {
-  test('the false branch of isOK() is ErrorResult, with a non-nullable error', () => {
-    const result = Result.from<number, TypeError>(new TypeError('boom'))
-    if (result.isOK()) {
-      throw new Error('expected an error result')
-    }
-    const error: TypeError = result.error
-    expect(error.message).toBe('boom')
-    const errored: ErrorResult<number, TypeError> = result
-    expect(errored.isError()).toBe(true)
-  })
-
-  test('the true branch of isOK() is OKResult, with a null error', () => {
-    const result = Result.from<number, TypeError>(1)
-    if (result.isError()) {
-      throw new Error('expected an OK result')
-    }
-    const ok: OKResult<number, TypeError> = result
-    const value: number = ok.value
-    const error: null = ok.error
-    expect(value).toBe(1)
-    expect(error).toBeNull()
-  })
-
-  test('accessing value on an ErrorResult throws the error', () => {
-    const error = new TypeError('boom')
-    const result = Result.error<number, TypeError>(error)
-    expect(() => result.value).toThrow(error)
-  })
-})
-
-describe('Result throw normalization', () => {
-  test('a non-Error thrown in map becomes a normalized Error', () => {
-    const result = Result.ok<number>(1).map(() => {
-      throw 'oops'
-    })
-    expect(result.isError()).toBe(true)
-    expect(result.error).toBeInstanceOf(Error)
-    expect(result.error?.cause).toBe('oops')
-  })
-
-  test('a non-Error thrown in mapError stays an error and does not become OK', () => {
-    const result = Result.error<number>(new Error('first')).mapError(() => {
-      throw 'oops'
-    })
-    expect(result.isOK()).toBe(false)
-    expect(result.isError()).toBe(true)
-    expect(result.error).toBeInstanceOf(Error)
-    expect(result.error?.cause).toBe('oops')
-  })
-
-  test('an Error thrown in map is preserved as-is', () => {
-    const thrown = new TypeError('boom')
-    const result = Result.ok<number>(1).map(() => {
-      throw thrown
-    })
-    expect(result.error).toBe(thrown)
-  })
-
-  test('map returning a bare Error keeps it as an OK value', () => {
-    const value = new Error('carried')
-    const result = Result.ok<number>(1).map(() => value)
-    expect(result.isOK()).toBe(true)
-    expect(result.value).toBe(value)
-  })
-
-  test('mapError returning a bare Error replaces the error', () => {
-    const replacement = new TypeError('replaced')
-    const result = Result.error<number>(new Error('first')).mapError(() => replacement)
-    expect(result.isError()).toBe(true)
-    expect(result.error).toBe(replacement)
-  })
-
-  test('mapError recovers when the callback returns Result.ok', () => {
-    const result = Result.error<number>(new Error('first')).mapError(() => Result.ok<number>(2))
-    expect(result.isOK()).toBe(true)
-    expect(result.value).toBe(2)
-  })
-})
-
-describe('Result.toError factory', () => {
-  class DomainError extends Error {}
-
-  test('the factory runs for an Error cause and receives it', () => {
-    const cause = new TypeError('underlying')
-    const result = Result.toError<number, DomainError>(
-      cause,
-      (received) => new DomainError('wrapped', { cause: received }),
-    )
-    expect(result.error).toBeInstanceOf(DomainError)
-    expect(result.error.cause).toBe(cause)
-  })
-
-  test('the factory runs for a non-Error cause and receives it', () => {
-    const result = Result.toError<number, DomainError>(
-      'oops',
-      (received) => new DomainError('wrapped', { cause: received }),
-    )
-    expect(result.error).toBeInstanceOf(DomainError)
-    expect(result.error.cause).toBe('oops')
-  })
-
-  test('without a factory, an Error cause passes through', () => {
-    const cause = new TypeError('underlying')
-    expect(Result.toError(cause).error).toBe(cause)
-  })
-
-  test('without a factory, a non-Error cause is wrapped', () => {
-    const result = Result.toError('oops')
-    expect(result.error).toBeInstanceOf(Error)
-    expect(result.error.message).toBe('Unknown error')
-    expect(result.error.cause).toBe('oops')
   })
 })

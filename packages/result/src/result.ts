@@ -1,137 +1,79 @@
-import { Option } from './option.js'
+import type {
+  AbortInterruption,
+  CancelInterruption,
+  DisposeInterruption,
+  Interruption,
+  TimeoutInterruption,
+} from '@sozai/async'
 
-abstract class ResultBase<V, E extends Error> {
-  #optional?: Option<V>
+import {
+  ErrorResult as ErrorResultClass,
+  matchError,
+  OKResult as OKResultClass,
+  ResultMethods,
+} from './result-classes.js'
 
-  abstract isOK(): this is OKResult<V, E>
-  abstract isError(): this is ErrorResult<V, E>
-  abstract get error(): E | null
-  abstract get value(): V
+export type Synchronous<T> = T extends PromiseLike<unknown> ? never : T
 
-  get optional(): Option<V> {
-    if (this.#optional == null) {
-      this.#optional = this.isOK() ? Option.some(this.value) : Option.none<V>()
-    }
-    return this.#optional
-  }
+export type SynchronousValue =
+  | string
+  | number
+  | bigint
+  | boolean
+  | symbol
+  | null
+  | undefined
+  // biome-ignore lint/suspicious/noConfusingVoidType: a function that returns nothing has this return type
+  | void
+  | (object & { then?: never })
 
-  get orNull(): V | null {
-    return this.isOK() ? this.value : null
-  }
+type AnyInterruption =
+  Interruption | AbortInterruption | CancelInterruption | DisposeInterruption | TimeoutInterruption
 
-  or(defaultValue: V): V {
-    return this.isOK() ? this.value : defaultValue
-  }
+export type Uninterrupted<E> = [Extract<AnyInterruption, E> | Extract<E, Interruption>] extends [
+  never,
+]
+  ? unknown
+  : never
 
-  map<OutV, OutE extends Error = Error>(
-    fn: (value: V) => OutV | Result<OutV, OutE>,
-  ): Result<OutV, E | OutE> {
-    if (this.isError()) {
-      return this as unknown as ErrorResult<OutV, E>
-    }
-
-    try {
-      const result = fn(this.value)
-      return Result.is<OutV, OutE>(result) ? result : Result.ok<OutV, OutE>(result)
-    } catch (cause) {
-      return Result.toError<OutV, OutE>(cause)
-    }
-  }
-
-  mapError<OutE extends Error = Error>(
-    fn: (error: E) => OutE | Result<V, OutE>,
-  ): Result<V, E | OutE> {
-    if (this.isOK()) {
-      return this as unknown as OKResult<V, E>
-    }
-
-    try {
-      const result = fn(this.error as E)
-      return Result.is<V, OutE>(result) ? result : Result.error<V, OutE>(result)
-    } catch (cause) {
-      return Result.toError<V, OutE>(cause)
-    }
-  }
+type OKResultConstructor = {
+  new <V>(value: V): OKResult<V>
+  readonly prototype: OKResult<unknown>
 }
 
-export class OKResult<V, E extends Error = Error> extends ResultBase<V, E> {
-  #value: V
+export type OKResult<V> = OKResultClass<V>
 
-  constructor(value: V) {
-    super()
-    this.#value = value
-  }
+export const OKResult: OKResultConstructor = OKResultClass
 
-  isOK(): this is OKResult<V, E> {
-    return true
-  }
-
-  isError(): this is ErrorResult<V, E> {
-    return false
-  }
-
-  get error(): null {
-    return null
-  }
-
-  get value(): V {
-    return this.#value
-  }
+type ErrorResultConstructor = {
+  new <E>(error: E): ErrorResult<E>
+  readonly prototype: ErrorResult<unknown>
 }
 
-export class ErrorResult<V, E extends Error = Error> extends ResultBase<V, E> {
-  #error: E
+export type ErrorResult<E> = ErrorResultClass<E>
 
-  constructor(error: E) {
-    super()
-    this.#error = error
-  }
+export const ErrorResult: ErrorResultConstructor = ErrorResultClass
 
-  isOK(): this is OKResult<V, E> {
-    return false
-  }
-
-  isError(): this is ErrorResult<V, E> {
-    return true
-  }
-
-  get error(): E {
-    return this.#error
-  }
-
-  get value(): never {
-    throw this.#error
-  }
-}
-
-export type Result<V, E extends Error = Error> = OKResult<V, E> | ErrorResult<V, E>
+export type Result<V, E> = OKResult<V> | ErrorResult<E>
 
 export const Result = {
-  ok<V, E extends Error = Error>(value: V): OKResult<V, E> {
-    return new OKResult<V, E>(value)
+  ok<V>(value: V): OKResult<V> {
+    return new OKResult(value)
   },
-  error<V, E extends Error = Error>(error: E): ErrorResult<V, E> {
-    return new ErrorResult<V, E>(error)
+  error<const E>(error: E): ErrorResult<E> {
+    return new ErrorResult(error)
   },
-  is<V, E extends Error = Error>(value: unknown): value is Result<V, E> {
-    return value instanceof ResultBase
+  is(value: unknown): value is Result<unknown, unknown> {
+    return value instanceof ResultMethods
   },
-  from<V, E extends Error = Error>(value: unknown): Result<V, E> {
-    return Result.is<V, E>(value)
-      ? value
-      : value instanceof Error
-        ? Result.error<V, E>(value as E)
-        : Result.ok<V, E>(value as V)
-  },
-  toError<V, E extends Error = Error>(
-    cause: unknown,
-    createError?: (cause: unknown) => E,
-  ): ErrorResult<V, E> {
-    const error = createError
-      ? createError(cause)
-      : cause instanceof Error
-        ? cause
-        : new Error('Unknown error', { cause })
-    return Result.error<V, E>(error as E)
+  attempt<V, const E, OwnV = SynchronousValue, OwnE = SynchronousValue>(
+    fn: () => V & Synchronous<V> & Synchronous<OwnV>,
+    match: (cause: unknown) => (E & Synchronous<E> & Synchronous<OwnE>) | undefined,
+  ): Result<V, Exclude<E, undefined>> {
+    try {
+      return Result.ok<V>(fn())
+    } catch (cause) {
+      return matchError(cause, match)
+    }
   },
 }

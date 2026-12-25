@@ -14,7 +14,7 @@ environment-agnostic packages that everything else depends on downward. One exce
 
 - **Dataflow** - streaming, async, events, generators, stateful flow. Web Streams creation and
   transformation, deferred promises and disposers, typed event emitters, typed state machines,
-  async-generator workflows, persistent JSON flow graphs, emitter and stream adapters, chainable cancellable execution. → `/sozai:dataflow`
+  async-generator workflows, persistent JSON flow graphs, emitter and stream adapters, lazy cancellable execution with typed retries. → `/sozai:dataflow`
 - **Validation** - JSON Schema with compile-time type generation (`FromSchema`), message encoding
   and decoding, plus canonical JSON and hardened parsing. → `/sozai:validation`
 - **Runtime** - environment-agnostic `fetch` and randomness via `createRuntime`, the Expo /
@@ -33,8 +33,8 @@ environment-agnostic packages that everything else depends on downward. One exce
 - **Checking thrown errors** - `@sozai/error` provides `hasCategory` across namespaces.
   A registry limits `hasCategory` and exact reason checks with `is` to its namespace.
   Peers can see the message and data of public errors.
-- **Making failure explicit instead of thrown** - `Result` from `@sozai/result`, produced by
-  `@sozai/execution` chains. `/sozai:primitives` + `/sozai:dataflow`.
+- **Declaring expected failures in the type** - `Result` and `AsyncResult` from `@sozai/result`.
+  `@sozai/execution` adds retries, timeouts and cancellation. `/sozai:primitives` + `/sozai:dataflow`.
 - **Instrumenting a request path** - `@sozai/otel` for the span, `@sozai/log` for the record,
   the bridge to correlate them. `/sozai:observability`.
 - **Writing library code portable across Node, browsers, and workers** - `@sozai/runtime`'s

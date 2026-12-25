@@ -35,7 +35,8 @@ fetch('/api', { signal: resource.signal }) // tie work to the disposer's signal
 
 Also provides `sleep` (optionally abortable), `raceSignal` (race a promise against an `AbortSignal`), `ScheduledTimeout`,
 and a structured `Interruption` hierarchy (`AbortInterruption`, `CancelInterruption`,
-`DisposeInterruption`, `TimeoutInterruption`) for distinguishing why an operation stopped.
+`DisposeInterruption`, `TimeoutInterruption`) for distinguishing why an operation stopped. Each of
+the four has its own literal `name` type.
 
 `MaybePromise<T>` (`T | PromiseLike<T>`) types inputs that an async function accepts either
 resolved or pending, so callers can pass a pending value without awaiting it first. Use it for

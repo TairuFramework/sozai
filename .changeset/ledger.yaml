@@ -237,6 +237,10 @@
   dir: packages/runtime-expo
   intents:
     - runtime-scheduler
+"@sozai/runtime-expo@0.3.3":
+  dir: packages/runtime-expo
+  intents:
+    - scheduler-jobs
 "@sozai/runtime@0.1.1":
   dir: packages/runtime
   intents:
@@ -245,10 +249,18 @@
   dir: packages/runtime
   intents:
     - runtime-scheduler
+"@sozai/runtime@0.1.3":
+  dir: packages/runtime
+  intents:
+    - scheduler-jobs
 "@sozai/scheduler@0.1.0":
   dir: packages/scheduler
   intents:
     - scheduler-package
+"@sozai/scheduler@0.1.1":
+  dir: packages/scheduler
+  intents:
+    - scheduler-jobs
 "@sozai/schema@0.1.10":
   dir: packages/schema
   intents:

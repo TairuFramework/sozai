@@ -19,6 +19,23 @@ export type SchedulerParams = {
   disposeTimeoutMs?: number | false
 }
 
+export type ConditionDefinition = {
+  initial?: boolean
+  start?: (set: (value: boolean) => void) => undefined | (() => void)
+}
+
+export type ConditionEvents = { changed: { name: string; value: boolean } }
+
+export type ConditionsSource = {
+  events: EventsSource<ConditionEvents>
+  get(name: string): boolean | undefined
+  hold(name: string): () => void
+}
+
+export type Conditions = { source: ConditionsSource; set(name: string, value: boolean): void }
+
+export type ConditionsParams = { logger?: Logger }
+
 export type ScheduledFn = (signal: AbortSignal) => MaybePromise<void>
 
 export type TaskOptions = { name?: string; keepAlive?: boolean; until?: PromiseLike<unknown> }

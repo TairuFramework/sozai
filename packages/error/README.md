@@ -50,6 +50,51 @@ isPublicError(error) // false
 The option must reach the constructor of `CodedError` itself. A class between must accept it and pass it on.
 The option cannot make an error public. Only the registry can.
 
+### Write a generic subclass
+
+A subclass with its own type parameters needs one more step.
+After `error instanceof HTTPRequestError`, TypeScript fills the parameters of a plain generic class with `any`, so `error.reason` is no longer checked.
+Export a constructor type with a `prototype` instead, as `CodedError` does:
+
+```ts
+// http-request-error-class.ts
+import { CodedError, type CodedErrorParams } from '@sozai/error'
+
+export class HTTPRequestErrorClass<Reason extends string = string> extends CodedError<Reason> {
+  #status: number | undefined
+
+  constructor(params: CodedErrorParams<Reason>, status?: number) {
+    super(params)
+    this.name = 'HTTPRequestError'
+    this.#status = status
+  }
+
+  get status(): number | undefined {
+    return this.#status
+  }
+}
+```
+
+```ts
+// http-request-error.ts
+import type { CodedErrorParams } from '@sozai/error'
+
+import { HTTPRequestErrorClass } from './http-request-error-class.js'
+
+type HTTPRequestErrorConstructor = {
+  new <Reason extends string = string>(
+    params: CodedErrorParams<Reason>,
+    status?: number,
+  ): HTTPRequestError<Reason>
+  readonly prototype: HTTPRequestError
+}
+
+export type HTTPRequestError<Reason extends string = string> = HTTPRequestErrorClass<Reason>
+export const HTTPRequestError: HTTPRequestErrorConstructor = HTTPRequestErrorClass
+```
+
+Export every type that the constructor names, so that other packages can emit declarations.
+
 ## Check errors
 
 - Use `hasCategory(error, 'unavailable')` across namespaces.

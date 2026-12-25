@@ -64,6 +64,7 @@ chained.or(null) // null
 - Use a literal reason, such as `'not-finite'`, for a local verdict.
 - Do not use a plain `Error` subclass next to another one. Subclasses with the same shape are one type for TypeScript, so it cannot check that each one is handled.
 - Do not add a `default` to a `switch` on the failure. It hides a failure that is added later. In a `void` function, TypeScript accepts a missing case even without a `default`.
+- If the result itself may be missing, compare with `false`: `check?.ok === false`. `!check?.ok` treats a missing result as a failure.
 
 ### Recognising thrown errors
 

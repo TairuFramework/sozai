@@ -43,6 +43,9 @@ This works only where the function must return a value. In a `void` function, Ty
 
 A failure passes through a function with another value type unchanged: `if (!port.ok) return port`.
 
+If the result itself may be missing, compare with `false`: `if (check?.ok === false)`.
+`!check?.ok` also compiles, but it treats a missing result as a failure.
+
 ## Failures
 
 A result holds expected failures. An unexpected error is thrown, and no method catches it.

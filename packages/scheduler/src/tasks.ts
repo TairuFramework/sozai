@@ -33,7 +33,7 @@ class TimedTask implements Task {
     this.#node = node
     this.#keepAlive = keepAlive
     this.#fn = fn
-    this.#entry = { name, kind, state: 'waiting', clear: () => this.clear() }
+    this.#entry = { name, kind, state: 'waiting', clear: () => this.#stop() }
   }
 
   get cancelled(): boolean {
@@ -50,6 +50,9 @@ class TimedTask implements Task {
   }
 
   arm(delayMs: number): void {
+    if (this.#node.closed) {
+      this.#stop()
+    }
     if (this.#cancelled) {
       return
     }
@@ -77,13 +80,17 @@ class TimedTask implements Task {
     if (this.#cancelled || this.#isFinished) {
       return
     }
-    this.#cancelled = true
-    this.clear()
+    this.#stop()
     this.#entry.close?.(new CancelInterruption({ message: 'Task cancelled' }))
   }
 
   [Symbol.dispose](): void {
     this.cancel()
+  }
+
+  #stop(): void {
+    this.#cancelled = true
+    this.clear()
   }
 
   #disarm(): void {
@@ -163,7 +170,7 @@ export function createAlarm(
   const task = new TimedTask({ node, kind: 'alarm', name, keepAlive, fn })
   return {
     get cancelled() {
-      return task.cancelled
+      return task.cancelled || node.closed
     },
     get isSet() {
       return task.dueAt !== undefined

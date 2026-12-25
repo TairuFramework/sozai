@@ -64,7 +64,9 @@ export type SchedulerEvents = {
   disposeTimedOut: { running: Array<PendingTask> }
 }
 
-export type Scheduler = {
+export type ScopeOptions = { disposeTimeoutMs?: number | false }
+
+export type Scheduler = AsyncDisposable & {
   name: string
   signal: AbortSignal
   events: EventsSource<SchedulerEvents>
@@ -73,5 +75,8 @@ export type Scheduler = {
   alarm(fn: ScheduledFn, options?: AlarmOptions): Alarm
   sleep(delayMs: number, options?: SleepOptions): Promise<void>
   deadline(delayMs: number, options?: DeadlineOptions): Deadline
+  scope(name: string, options?: ScopeOptions): Scheduler
+  attach(scheduler: Scheduler): () => void
   pending(): Array<PendingTask>
+  dispose(reason?: unknown): Promise<void>
 }

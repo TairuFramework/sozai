@@ -70,6 +70,9 @@ export async function createSleep(
 ): Promise<void> {
   const { name, keepAlive = true, signal } = options
   assertDelay(delayMs)
+  if (node.closed) {
+    throw node.disposeReason
+  }
   signal?.throwIfAborted()
   await new Promise<void>((resolve, reject) => {
     startWait({
@@ -92,6 +95,9 @@ export function createDeadline(
 ): Deadline {
   const { name, keepAlive = false, signal, message } = options
   assertDelay(delayMs)
+  if (node.closed) {
+    return { signal: AbortSignal.abort(node.disposeReason), cancel: () => {} }
+  }
   if (signal?.aborted) {
     return { signal: AbortSignal.abort(signal.reason), cancel: () => {} }
   }

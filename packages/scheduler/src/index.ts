@@ -11,6 +11,7 @@ export type {
   Scheduler,
   SchedulerEvents,
   SchedulerParams,
+  ScopeOptions,
   SleepOptions,
   Task,
   TaskKind,

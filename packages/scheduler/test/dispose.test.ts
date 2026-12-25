@@ -1,7 +1,10 @@
 import { DisposeInterruption } from '@sozai/async'
 import { expect, test, vi } from 'vitest'
 
-import { createScheduler, type Scheduler, type Task } from '../src/index.js'
+import { createScheduler, createTestClock, type Scheduler, type Task } from '../src/index.js'
+import { type Entry, SchedulerNode } from '../src/node.js'
+import { createAfter, createEvery } from '../src/tasks.js'
+import { createDeadline, createSleep } from '../src/waits.js'
 import {
   createRecordingClock,
   createSilentLogger,
@@ -482,4 +485,188 @@ test('await using disposes at the end of the block', async () => {
   }
   expect(signal.aborted).toBe(true)
   expect(scheduler.signal.aborted).toBe(false)
+})
+
+function setupFailingTimers() {
+  const clock = createTestClock()
+  const failure = new Error('timer failed')
+  const failing = { set: false, clear: false }
+  const cleared: Array<unknown> = []
+  const error = vi.fn()
+  const root = new SchedulerNode({
+    name: 'root',
+    logger: createSilentLogger({ error }),
+    monotonicNow: clock.monotonicNow,
+    timers: {
+      setTimeout: (fn, delayMs) => {
+        if (failing.set) throw failure
+        return clock.timers.setTimeout(fn, delayMs)
+      },
+      clearTimeout: (handle) => {
+        cleared.push(handle)
+        if (failing.clear) throw failure
+        clock.timers.clearTimeout(handle)
+      },
+    },
+  })
+  return { clock, failure, failing, cleared, error, root }
+}
+
+function startRun(node: SchedulerNode): PromiseWithResolvers<void> {
+  const gate = Promise.withResolvers<void>()
+  const entry: Entry = { name: 'run', kind: 'after', state: 'waiting', clear: () => {} }
+  void node.run(entry, () => gate.promise)
+  return gate
+}
+
+test('a timer that cannot be cleared does not stop the dispose', async () => {
+  const { clock, failure, failing, cleared, error, root } = setupFailingTimers()
+  const child = root.createScope('child')
+  const fn = vi.fn()
+  const reason = new Error('stopped')
+  createAfter(root, 10, fn)
+  createEvery(child, 10, fn)
+  const asleep = expect(createSleep(root, 10)).rejects.toBe(reason)
+  const deadline = createDeadline(child, 10)
+  failing.clear = true
+  const disposed = root.dispose(reason)
+  expect(new Set(cleared).size).toBe(4)
+  expect([root.signal.reason, child.signal.reason]).toEqual([reason, reason])
+  expect(deadline.signal.reason).toBe(reason)
+  await asleep
+  await expect(disposed).resolves.toBeUndefined()
+  expect(root.pending()).toEqual([])
+  expect(error).toHaveBeenCalledWith(expect.any(String), { error: failure })
+  await clock.advance(10)
+  expect(fn).not.toHaveBeenCalled()
+})
+
+test('a limit that cannot start counts as reached', async () => {
+  const { clock, failure, failing, error, root } = setupFailingTimers()
+  const unlimited = root.createScope('unlimited', { disposeTimeoutMs: false })
+  const limited = root.createScope('limited')
+  const gates = [startRun(unlimited), startRun(limited)]
+  const log: Array<string> = []
+  for (const node of [root, unlimited, limited]) {
+    node.events.on('disposeTimedOut', ({ running }) => {
+      log.push(`${node.name} timed out with ${running.length}`)
+    })
+  }
+  failing.set = true
+  for (const node of [root, unlimited, limited]) {
+    void node.dispose().then(() => log.push(`${node.name} disposed`))
+  }
+  await clock.advance(0)
+  expect(log).toEqual([
+    'root timed out with 2',
+    'limited timed out with 1',
+    'root disposed',
+    'limited disposed',
+  ])
+  expect(error).toHaveBeenCalledWith(expect.any(String), { error: failure })
+  expect(root.children.size).toBe(2)
+  for (const gate of gates) gate.resolve()
+  await clock.advance(0)
+  expect(log.slice(4)).toEqual(['unlimited disposed'])
+  expect(root.children.size).toBe(0)
+})
+
+test('a limit that cannot be cleared does not keep the dispose open', async () => {
+  const { clock, failure, failing, error, root } = setupFailingTimers()
+  const child = root.createScope('child')
+  const gate = startRun(child)
+  const disposed = vi.fn()
+  void child.dispose().then(disposed)
+  failing.clear = true
+  gate.resolve()
+  await clock.advance(0)
+  expect(disposed).toHaveBeenCalledOnce()
+  expect(root.children.size).toBe(0)
+  expect(error).toHaveBeenCalledWith(expect.any(String), { error: failure })
+})
+
+test('a cancelled callback that rejects with the dispose reason has not failed', async () => {
+  const { clock, scheduler, failures } = setup()
+  const failure = new Error('failed')
+  const sleeping = scheduler.after(1, () => scheduler.sleep(100))
+  const failing = scheduler.after(1, () => {
+    return scheduler.sleep(100).catch(() => {
+      throw failure
+    })
+  })
+  await clock.advance(1)
+  sleeping.cancel()
+  failing.cancel()
+  await scheduler.dispose(new Error('stopped'))
+  expect(failures).toEqual([failure])
+})
+
+test('a disposing child that moves to another parent is awaited only there', async () => {
+  const { clock, root: former } = setupFailingTimers()
+  const { root: next } = setupFailingTimers()
+  const child = new SchedulerNode({
+    name: 'child',
+    logger: createSilentLogger(),
+    ...clock,
+    disposeTimeoutMs: false,
+  })
+  const detach = former.attach(child)
+  const gate = startRun(child)
+  void child.dispose()
+  detach()
+  next.attach(child)
+  const log: Array<string> = []
+  void former.dispose().then(() => log.push('former'))
+  void next.dispose().then(() => log.push('next'))
+  await clock.advance(0)
+  expect(log).toEqual(['former'])
+  expect([former.children.size, next.children.size]).toEqual([0, 1])
+  gate.resolve()
+  await clock.advance(0)
+  expect(log).toEqual(['former', 'next'])
+  expect(next.children.size).toBe(0)
+})
+
+test.each([
+  ['just before', 0],
+  ['just after', 1],
+])('a callback that settles %s the limit fires resolves dispose once', async (_, reports) => {
+  const { clock, scheduler } = setup({ disposeTimeoutMs: 10 })
+  const gate = Promise.withResolvers<void>()
+  const timedOut = vi.fn()
+  const disposed = vi.fn()
+  scheduler.events.on('disposeTimedOut', timedOut)
+  scheduler.after(0, () => gate.promise)
+  await clock.advance(0)
+  if (reports === 0) clock.timers.setTimeout(gate.resolve, 10)
+  void scheduler.dispose().then(disposed)
+  if (reports === 1) clock.timers.setTimeout(gate.resolve, 10)
+  await clock.advance(9)
+  expect(disposed).not.toHaveBeenCalled()
+  await clock.advance(1)
+  expect(disposed).toHaveBeenCalledOnce()
+  expect(timedOut).toHaveBeenCalledTimes(reports)
+  await clock.advance(100)
+  expect(timedOut).toHaveBeenCalledTimes(reports)
+  expect(scheduler.pending()).toEqual([])
+})
+
+test.each([Number.NaN, Number.POSITIVE_INFINITY, -1])(
+  'refuses %s as disposeTimeoutMs',
+  (disposeTimeoutMs) => {
+    const message = /^disposeTimeoutMs must be/
+    const scheduler = createScheduler()
+    for (const create of [
+      () => createScheduler({ disposeTimeoutMs }),
+      () => scheduler.scope('scope', { disposeTimeoutMs }),
+    ]) {
+      expect(create).toThrow(RangeError)
+      expect(create).toThrow(message)
+    }
+  },
+)
+
+test.each([false, 0] as const)('accepts %s as disposeTimeoutMs', (disposeTimeoutMs) => {
+  const scheduler = createScheduler({ disposeTimeoutMs })
+  expect(() => scheduler.scope('scope', { disposeTimeoutMs })).not.toThrow()
 })

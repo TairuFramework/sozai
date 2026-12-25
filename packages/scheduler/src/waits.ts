@@ -47,17 +47,20 @@ function startWait(params: StartWaitParams): () => void {
       return
     }
     ended = true
-    timer.clear()
     unlisten()
     node.untrack(entry)
+    timer.clear()
   }
 
   function stop(reason: unknown): void {
     if (ended) {
       return
     }
-    end()
-    onStop(reason)
+    try {
+      end()
+    } finally {
+      onStop(reason)
+    }
   }
 
   return end

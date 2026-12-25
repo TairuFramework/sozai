@@ -2,7 +2,7 @@ import { type Deferred, DisposeInterruption, defer } from '@sozai/async'
 import { EventEmitter } from '@sozai/event'
 import type { Logger } from '@sozai/log'
 
-import { armTimer } from './timer.js'
+import { type ArmedTimer, armTimer, assertDelay } from './timer.js'
 import type {
   PendingTask,
   ScheduledFn,
@@ -52,7 +52,11 @@ export class SchedulerNode {
   #timers: Timers | undefined
 
   constructor(params: SchedulerNodeParams) {
-    this.#disposeTimeoutMs = params.disposeTimeoutMs ?? DEFAULT_DISPOSE_TIMEOUT_MS
+    const { disposeTimeoutMs = DEFAULT_DISPOSE_TIMEOUT_MS } = params
+    if (disposeTimeoutMs !== false) {
+      assertDelay(disposeTimeoutMs, 'disposeTimeoutMs')
+    }
+    this.#disposeTimeoutMs = disposeTimeoutMs
     this.#events = new EventEmitter({ logger: params.logger })
     this.#logger = params.logger
     this.#monotonicNow = params.monotonicNow
@@ -159,7 +163,7 @@ export class SchedulerNode {
     const waits = closing.map((node) => ({ node, running: node.#collectRunning() }))
     const entries = closing.flatMap((node) => Array.from(node.#entries.keys()))
     for (const entry of entries) {
-      entry.clear()
+      this.#guard('Scheduler timer not cleared', () => entry.clear())
     }
 
     for (const node of closing) {
@@ -188,7 +192,7 @@ export class SchedulerNode {
         await result
       }
     } catch (error) {
-      if (!controller.signal.aborted || error !== controller.signal.reason) {
+      if (!this.#isExpected(error, controller.signal)) {
         this.#reportFailure(entry, error)
       }
     } finally {
@@ -200,6 +204,10 @@ export class SchedulerNode {
       }
       settled.resolve()
     }
+  }
+
+  #isExpected(error: unknown, { aborted, reason }: AbortSignal): boolean {
+    return aborted && (error === reason || (this.closed && error === this.disposeReason))
   }
 
   #listSubtree(): Array<SchedulerNode> {
@@ -227,24 +235,31 @@ export class SchedulerNode {
       this.#disposal?.resolve()
       return
     }
-    const limit =
-      this.#disposeTimeoutMs === false
-        ? undefined
-        : armTimer({
-            delayMs: this.#disposeTimeoutMs,
-            keepAlive: false,
-            monotonicNow: this.#monotonicNow,
-            timers: this.#timers,
-            onDue: () => {
-              this.#reportTimeout()
-              this.#disposal?.resolve()
-            },
-          })
+    let limit: ArmedTimer | undefined
     void Promise.all(running).then(() => {
-      limit?.clear()
+      this.#guard('Scheduler timer not cleared', () => limit?.clear())
       this.#leaveParent()
       this.#disposal?.resolve()
     })
+    if (this.#disposeTimeoutMs === false) {
+      return
+    }
+    const onLimit = () => {
+      this.#reportTimeout()
+      this.#disposal?.resolve()
+    }
+    try {
+      limit = armTimer({
+        delayMs: this.#disposeTimeoutMs,
+        keepAlive: false,
+        monotonicNow: this.#monotonicNow,
+        timers: this.#timers,
+        onDue: onLimit,
+      })
+    } catch (error) {
+      this.#logError('Scheduler dispose limit not started', { error })
+      onLimit()
+    }
   }
 
   #leaveParent(): void {

@@ -56,9 +56,9 @@ class TimedTask implements Task {
     if (this.#cancelled) {
       return
     }
-    this.#disarm()
+    this.clear()
     const { monotonicNow, timers } = this.#node
-    this.#entry.dueAt = monotonicNow() + delayMs
+    const dueAt = monotonicNow() + delayMs
     this.#timer = armTimer({
       delayMs,
       keepAlive: this.#keepAlive,
@@ -66,14 +66,19 @@ class TimedTask implements Task {
       timers,
       onDue: () => this.#onDue(),
     })
+    this.#entry.dueAt = dueAt
     this.#node.track(this.#entry)
   }
 
   clear(): void {
-    this.#disarm()
+    const timer = this.#timer
+    this.#timer = undefined
+    this.#dueDuringRun = false
+    this.#entry.dueAt = undefined
     if (this.#entry.state === 'waiting') {
       this.#node.untrack(this.#entry)
     }
+    timer?.clear()
   }
 
   cancel(): void {
@@ -93,14 +98,10 @@ class TimedTask implements Task {
     this.clear()
   }
 
-  #disarm(): void {
-    this.#timer?.clear()
-    this.#timer = undefined
-    this.#dueDuringRun = false
-    this.#entry.dueAt = undefined
-  }
-
   #onDue(): void {
+    if (this.#cancelled) {
+      return
+    }
     this.#timer = undefined
     if (this.#entry.state === 'running') {
       this.#dueDuringRun = true

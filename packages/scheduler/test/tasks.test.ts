@@ -466,3 +466,40 @@ test('cancel stops an alarm for good when it is not set', async () => {
   await clock.advance(100)
   expect(fn).toHaveBeenCalledOnce()
 })
+
+function setupFailingStart() {
+  const { clock } = setup()
+  const failure = new Error('timer failed')
+  const failing = { set: false }
+  const { scheduler, failures } = setup({
+    ...clock,
+    timers: {
+      ...clock.timers,
+      setTimeout: (fn, delayMs) => {
+        if (failing.set) throw failure
+        return clock.timers.setTimeout(fn, delayMs)
+      },
+    },
+  })
+  return { clock, failure, failing, scheduler, failures }
+}
+
+test('an every that cannot arm again fails and leaves pending', async () => {
+  const { clock, failure, failing, scheduler, failures } = setupFailingStart()
+  scheduler.every(10, () => {
+    failing.set = true
+  })
+  await clock.advance(10)
+  expect(failures).toEqual([failure])
+  expect(scheduler.pending()).toEqual([])
+})
+
+test('a waiting alarm that cannot be set again leaves pending', () => {
+  const { failure, failing, scheduler } = setupFailingStart()
+  const alarm = scheduler.alarm(() => {})
+  alarm.set(10)
+  failing.set = true
+  expect(() => alarm.set(20)).toThrow(failure)
+  expect(alarm.isSet).toBe(false)
+  expect(scheduler.pending()).toEqual([])
+})

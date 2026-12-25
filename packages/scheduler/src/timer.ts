@@ -34,9 +34,9 @@ function unrefTimer(handle: TimerHandle): void {
   }
 }
 
-export function assertDelay(delayMs: number): void {
+export function assertDelay(delayMs: number, name = 'delayMs'): void {
   if (!Number.isFinite(delayMs) || delayMs < 0) {
-    throw new RangeError('delayMs must be a finite number of at least 0')
+    throw new RangeError(`${name} must be a finite number of at least 0`)
   }
 }
 

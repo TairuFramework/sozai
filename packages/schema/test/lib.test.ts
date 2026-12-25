@@ -792,7 +792,19 @@ describe('createLazyValidator()', () => {
       expect(compile).not.toHaveBeenCalled()
       expect(() => validator('a')).toThrow('Invalid regular expression')
       expect(() => validator('a')).toThrow('Invalid regular expression')
-      expect(compile).toHaveBeenCalledTimes(1)
+    } finally {
+      compile.mockRestore()
+    }
+  })
+
+  test('compiles again after a first call that failed', () => {
+    const compile = vi.spyOn(Ajv.prototype, 'compile').mockImplementationOnce(() => {
+      throw new RangeError('Maximum call stack size exceeded')
+    })
+    try {
+      const validator = createLazyValidator({ type: 'string' })
+      expect(() => validator('a')).toThrow(RangeError)
+      expect(validator('a')).toEqual({ value: 'a' })
     } finally {
       compile.mockRestore()
     }

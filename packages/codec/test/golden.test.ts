@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { checkGolden, type GoldenCase } from '@sozai/golden-testing'
@@ -73,6 +73,19 @@ test('golden helper compares by name and rejects changed, missing and duplicate 
     expect(() => checkGolden(file, [cases[0] as GoldenCase, cases[0] as GoldenCase])).toThrow()
     expect(readFileSync(file, 'utf8')).toBe(saved)
     expect(statSync(file).mtimeMs).toBe(before)
+  } finally {
+    vi.unstubAllEnvs()
+    rmSync(temporary, { recursive: true, force: true })
+  }
+})
+
+test('golden helper refuses a file without cases', () => {
+  const temporary = mkdtempSync(join(dir, '.golden-helper-'))
+  const file = join(temporary, 'cases.json')
+  try {
+    vi.stubEnv('UPDATE_GOLDEN', '0')
+    writeFileSync(file, JSON.stringify({ version: 1 }))
+    expect(() => checkGolden(file, [])).toThrow('Not a golden file')
   } finally {
     vi.unstubAllEnvs()
     rmSync(temporary, { recursive: true, force: true })

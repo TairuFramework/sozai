@@ -44,6 +44,8 @@ if (result instanceof ValidationError) {
 }
 ```
 
+For validators defined at module level, `createLazyValidator(schema)` compiles on the first call instead of on import. It takes the same options as `createValidator`, derives the value type from the schema, and a schema that is invalid throws on every call.
+
 For schemas that arrive at runtime, `createValidatorFactory()` owns an isolated AJV instance: `dispose()` drops the instance and every validator it memoised, which the shared instances behind `createValidator` keep for the life of the process. Validators already returned keep working and keep the instance alive until they are dropped too.
 
 `createValidatorCache()` builds on it: a bounded LRU of validators over factories that are disposed and replaced after `maxCompiles` distinct compiles. Schemas equal up to key order share one compile, and a failed compile is cached. `dispose()` is terminal: later `get` calls throw, and `disposed` reports it.

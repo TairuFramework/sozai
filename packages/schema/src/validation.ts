@@ -124,31 +124,22 @@ export function createValidator<S extends Schema, T = FromSchema<S>>(
   return validator
 }
 
-function compileOnFirstCall<T>(compile: () => Validator<T>): Validator<T> {
-  let compiled: Validator<T> | Error | undefined
-
-  function attempt(): Validator<T> | Error {
-    try {
-      return compile()
-    } catch (error) {
-      return error instanceof Error ? error : new Error(String(error))
-    }
-  }
-
-  return (value: unknown) => {
-    compiled ??= attempt()
-    if (compiled instanceof Error) {
-      throw compiled
-    }
-    return compiled(value)
-  }
-}
+type LazyValidator<S extends Schema> = S extends Schema ? Validator<FromSchema<S>> : never
 
 export function createLazyValidator<const S extends Schema>(
   schema: S,
   options?: ValidatorOptions,
-): Validator<FromSchema<S>> {
-  return compileOnFirstCall(() => createValidator<S, FromSchema<S>>(schema, options))
+): LazyValidator<S>
+export function createLazyValidator(
+  schema: Schema,
+  options?: ValidatorOptions,
+): Validator<unknown> {
+  let compiled: Validator<unknown> | undefined
+
+  return (value: unknown) => {
+    compiled ??= createValidator<Schema, unknown>(schema, options)
+    return compiled(value)
+  }
 }
 
 export function createValidatorFactory(options?: ValidatorFactoryOptions): ValidatorFactory {

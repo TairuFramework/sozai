@@ -204,7 +204,7 @@ describe('fromJSONLines()', () => {
     await expect(result).resolves.toEqual([{ text: 'héllo 🌍' }])
   })
 
-  test('logs a warning by default when a line is invalid JSON', async () => {
+  test('an unreadable line logs its length and none of its text', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       const [source, controller] = createReadable()
@@ -215,7 +215,7 @@ describe('fromJSONLines()', () => {
       controller.close()
 
       await expect(result).resolves.toEqual([])
-      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Invalid JSON line dropped'))
+      expect(warnSpy.mock.calls).toEqual([['Invalid JSON line dropped (17 characters)']])
     } finally {
       warnSpy.mockRestore()
     }

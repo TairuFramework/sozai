@@ -1,5 +1,5 @@
 import { codeParts, type ParsedErrorCode, REASON_PATTERN } from './categories.js'
-import { CodedError, type ErrorData } from './codedError.js'
+import { CodedError, type ErrorData } from './coded-error.js'
 import { codedDetails } from './lookup.js'
 
 export type ErrorObject = { code: string; message: string; data: ErrorData }

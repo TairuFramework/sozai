@@ -36,6 +36,9 @@
   "dependencies": {
     "@sozai/async": "workspace:^"
   },
+  "devDependencies": {
+    "@sozai/error": "workspace:^"
+  },
   "publishConfig": {
     "access": "public"
   }

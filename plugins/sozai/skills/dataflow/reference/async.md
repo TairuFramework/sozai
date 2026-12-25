@@ -31,7 +31,13 @@ Async primitives for deferred resolution, lazy evaluation, resource lifecycle, a
 | `TimeoutInterruption`   | class    | Interruption representing an elapsed timeout                                                                                                                                             |
 
 These four `Interruption` subclasses are what `@sozai/execution`'s `isCanceled` / `isDisposed` /
-`isTimedOut` getters distinguish between.
+`isTimedOut` getters distinguish between. Each has its own literal `name` type, such as
+`'TimeoutInterruption'`, so TypeScript can tell a timeout from an abort.
+
+`retry()` runs a function that throws, and passes each thrown value to `retryable` as `unknown`. For
+a step that declares its failures, use the `retry` of `@sozai/execution` instead: there TypeScript
+checks that every failure has a decision. For a retry that must survive a restart, store the time of
+the next attempt and compute the delay with `getBackoffDelay()`.
 
 ## Example: deferred, lazy, and Disposer
 

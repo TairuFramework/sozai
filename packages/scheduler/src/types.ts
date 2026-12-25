@@ -71,5 +71,7 @@ export type Scheduler = {
   after(delayMs: number, fn: ScheduledFn, options?: TaskOptions): Task
   every(intervalMs: number, fn: ScheduledFn, options?: EveryOptions): Task
   alarm(fn: ScheduledFn, options?: AlarmOptions): Alarm
+  sleep(delayMs: number, options?: SleepOptions): Promise<void>
+  deadline(delayMs: number, options?: DeadlineOptions): Deadline
   pending(): Array<PendingTask>
 }

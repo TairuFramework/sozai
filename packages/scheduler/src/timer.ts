@@ -34,6 +34,12 @@ function unrefTimer(handle: TimerHandle): void {
   }
 }
 
+export function assertDelay(delayMs: number): void {
+  if (!Number.isFinite(delayMs) || delayMs < 0) {
+    throw new RangeError('delayMs must be a finite number of at least 0')
+  }
+}
+
 export function armTimer(params: ArmTimerParams): ArmedTimer {
   const { delayMs, keepAlive, monotonicNow, timers, onDue } = params
   const dueAt = monotonicNow() + delayMs

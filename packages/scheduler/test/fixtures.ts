@@ -1,4 +1,5 @@
 import type { Logger } from '@sozai/log'
+import { type Mock, vi } from 'vitest'
 
 import {
   createScheduler,
@@ -39,4 +40,21 @@ export function createRecordingClock(): RecordingClock {
     },
   }
   return { clock, delays, timers }
+}
+
+export type StartedTestTimer = { unref: Mock<() => void> }
+
+export type TrackingTimers = { timers: Timers; started: Array<StartedTestTimer> }
+
+export function createTrackingTimers(): TrackingTimers {
+  const started: Array<StartedTestTimer> = []
+  const timers: Timers = {
+    setTimeout: () => {
+      const handle = { unref: vi.fn<() => void>() }
+      started.push(handle)
+      return handle
+    },
+    clearTimeout: () => {},
+  }
+  return { timers, started }
 }

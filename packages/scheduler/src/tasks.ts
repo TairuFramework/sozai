@@ -1,7 +1,7 @@
 import { CancelInterruption } from '@sozai/async'
 
 import type { Entry, SchedulerNode } from './node.js'
-import { type ArmedTimer, armTimer } from './timer.js'
+import { type ArmedTimer, armTimer, assertDelay } from './timer.js'
 import type {
   Alarm,
   AlarmOptions,
@@ -18,12 +18,6 @@ type TimedTaskParams = {
   name?: string
   keepAlive: boolean
   fn: ScheduledFn
-}
-
-function assertDelay(delayMs: number): void {
-  if (!Number.isFinite(delayMs) || delayMs < 0) {
-    throw new RangeError('delayMs must be a finite number of at least 0')
-  }
 }
 
 class TimedTask implements Task {

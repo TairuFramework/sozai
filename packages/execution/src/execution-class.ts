@@ -10,6 +10,7 @@ import {
   TimeoutInterruption,
 } from '@sozai/async'
 import { AsyncResult, Result } from '@sozai/result'
+import { createRuntime, type Runtime } from '@sozai/runtime'
 
 import type { Execution as PublicExecution } from './execution.js'
 import { runWithRetry } from './retry.js'
@@ -28,7 +29,7 @@ function ignoreRejection(value: unknown): void {
   }
 }
 
-type Chain = ExecutionOptions & { deadline?: number }
+type Chain = ExecutionOptions & { deadline?: number; runtime: Runtime }
 
 type RunStep = <V, E>(executable: Executable<V, E>) => Promise<Result<V, E | Interruption>>
 
@@ -86,7 +87,11 @@ export class Execution<V, E = never>
       this.#chain = source.chain
       this.#previous = source.previous
     } else {
-      this.#chain = { signal: options.signal, timeout: options.timeout }
+      this.#chain = {
+        runtime: options.runtime ?? createRuntime(),
+        signal: options.signal,
+        timeout: options.timeout,
+      }
     }
     this.#signal = this.#chain.signal
       ? AbortSignal.any([this.#chain.signal, this.#controller.signal])
@@ -158,9 +163,9 @@ export class Execution<V, E = never>
       if (this.#settled) return
       const expire = () => this.#controller.abort(new TimeoutInterruption({ message }))
       deadlineChecks.push(() => {
-        if (isDue(deadline)) expire()
+        if (isDue(chain.runtime, deadline)) expire()
       })
-      releases.push(scheduleInterrupt(deadline, expire))
+      releases.push(scheduleInterrupt(chain.runtime, deadline, expire))
     }
     const mustStop = () => {
       for (const check of deadlineChecks) {
@@ -172,7 +177,7 @@ export class Execution<V, E = never>
     const run = async (): Promise<Result<StepV, StepE | Interruption>> => {
       ignoreRejection(executable)
       if (chain.timeout !== undefined) {
-        chain.deadline ??= getDeadline(chain.timeout)
+        chain.deadline ??= getDeadline(chain.runtime, chain.timeout)
         interruptAt(chain.deadline, 'Execution chain timed out')
       }
       if (this.#settled) return promise
@@ -189,7 +194,7 @@ export class Execution<V, E = never>
       const stepSignal = step.signal
       releases.push(onAbort(stepSignal, () => this.#controller.abort(stepSignal?.reason)))
       if (!this.#settled && step.timeout !== undefined) {
-        interruptAt(getDeadline(step.timeout), 'Execution timed out')
+        interruptAt(getDeadline(chain.runtime, step.timeout), 'Execution timed out')
       }
       if (mustStop()) return promise
 
@@ -214,7 +219,7 @@ export class Execution<V, E = never>
 
       const retryController = new AbortController()
       stopRetry = (reason) => retryController.abort(reason)
-      return runWithRetry(attempt, step.retry, retryController.signal)
+      return runWithRetry(attempt, step.retry, retryController.signal, chain.runtime)
     }
 
     releases.push(onAbort(signal, interrupt))

@@ -10,6 +10,7 @@ export type {
 } from '@sozai/async'
 export type { CodedError, ErrorCategory } from '@sozai/error'
 export type { AsyncResult, Result, Uninterrupted } from '@sozai/result'
+export type { Runtime } from '@sozai/runtime'
 
 export * from './execution.js'
 export * from './retry-by-category.js'

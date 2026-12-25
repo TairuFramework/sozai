@@ -1,5 +1,6 @@
 import { Interruption, RetryExhaustedError, retry, TimeoutInterruption } from '@sozai/async'
 import { Result } from '@sozai/result'
+import type { Runtime } from '@sozai/runtime'
 
 import type { ExecutionRetry } from './types.js'
 
@@ -49,6 +50,7 @@ export async function runWithRetry<V, E>(
   attempt: AttemptFn<V, E>,
   params: ExecutionRetry<E>,
   signal: AbortSignal,
+  runtime: Runtime,
 ): Promise<Result<V, E | Interruption>> {
   let attemptSignal: AbortSignal | undefined
   let last: { error: E | TimeoutInterruption } | undefined
@@ -82,7 +84,7 @@ export async function runWithRetry<V, E>(
     return await retry(({ signal }) => runAttempt(signal), {
       policy: params.policy,
       signal,
-      now: () => performance.now(),
+      now: () => runtime.monotonicNow(),
       retryable: (cause) => {
         const failure = getFailure(cause)
         if (failure === undefined) return false

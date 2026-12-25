@@ -1,5 +1,6 @@
 import type { Interruption, RetryDecision, RetryPolicy, TimeoutInterruption } from '@sozai/async'
 import type { Result } from '@sozai/result'
+import type { Runtime } from '@sozai/runtime'
 
 export type ExecuteFn<V, E = never> = (
   signal: AbortSignal,
@@ -28,6 +29,7 @@ export type NextFn<V, OutV, E = never, OutE = never> = (
 ) => Executable<OutV, OutE> | null
 
 export type ExecutionOptions = {
+  runtime?: Runtime
   signal?: AbortSignal
   timeout?: number
 }

@@ -81,6 +81,20 @@ const cancelled = await pending // a failure with a CancelInterruption
 `signal` and `timeout` in the second argument of the constructor cover the whole chain.
 `signal` and `timeout` in a step object, `{ execute, signal, timeout }`, cover only that step.
 
+All timeouts of a chain, and the total time of a retry, are measured with `monotonicNow` of a `Runtime` from `@sozai/runtime`.
+The default runtime uses `performance.now()`. A host without it must pass its own clock, one that a change of the system time does not affect:
+
+```ts
+import { Execution, type Executable } from '@sozai/execution'
+import { createRuntime } from '@sozai/runtime'
+
+function runOnHost(step: Executable<string>, monotonicNow: () => number): Execution<string> {
+  return new Execution(step, { runtime: createRuntime({ monotonicNow }), timeout: 5000 })
+}
+```
+
+A nested execution uses its own runtime. Pass it the same one if it needs the same clock.
+
 A callback that cannot return `null` replaces what it handles, also in the type.
 After `ifOK`, the value is only that of the new step. After `ifError`, the failures are only those of the new step.
 

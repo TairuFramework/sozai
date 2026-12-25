@@ -14,8 +14,8 @@ An `Execution` is a step or a chain of steps:
 
 | Export                                                      | Kind     | Description                                                                           |
 | ----------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------- |
-| `Execution`                                                 | class    | `new Execution(executable, { signal?, timeout? })`. The options cover the whole chain |
-| `ExecutionOptions`                                          | type     | `{ signal?, timeout? }`                                                               |
+| `Execution`                                                 | class    | `new Execution(executable, options?)`. The options cover the whole chain              |
+| `ExecutionOptions`                                          | type     | `{ runtime?, signal?, timeout? }`                                                     |
 | `Executable`                                                | type     | An `ExecuteFn`, an `ExecuteContext`, or a promise of one                              |
 | `ExecuteFn`                                                 | type     | `(signal: AbortSignal) => Result<V, E \| Interruption>`, or a promise of that result  |
 | `ExecuteContext`                                            | type     | A step object: `{ execute, cleanup?, signal?, timeout?, retry? }`                     |
@@ -26,6 +26,7 @@ An `Execution` is a step or a chain of steps:
 | `CategoryDecisions`, `CategoryDecision`, `DecisionByOrigin` | type     | The argument of `retryByCategory` and its parts                                       |
 
 The package also exports the types that its signatures use, such as `Result`, `Interruption` and `RetryPolicy`.
+`runtime` is a `Runtime` from `@sozai/runtime`. Its `monotonicNow` measures every timeout of the chain and the total time of a retry. The default uses `performance.now()`, so a host without it must pass its own. A nested execution uses its own runtime.
 Import the classes themselves from `@sozai/result` and `@sozai/async`, for example for `instanceof Interruption`.
 
 ## Methods and properties on `Execution<V, E>`

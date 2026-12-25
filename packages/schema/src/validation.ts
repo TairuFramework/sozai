@@ -124,6 +124,33 @@ export function createValidator<S extends Schema, T = FromSchema<S>>(
   return validator
 }
 
+function compileOnFirstCall<T>(compile: () => Validator<T>): Validator<T> {
+  let compiled: Validator<T> | Error | undefined
+
+  function attempt(): Validator<T> | Error {
+    try {
+      return compile()
+    } catch (error) {
+      return error instanceof Error ? error : new Error(String(error))
+    }
+  }
+
+  return (value: unknown) => {
+    compiled ??= attempt()
+    if (compiled instanceof Error) {
+      throw compiled
+    }
+    return compiled(value)
+  }
+}
+
+export function createLazyValidator<const S extends Schema>(
+  schema: S,
+  options?: ValidatorOptions,
+): Validator<FromSchema<S>> {
+  return compileOnFirstCall(() => createValidator<S, FromSchema<S>>(schema, options))
+}
+
 export function createValidatorFactory(options?: ValidatorFactoryOptions): ValidatorFactory {
   let context: AjvContext | null = createAjv({
     draft: options?.draft ?? '07',

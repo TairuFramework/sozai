@@ -1,8 +1,10 @@
-import { describe, expect, test, vi } from 'vitest'
+import { Ajv } from 'ajv'
+import { describe, expect, expectTypeOf, test, vi } from 'vitest'
 
 import {
   assertType,
   asType,
+  createLazyValidator,
   createStandardValidator,
   createValidator,
   createValidatorFactory,
@@ -766,5 +768,52 @@ describe('validators from another schema copy', () => {
       expect(thrown).toBeInstanceOf(Error)
       expect(thrown).toEqual(expected)
     }
+  })
+})
+
+describe('createLazyValidator()', () => {
+  test('compiles on the first call, once', () => {
+    const compile = vi.spyOn(Ajv.prototype, 'compile')
+    try {
+      const validator = createLazyValidator({ type: 'string' })
+      expect(compile).not.toHaveBeenCalled()
+      expect(validator('a')).toEqual({ value: 'a' })
+      expect(validator(1)).toBeInstanceOf(ValidationError)
+      expect(compile).toHaveBeenCalledTimes(1)
+    } finally {
+      compile.mockRestore()
+    }
+  })
+
+  test('a schema that is invalid throws on every call, not on creation', () => {
+    const compile = vi.spyOn(Ajv.prototype, 'compile')
+    try {
+      const validator = createLazyValidator({ type: 'string', pattern: '(' })
+      expect(compile).not.toHaveBeenCalled()
+      expect(() => validator('a')).toThrow('Invalid regular expression')
+      expect(() => validator('a')).toThrow('Invalid regular expression')
+      expect(compile).toHaveBeenCalledTimes(1)
+    } finally {
+      compile.mockRestore()
+    }
+  })
+
+  test('takes the options of createValidator', () => {
+    const validator = createLazyValidator(
+      { type: 'array', prefixItems: [{ type: 'number' }], items: false },
+      { draft: '2020-12' },
+    )
+    expect(validator([1])).toEqual({ value: [1] })
+    expect(validator([1, 2])).toBeInstanceOf(ValidationError)
+  })
+
+  test('infers the type of a schema written inline', () => {
+    const validator = createLazyValidator({
+      type: 'object',
+      properties: { age: { type: 'number' }, kind: { enum: ['a', 'b'] } },
+      required: ['age'],
+      additionalProperties: false,
+    })
+    expectTypeOf(validator).toEqualTypeOf<Validator<{ age: number; kind?: 'a' | 'b' }>>()
   })
 })

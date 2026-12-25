@@ -1,5 +1,5 @@
 /// <reference lib="esnext.disposable" preserve="true" />
-import type { MaybePromise } from '@sozai/async'
+import type { MaybePromise, RetryBackoff } from '@sozai/async'
 import type { EventsSource } from '@sozai/event'
 import type { Logger } from '@sozai/log'
 
@@ -10,13 +10,26 @@ export type Timers = {
   clearTimeout: (handle: TimerHandle) => void
 }
 
+export type Lane = 'urgent' | 'default' | 'background'
+
+export type LaneSettings = {
+  backoff: RetryBackoff
+  limit: number | false
+  requires: Array<string>
+}
+
+export type LaneOptions = { lane?: Lane; requires?: Array<string> }
+
 export type SchedulerParams = {
   name?: string
   now?: () => number
   monotonicNow?: () => number
+  random?: () => number
   timers?: Timers
   logger?: Logger
   disposeTimeoutMs?: number | false
+  conditions?: ConditionsSource
+  lanes?: Partial<Record<Lane, Partial<LaneSettings>>>
 }
 
 export type ConditionDefinition = {
@@ -40,7 +53,11 @@ export type ScheduledFn = (signal: AbortSignal) => MaybePromise<void>
 
 export type TaskOptions = { name?: string; keepAlive?: boolean; until?: PromiseLike<unknown> }
 
-export type EveryOptions = { name?: string; keepAlive?: boolean; immediate?: boolean }
+export type EveryOptions = LaneOptions & {
+  name?: string
+  keepAlive?: boolean
+  immediate?: boolean
+}
 
 export type AlarmOptions = { name?: string; keepAlive?: boolean }
 

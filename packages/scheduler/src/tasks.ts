@@ -1,5 +1,6 @@
 import { CancelInterruption } from '@sozai/async'
 
+import type { GateRequest, LaneConditions } from './gate.js'
 import type { Entry, SchedulerNode } from './node.js'
 import { type ArmedTimer, assertDelay } from './timer.js'
 import type {
@@ -19,6 +20,7 @@ type TimedTaskParams = {
   keepAlive: boolean
   fn: ScheduledFn
   intervalMs?: number
+  held?: LaneConditions
 }
 
 type TaskLink = { task?: Task }
@@ -31,20 +33,25 @@ function cancelOnceSettled(until: PromiseLike<unknown>, link: TaskLink): void {
 class TimedTask implements Task {
   #entry: Entry
   #fn: ScheduledFn
+  #held: LaneConditions | undefined
   #intervalMs: number | undefined
   #keepAlive: boolean
   #link: TaskLink = { task: this }
   #node: SchedulerNode
   #cancelled = false
   #dueDuringRun = false
+  #releaseHold: (() => void) | undefined
+  #request: GateRequest | undefined
   #timer: ArmedTimer | undefined
   #version = 0
 
-  constructor({ node, kind, name = kind, keepAlive, fn, intervalMs }: TimedTaskParams) {
+  constructor(params: TimedTaskParams) {
+    const { node, kind, name = kind, keepAlive, fn, intervalMs, held } = params
     this.#node = node
     this.#keepAlive = keepAlive
     this.#fn = fn
     this.#intervalMs = intervalMs
+    this.#held = held
     this.#entry = { name, kind, state: 'waiting', clear: () => this.#stop() }
   }
 
@@ -63,6 +70,10 @@ class TimedTask implements Task {
   get #isFinished(): boolean {
     const { kind, state, dueAt } = this.#entry
     return kind === 'after' && state === 'waiting' && dueAt === undefined
+  }
+
+  hold(conditions: LaneConditions): void {
+    this.#releaseHold = this.#node.gate.hold(conditions)
   }
 
   arm(delayMs: number): void {
@@ -108,6 +119,7 @@ class TimedTask implements Task {
     }
     this.#stop()
     this.#entry.close?.(new CancelInterruption({ message: 'Task cancelled' }))
+    this.#releaseHold?.()
   }
 
   [Symbol.dispose](): void {
@@ -117,20 +129,41 @@ class TimedTask implements Task {
   #stop(): void {
     this.#cancelled = true
     this.#link.task = undefined
+    if (this.#request !== undefined) {
+      this.#node.gate.withdraw(this.#request)
+      this.#request = undefined
+    }
     this.clear()
   }
 
   #fail(error: unknown): void {
     this.#stop()
     this.#node.reportFailure(this.#entry, error)
+    this.#releaseHold?.()
   }
 
   #onDue(): void {
     if (this.#entry.state === 'running') {
       this.#dueDuringRun = true
-    } else {
+    } else if (this.#held === undefined) {
       void this.#run()
+    } else {
+      this.#requestRun(this.#held)
     }
+  }
+
+  #requestRun(held: LaneConditions): void {
+    const { gate } = this.#node
+    const request: GateRequest = {
+      held,
+      start: () => {
+        this.#request = undefined
+        void this.#run().finally(() => gate.release(request))
+      },
+    }
+    this.#request = request
+    this.#entry.dueAt = undefined
+    gate.request(request)
   }
 
   async #run(): Promise<void> {
@@ -177,12 +210,14 @@ export function createEvery(
   fn: ScheduledFn,
   options: EveryOptions = {},
 ): Task {
-  const { name, keepAlive = false, immediate = false } = options
+  const { name, keepAlive = false, immediate = false, lane = 'default', requires = [] } = options
   if (!Number.isFinite(intervalMs) || intervalMs <= 0) {
     throw new RangeError('intervalMs must be a finite number above 0')
   }
-  const task = new TimedTask({ node, kind: 'every', name, keepAlive, fn, intervalMs })
+  const held = { lane, requires: [...requires] }
+  const task = new TimedTask({ node, kind: 'every', name, keepAlive, fn, intervalMs, held })
   task.arm(immediate ? 0 : intervalMs)
+  task.hold(held)
   return task
 }
 

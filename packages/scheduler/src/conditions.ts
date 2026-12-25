@@ -101,10 +101,10 @@ export function createConditions(
     events,
     get: (name) => {
       const condition = find(name)
-      if (condition === undefined || condition.failed) {
-        return condition?.value ?? true
+      if (condition === undefined) {
+        return true
       }
-      return condition.value
+      return condition.failed ? (condition.value ?? true) : condition.value
     },
     hold: (name) => {
       const condition = find(name)

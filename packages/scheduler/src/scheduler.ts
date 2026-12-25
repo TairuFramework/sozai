@@ -1,5 +1,6 @@
 import { getReporter, getSozaiLogger } from '@sozai/log'
 
+import { RootGate } from './gate.js'
 import { SchedulerNode } from './node.js'
 import { createAfter, createAlarm, createEvery } from './tasks.js'
 import type { Scheduler, SchedulerParams } from './types.js'
@@ -44,7 +45,10 @@ export function createScheduler(params: SchedulerParams = {}): Scheduler {
     name = 'scheduler',
     monotonicNow = defaultMonotonicNow,
     timers,
+    random,
     disposeTimeoutMs,
+    conditions,
+    lanes,
   } = params
   const logger = params.logger ?? getSozaiLogger('scheduler')
   const reporter =
@@ -57,7 +61,9 @@ export function createScheduler(params: SchedulerParams = {}): Scheduler {
     reporter,
     monotonicNow,
     timers,
+    random,
     disposeTimeoutMs,
+    rootGate: new RootGate({ conditions, lanes }),
   })
   logger.debug('Scheduler created', { name })
   return fromNode(node)

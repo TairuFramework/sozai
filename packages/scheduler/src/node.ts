@@ -2,6 +2,7 @@ import { type Deferred, DisposeInterruption, defer } from '@sozai/async'
 import { EventEmitter } from '@sozai/event'
 import type { Logger, Reporter } from '@sozai/log'
 
+import { type Gate, NodeGate, RootGate } from './gate.js'
 import {
   type ArmedTimer,
   type ArmTimerParams,
@@ -36,8 +37,12 @@ export type SchedulerNodeParams = {
   reporter?: Reporter
   monotonicNow: () => number
   timers?: Timers
+  random?: () => number
   disposeTimeoutMs?: number | false
+  rootGate?: RootGate
 }
+
+type Settings = SchedulerNodeParams & { disposeTimeoutMs: number | false; rootGate: RootGate }
 
 type Disposal = Deferred<void> & { reason: unknown }
 
@@ -55,17 +60,25 @@ export class SchedulerNode {
   #disposal: Disposal | undefined
   #entries = new Map<Entry, number>()
   #events: EventEmitter<SchedulerEvents>
-  #params: SchedulerNodeParams & { disposeTimeoutMs: number | false }
+  #gate: NodeGate
+  #params: Settings
   #parent: SchedulerNode | undefined
   #timerSettings: TimerSettings
 
   constructor(params: SchedulerNodeParams) {
-    const { logger, monotonicNow, timers, disposeTimeoutMs = DEFAULT_DISPOSE_TIMEOUT_MS } = params
+    const {
+      logger,
+      monotonicNow,
+      timers,
+      disposeTimeoutMs = DEFAULT_DISPOSE_TIMEOUT_MS,
+      rootGate = new RootGate(),
+    } = params
     if (disposeTimeoutMs !== false) {
       assertDelay(disposeTimeoutMs, 'disposeTimeoutMs')
     }
     this.#events = new EventEmitter({ logger })
-    this.#params = { ...params, disposeTimeoutMs }
+    this.#gate = new NodeGate(rootGate)
+    this.#params = { ...params, disposeTimeoutMs, rootGate }
     this.#timerSettings = {
       monotonicNow,
       timers,
@@ -83,6 +96,10 @@ export class SchedulerNode {
 
   get events(): EventEmitter<SchedulerEvents> {
     return this.#events
+  }
+
+  get gate(): Gate {
+    return this.#gate
   }
 
   get monotonicNow(): () => number {
@@ -151,10 +168,12 @@ export class SchedulerNode {
     child.#parent = this
     this.#children.add(child)
     let attached = true
+    child.#moveGates(this.#gate.root)
     return () => {
       if (attached && !this.closed) {
         attached = false
         child.#leaveParent()
+        child.#moveGates(child.#params.rootGate)
       }
     }
   }
@@ -167,6 +186,7 @@ export class SchedulerNode {
     const closing = this.#listSubtree().filter((node) => !node.closed)
     for (const node of closing) {
       node.#disposal = node === this ? disposal : { ...defer<void>(), reason }
+      node.#gate.close()
     }
     const waits = closing.map((node) => ({ node, running: node.#collectRunning() }))
     const entries = closing.flatMap((node) => Array.from(node.#entries.keys()))
@@ -179,6 +199,9 @@ export class SchedulerNode {
     }
     for (const entry of entries) {
       this.#guard('Scheduler abort failed', () => entry.close?.(reason))
+    }
+    for (const node of closing) {
+      node.#guard('Scheduler conditions not released', () => node.#gate.releaseHolds())
     }
     for (const { node, running } of waits) {
       node.#finishDispose(running)
@@ -285,6 +308,11 @@ export class SchedulerNode {
     } catch (error) {
       onFailed(error)
     }
+  }
+
+  #moveGates(root: RootGate): void {
+    const gates = this.#listSubtree().map((node) => node.#gate)
+    NodeGate.move(gates, root)
   }
 
   #leaveParent(): void {

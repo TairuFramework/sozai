@@ -3,3 +3,5 @@
 ---
 
 Add `createLazyValidator`, a validator that compiles its schema on the first call. It takes the same options as `createValidator`.
+
+Validators take an `allErrors` option. It is `true` by default, except in `createLazyValidator`, which stops at the first broken rule.

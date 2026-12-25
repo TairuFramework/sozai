@@ -7,7 +7,11 @@ import type { FromSchema } from 'json-schema-to-ts'
 import { ValidationError } from './errors.js'
 import type { Schema } from './types.js'
 
-export type ValidatorOptions = { draft?: '07' | '2020-12'; strict?: boolean | 'log' }
+export type ValidatorOptions = {
+  draft?: '07' | '2020-12'
+  strict?: boolean | 'log'
+  allErrors?: boolean
+}
 
 export type ValidatorLogger = {
   log: (...args: Array<unknown>) => unknown
@@ -35,16 +39,18 @@ type AjvContext = { ajv: AjvInstance; baseline: ReadonlySet<string> }
 
 type SharedAjvContext = AjvContext & { compiles: number }
 
-type CreateAjvParams = {
+type SharedAjvParams = {
   draft: '07' | '2020-12'
   strict?: boolean | 'log'
-  logger?: ValidatorLogger | false
+  allErrors: boolean
 }
 
+type CreateAjvParams = SharedAjvParams & { logger?: ValidatorLogger | false }
+
 function createAjv(params: CreateAjvParams): AjvContext {
-  const { draft, strict, logger } = params
+  const { draft, strict, allErrors, logger } = params
   const options = {
-    allErrors: true,
+    allErrors,
     useDefaults: false,
     ...(strict !== undefined && { strict }),
     ...(logger !== undefined && { logger }),
@@ -56,11 +62,12 @@ function createAjv(params: CreateAjvParams): AjvContext {
   return { ajv: instance, baseline }
 }
 
-function getAjv(draft: '07' | '2020-12', strict?: boolean | 'log'): AjvContext {
-  const key = `${draft}:${strict ?? 'default'}`
+function getAjv(params: SharedAjvParams): AjvContext {
+  const { draft, strict, allErrors } = params
+  const key = `${draft}:${strict ?? 'default'}:${allErrors}`
   let context = instances.get(key)
   if (context == null || context.compiles >= DEFAULT_MAX_COMPILES) {
-    context = { ...createAjv({ draft, strict }), compiles: 0 }
+    context = { ...createAjv(params), compiles: 0 }
     instances.set(key, context)
   }
   context.compiles++
@@ -91,7 +98,19 @@ function compileValidator<T>(context: AjvContext, schema: Schema): Validator<T> 
   }
 
   return (value: unknown) => {
-    return check(value) ? { value: value as T } : new ValidationError(schema, value, check.errors)
+    if (check(value)) {
+      return { value: value as T }
+    }
+    const error = new ValidationError(schema, value, check.errors)
+    emptyErrorList(check)
+    return error
+  }
+}
+
+function emptyErrorList(check: ReturnType<AjvInstance['compile']>): void {
+  if (check.errors != null) {
+    check.errors.length = 0
+    check.errors = null
   }
 }
 
@@ -103,10 +122,12 @@ export function createValidator<S extends Schema, T = FromSchema<S>>(
 ): Validator<T> {
   const draft = options?.draft ?? '07'
   const strict = options?.strict ?? 'default'
-  const cacheKey = `${draft}:${strict}`
+  const allErrors = options?.allErrors ?? true
+  const cacheKey = `${draft}:${strict}:${allErrors}`
+  const ajvParams = { draft, strict: options?.strict, allErrors }
 
   if (typeof schema !== 'object') {
-    return compileValidator<T>(getAjv(draft, options?.strict), schema)
+    return compileValidator<T>(getAjv(ajvParams), schema)
   }
 
   let byOptions = validators.get(schema)
@@ -119,7 +140,7 @@ export function createValidator<S extends Schema, T = FromSchema<S>>(
     return cached as Validator<T>
   }
 
-  const validator = compileValidator<T>(getAjv(draft, options?.strict), schema)
+  const validator = compileValidator<T>(getAjv(ajvParams), schema)
   byOptions.set(cacheKey, validator as Validator<unknown>)
   return validator
 }
@@ -137,7 +158,10 @@ export function createLazyValidator(
   let compiled: Validator<unknown> | undefined
 
   return (value: unknown) => {
-    compiled ??= createValidator<Schema, unknown>(schema, options)
+    compiled ??= createValidator<Schema, unknown>(schema, {
+      ...options,
+      allErrors: options?.allErrors ?? false,
+    })
     return compiled(value)
   }
 }
@@ -146,6 +170,7 @@ export function createValidatorFactory(options?: ValidatorFactoryOptions): Valid
   let context: AjvContext | null = createAjv({
     draft: options?.draft ?? '07',
     strict: options?.strict,
+    allErrors: options?.allErrors ?? true,
     logger: options?.logger,
   })
   let validators = new WeakMap<Schema, Validator<unknown>>()

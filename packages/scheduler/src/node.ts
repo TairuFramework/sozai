@@ -90,17 +90,20 @@ export class SchedulerNode {
       if (!controller.signal.aborted || error !== controller.signal.reason) {
         this.#reportFailure(entry, error)
       }
-    }
-    entry.state = 'waiting'
-    entry.close = undefined
-    if (entry.dueAt === undefined) {
-      this.untrack(entry)
+    } finally {
+      entry.state = 'waiting'
+      entry.close = undefined
+      if (entry.dueAt === undefined) {
+        this.untrack(entry)
+      }
     }
   }
 
   #reportFailure({ name, kind }: Entry, error: unknown): void {
     const failure = { name, kind, scope: this.path, error }
-    this.#logger.error('Scheduled task failed', failure)
     this.#events.fire('taskFailed', failure)
+    try {
+      this.#logger.error('Scheduled task failed', failure)
+    } catch {}
   }
 }

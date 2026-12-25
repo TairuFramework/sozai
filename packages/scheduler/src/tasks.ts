@@ -50,8 +50,9 @@ class TimedTask implements Task {
     return this.#entry.dueAt
   }
 
-  get isFinished(): boolean {
-    return this.#entry.state === 'waiting' && this.#entry.dueAt === undefined
+  get #isFinished(): boolean {
+    const { kind, state, dueAt } = this.#entry
+    return kind === 'after' && state === 'waiting' && dueAt === undefined
   }
 
   arm(delayMs: number): void {
@@ -79,7 +80,7 @@ class TimedTask implements Task {
   }
 
   cancel(): void {
-    if (this.#cancelled) {
+    if (this.#cancelled || this.#isFinished) {
       return
     }
     this.#cancelled = true
@@ -126,12 +127,8 @@ export function createAfter(
   const task = new TimedTask({ node, kind: 'after', name, keepAlive, fn })
   task.arm(delayMs)
   if (until !== undefined) {
-    const onSettled = () => {
-      if (!task.isFinished) {
-        task.cancel()
-      }
-    }
-    void Promise.resolve(until).then(onSettled, onSettled)
+    const cancel = () => task.cancel()
+    void Promise.resolve(until).then(cancel, cancel)
   }
   return task
 }

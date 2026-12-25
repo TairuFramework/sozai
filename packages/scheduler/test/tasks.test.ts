@@ -2,7 +2,7 @@ import { CancelInterruption, MAX_DELAY_MS } from '@sozai/async'
 import { expect, test, vi } from 'vitest'
 
 import { createScheduler, type Timers } from '../src/index.js'
-import { createSilentLogger, setup } from './fixtures.js'
+import { createRecordingClock, createSilentLogger, setup } from './fixtures.js'
 
 test('after runs once at its due time and leaves nothing pending', async () => {
   const { clock, scheduler } = setup()
@@ -55,6 +55,8 @@ test('every with immediate also runs at the start', async () => {
   scheduler.every(10, fn, { immediate: true })
   await clock.advance(0)
   expect(fn).toHaveBeenCalledOnce()
+  await clock.advance(10)
+  expect(fn).toHaveBeenCalledTimes(2)
 })
 
 test('alarm: set replaces, setEarlier only moves forward, clear stops', async () => {
@@ -99,13 +101,27 @@ test('an alarm that falls due during its own run runs once more afterwards', asy
 })
 
 test('a delay above the native limit is split', async () => {
-  const { clock, scheduler } = setup()
+  const { clock, delays, timers } = createRecordingClock()
+  const { scheduler } = setup({ ...clock, timers })
   const fn = vi.fn()
   scheduler.after(MAX_DELAY_MS + 10, fn)
   await clock.advance(MAX_DELAY_MS)
   expect(fn).not.toHaveBeenCalled()
   await clock.advance(10)
   expect(fn).toHaveBeenCalledOnce()
+  expect(delays).toEqual([MAX_DELAY_MS, 10])
+})
+
+test('cancel after the first step of a split delay stops the task', async () => {
+  const { clock, delays, timers } = createRecordingClock()
+  const { scheduler } = setup({ ...clock, timers })
+  const fn = vi.fn()
+  const task = scheduler.after(MAX_DELAY_MS + 10, fn)
+  await clock.advance(MAX_DELAY_MS)
+  expect(delays).toHaveLength(2)
+  task.cancel()
+  await clock.advance(100)
+  expect(fn).not.toHaveBeenCalled()
 })
 
 test.each([-1, Number.NaN, Number.POSITIVE_INFINITY])('refuses a delay of %s', (delay) => {
@@ -397,4 +413,56 @@ test('logs its creation with its name', () => {
   expect(scheduler.name).toBe('daemon')
   expect(scheduler.signal.aborted).toBe(false)
   expect(debug).toHaveBeenCalledExactlyOnceWith('Scheduler created', { name: 'daemon' })
+})
+
+test('a logger that throws stops neither taskFailed nor every', async () => {
+  const failure = new Error('run failed')
+  const logger = createSilentLogger({
+    error: () => {
+      throw new Error('logger failed')
+    },
+  })
+  const { clock, scheduler, failures } = setup({ logger })
+  const fn = vi.fn(() => {
+    throw failure
+  })
+  scheduler.every(10, fn)
+  await clock.advance(10)
+  expect(failures).toEqual([failure])
+  expect(scheduler.pending()).toEqual([
+    { name: 'every', kind: 'every', scope: ['scheduler'], state: 'waiting', dueAt: 20 },
+  ])
+  await clock.advance(10)
+  expect(fn).toHaveBeenCalledTimes(2)
+  expect(failures).toEqual([failure, failure])
+})
+
+test('cancel does nothing on a finished task', async () => {
+  const { clock, scheduler } = setup()
+  const task = scheduler.after(10, () => {})
+  {
+    using scoped = scheduler.after(10, () => {})
+    await clock.advance(10)
+    task.cancel()
+    expect(scoped.cancelled).toBe(false)
+    scoped[Symbol.dispose]()
+    expect(scoped.cancelled).toBe(false)
+  }
+  expect(task.cancelled).toBe(false)
+})
+
+test('cancel stops an alarm for good when it is not set', async () => {
+  const { clock, scheduler } = setup()
+  const fn = vi.fn()
+  const unused = scheduler.alarm(fn)
+  const used = scheduler.alarm(fn)
+  used.set(10)
+  await clock.advance(10)
+  for (const alarm of [unused, used]) {
+    alarm.cancel()
+    alarm.set(10)
+    expect([alarm.cancelled, alarm.isSet]).toEqual([true, false])
+  }
+  await clock.advance(100)
+  expect(fn).toHaveBeenCalledOnce()
 })

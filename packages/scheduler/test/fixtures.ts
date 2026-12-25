@@ -6,6 +6,7 @@ import {
   type Scheduler,
   type SchedulerParams,
   type TestClock,
+  type Timers,
 } from '../src/index.js'
 
 export type Setup = { clock: TestClock; scheduler: Scheduler; failures: Array<unknown> }
@@ -23,4 +24,19 @@ export function setup(params: SchedulerParams = {}): Setup {
     failures.push(error)
   })
   return { clock, scheduler, failures }
+}
+
+export type RecordingClock = { clock: TestClock; delays: Array<number>; timers: Timers }
+
+export function createRecordingClock(): RecordingClock {
+  const clock = createTestClock()
+  const delays: Array<number> = []
+  const timers: Timers = {
+    ...clock.timers,
+    setTimeout: (fn, delayMs) => {
+      delays.push(delayMs)
+      return clock.timers.setTimeout(fn, delayMs)
+    },
+  }
+  return { clock, delays, timers }
 }

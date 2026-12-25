@@ -48,7 +48,7 @@ For validators defined at module level, `createLazyValidator(schema)` compiles o
 
 The other functions report every broken rule. For input that may be hostile, pass `allErrors: false`, as each issue costs time and memory.
 
-The type of a draft 2020-12 schema is not derived, as `FromSchema` does not know the keywords of that draft. The value is `unknown`, unless you give the type: `createLazyValidator<Array<number>>(schema, { draft: '2020-12' })`. That type is not compared with the schema.
+The type of a draft 2020-12 schema is not derived, as `FromSchema` does not know the keywords of that draft. The value is `unknown`: check it with a type guard when you need a type. The same applies when the options are a `ValidatorOptions` variable, as its draft is not known.
 
 A recursive schema, such as one with a property `{ $ref: '#' }`, has no type that can be derived: the compiler reports a circular reference. Check such a value with a type guard.
 

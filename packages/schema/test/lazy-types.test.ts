@@ -77,14 +77,14 @@ describe('types of createLazyValidator() in the built package', () => {
     expectTypeOf(value).toEqualTypeOf<List>()
   })
 
-  test('infers unknown for draft 2020-12, unless the type is given', () => {
+  test('infers unknown for draft 2020-12', () => {
     const schema = { type: 'array', prefixItems: [{ type: 'number' }], items: false } as const
     const inferred = createLazyValidator(schema, { draft: '2020-12' })
     expectTypeOf(inferred).toEqualTypeOf<Validator<unknown>>()
     expectTypeOf(checkInput([1], inferred).orThrow()).toEqualTypeOf<unknown>()
 
-    const given = createLazyValidator<Array<number>>(schema, { draft: '2020-12' })
-    expectTypeOf(checkInput([1], given).orThrow()).toEqualTypeOf<Array<number>>()
+    // @ts-expect-error a value type cannot be given
+    createLazyValidator<{ x: string }>(personSchema, undefined)
 
     // @ts-expect-error nothing is derived from a draft 2020-12 schema
     const claimed: Validator<string> = createLazyValidator(schema, { draft: '2020-12' })

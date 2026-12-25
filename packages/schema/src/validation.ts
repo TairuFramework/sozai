@@ -163,10 +163,6 @@ export function createLazyValidator<const S extends Schema>(
   schema: S,
   options: ValidatorOptions | undefined,
 ): Validator<unknown>
-export function createLazyValidator<T = unknown>(
-  schema: Schema,
-  options: ValidatorOptions | undefined,
-): Validator<NoInfer<T>>
 export function createLazyValidator(
   schema: Schema,
   options?: ValidatorOptions,

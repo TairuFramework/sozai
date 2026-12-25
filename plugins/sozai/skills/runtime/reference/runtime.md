@@ -1,17 +1,22 @@
 # @sozai/runtime
 
-Environment-agnostic `fetch` and randomness. `createRuntime()` fills in `globalThis` defaults so
-consumers always get a fully resolved `Runtime` — no optional checks needed downstream.
+Environment-agnostic `fetch`, randomness, clocks and a shared scheduler. `createRuntime()` fills in `globalThis` defaults so
+consumers always get a fully resolved `Runtime` — no optional checks needed downstream, except for
+`scheduler`: it is optional in the type, so read it with `getScheduler(runtime)`.
 
 ### Exports
 
-| Export            | Kind     | Description                                                                  |
-| ----------------- | -------- | ---------------------------------------------------------------------------- |
-| `Fetch`           | type     | Type alias for `globalThis.fetch`                                            |
-| `GetRandomID`     | type     | `() => string` — synchronous UUID generator                                  |
-| `GetRandomValues` | type     | `<T extends ArrayBufferView>(array: T) => T` — fills array with random bytes |
-| `Runtime`         | type     | Object with `fetch`, `getRandomID`, `getRandomValues` fields                 |
-| `createRuntime`   | function | Returns a `Runtime` with globalThis defaults; accepts partial overrides      |
+| Export                 | Kind     | Description                                                                   |
+| ---------------------- | -------- | ----------------------------------------------------------------------------- |
+| `Fetch`                | type     | Type alias for `globalThis.fetch`                                             |
+| `GetRandomID`          | type     | `() => string` — synchronous UUID generator                                   |
+| `GetRandomValues`      | type     | `<T extends ArrayBufferView>(array: T) => T` — fills array with random bytes  |
+| `Now`                  | type     | `() => number` — a clock in milliseconds                                      |
+| `Runtime`              | type     | Object with the fields below                                                  |
+| `Scheduler`            | type     | The scheduler type of `@sozai/scheduler`, exported again                      |
+| `createRuntime`        | function | Returns a `Runtime` with globalThis defaults; accepts partial overrides       |
+| `getScheduler`         | function | `(runtime) => Scheduler` — the scheduler of a runtime, also one built by hand |
+| `createRuntimeFactory` | function | `(defaults) => createRuntime`, for packages with other defaults               |
 
 ### Runtime shape
 
@@ -20,7 +25,25 @@ type Runtime = {
   fetch: Fetch
   getRandomID: GetRandomID
   getRandomValues: GetRandomValues
+  now: Now
+  monotonicNow: Now
+  readonly scheduler?: Scheduler
 }
+```
+
+`createRuntime()` creates `scheduler` on first use, from `@sozai/scheduler`. A wrapped or copied runtime
+(`createRuntime(runtime)`, `{ ...runtime, fetch }`) shares it. A package calls
+`getScheduler(runtime).scope('<name>')` and disposes that scope, never the scheduler it was given.
+Only the code that created the first runtime, one not made from another runtime, disposes its scheduler. Disposing is permanent for everyone who shares it.
+
+A shared scheduler keeps the clocks of the runtime that created it: a clock given while wrapping does not reach it. A test gives a runtime a test clock together with a scheduler that uses it:
+
+```ts
+import { createRuntime } from '@sozai/runtime'
+import { createScheduler, createTestClock } from '@sozai/scheduler'
+
+const clock = createTestClock()
+const runtime = createRuntime({ ...clock, scheduler: createScheduler(clock) })
 ```
 
 Default implementations delegate to `globalThis` at call time (not bind time), so test spies and
@@ -57,7 +80,7 @@ const testRuntime = createRuntime({
 import type { Runtime } from '@sozai/runtime'
 import { createRuntime } from '@sozai/runtime'
 
-// Every field overridden — no real network, no random noise
+// No real network and no random noise. The clocks keep their defaults
 const testRuntime: Runtime = createRuntime({
   getRandomID: () => 'test-id-001',
   getRandomValues: <T extends ArrayBufferView>(array: T): T => {

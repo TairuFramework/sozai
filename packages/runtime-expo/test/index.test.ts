@@ -84,6 +84,23 @@ describe('createRuntime', () => {
   })
 })
 
+describe('runtime.scheduler', () => {
+  test('wrapping or copying a runtime keeps its scheduler', () => {
+    const runtime = createRuntime()
+    expect(runtime.scheduler).toBeDefined()
+    expect(createRuntime(runtime).scheduler).toBe(runtime.scheduler)
+    expect({ ...runtime }.scheduler).toBe(runtime.scheduler)
+  })
+
+  test('each runtime gets its own scheduler', () => {
+    const scheduler = createRuntime().scheduler
+    expect(scheduler).toBeDefined()
+    expect(createRuntime().scheduler).not.toBe(scheduler)
+    expect(expoRuntime.scheduler).toBeDefined()
+    expect(createRuntime().scheduler).not.toBe(expoRuntime.scheduler)
+  })
+})
+
 describe('polyfillCrypto', () => {
   test('installs both functions when globalThis.crypto is absent', () => {
     vi.stubGlobal('crypto', undefined)

@@ -14,7 +14,7 @@ repo, a cross-process mutex.
 
 - **@sozai/http-client** -- policy-checked outbound HTTP, retries, rate limits and auth appliers. → `reference/http-client.md`
 - **@sozai/http-util** -- IP address parsing and classification (`isPublicAddress`, `isLoopbackHost`), hostnames, `parseRetryAfter` and `getHTTPStatusCategory`. It uses `ErrorCategory` from `@sozai/error`. → `packages/http-util/README.md`
-- **@sozai/runtime** — platform abstraction (`fetch`, randomness) via `createRuntime`. → `reference/runtime.md`
+- **@sozai/runtime** — platform abstraction (`fetch`, randomness, clocks) via `createRuntime`, with a shared scheduler at `runtime.scheduler`, read through `getScheduler(runtime)`. → `reference/runtime.md`
 - **@sozai/runtime-expo** — Expo / React Native runtime binding. → `reference/runtime-expo.md`
 - **@sozai/lock** — filesystem-based cross-process mutex. → `reference/lock.md`, and
   `reference/lock-semantics.md` for the failure modes

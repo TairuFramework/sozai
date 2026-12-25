@@ -468,7 +468,11 @@ importers:
         specifier: workspace:^
         version: link:../error
 
-  packages/runtime: {}
+  packages/runtime:
+    dependencies:
+      '@sozai/scheduler':
+        specifier: workspace:^
+        version: link:../scheduler
 
   packages/runtime-expo:
     dependencies:
@@ -478,6 +482,18 @@ importers:
       expo-crypto:
         specifier: 'catalog:'
         version: 58.0.9(expo@57.0.2(@babel/core@7.29.7(supports-color@8.1.1))(react-native@0.86.0(@babel/core@7.29.7(supports-color@8.1.1))(react@19.2.7)(supports-color@8.1.1))(react@19.2.7)(supports-color@8.1.1))
+
+  packages/scheduler:
+    dependencies:
+      '@sozai/async':
+        specifier: workspace:^
+        version: link:../async
+      '@sozai/event':
+        specifier: workspace:^
+        version: link:../event
+      '@sozai/log':
+        specifier: workspace:^
+        version: link:../log
 
   packages/schema:
     dependencies:

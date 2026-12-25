@@ -1,7 +1,7 @@
 import { CancelInterruption, MAX_DELAY_MS } from '@sozai/async'
 import { expect, test, vi } from 'vitest'
 
-import type { Scheduler, SchedulerParams, Task } from '../src/index.js'
+import { createTestClock, type Scheduler, type SchedulerParams, type Task } from '../src/index.js'
 import { type Entry, SchedulerNode } from '../src/node.js'
 import { createFaultyClock, createSilentLogger, setup } from './fixtures.js'
 
@@ -294,3 +294,36 @@ test('a callback that fails and cannot be armed again reports both errors', asyn
   expect(task.cancelled).toBe(true)
   expect(scheduler.pending()).toEqual([])
 })
+
+test.each(['cancel', 'dispose'] as const)(
+  'an every stopped by %s while it fails to arm again is not reported',
+  async (name) => {
+    const clock = createTestClock()
+    let beforeSet = () => {}
+    const { scheduler, failures } = setup({
+      ...clock,
+      timers: {
+        ...clock.timers,
+        setTimeout: (fn, delayMs) => {
+          beforeSet()
+          return clock.timers.setTimeout(fn, delayMs)
+        },
+      },
+    })
+    const task = scheduler.every(10, () => {
+      beforeSet = () => {
+        beforeSet = () => {}
+        if (name === 'cancel') {
+          task.cancel()
+        } else {
+          void scheduler.dispose()
+        }
+        throw new Error('set failed')
+      }
+    })
+    await clock.advance(10)
+    expect(task.cancelled).toBe(true)
+    expect(failures).toEqual([])
+    expect(scheduler.pending()).toEqual([])
+  },
+)

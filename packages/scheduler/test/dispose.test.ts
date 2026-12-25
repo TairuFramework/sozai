@@ -723,3 +723,24 @@ test('a deadline cancelled during dispose still aborts, one cancelled before doe
   expect(early.signal.aborted).toBe(false)
   expect(scheduler.pending()).toEqual([])
 })
+
+test('cancelling a running task during dispose keeps the dispose reason', async () => {
+  const { clock, scheduler } = setup()
+  const reasons: Array<unknown> = []
+  const fn = (signal: AbortSignal) => {
+    signal.addEventListener('abort', () => reasons.push(signal.reason))
+    return never()
+  }
+  const alarm = scheduler.alarm(fn)
+  alarm.set(1)
+  const tasks = [scheduler.after(1, fn), scheduler.every(1, fn), alarm]
+  await clock.advance(1)
+  scheduler.signal.addEventListener('abort', () => {
+    for (const task of tasks) {
+      task.cancel()
+    }
+  })
+  const reason = new Error('stopped')
+  void scheduler.dispose(reason)
+  expect(reasons).toEqual([reason, reason, reason])
+})

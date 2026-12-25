@@ -103,7 +103,7 @@ class TimedTask implements Task {
   }
 
   cancel(): void {
-    if (this.#isFinished) {
+    if (this.#isFinished || this.#node.closed) {
       return
     }
     this.#stop()
@@ -148,7 +148,9 @@ class TimedTask implements Task {
     try {
       this.arm(this.#intervalMs)
     } catch (error) {
-      this.#fail(error)
+      if (!this.#cancelled) {
+        this.#fail(error)
+      }
     }
   }
 }

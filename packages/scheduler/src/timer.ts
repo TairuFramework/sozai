@@ -2,26 +2,20 @@ import { MAX_DELAY_MS } from '@sozai/async'
 
 import type { TimerHandle, Timers } from './types.js'
 
+export type TimerSettings = {
+  monotonicNow: () => number
+  timers?: Timers
+  onClearFailed: (error: unknown) => void
+}
+
 export type ArmTimerParams = {
   delayMs: number
   keepAlive: boolean
-  monotonicNow: () => number
-  timers?: Timers
   onDue: () => void
+  onFailed: (error: unknown) => void
 }
 
-export type ArmedTimer = { clear(): void }
-
-type StartedTimer = { handle: TimerHandle; clear(): void }
-
-function startTimer(fn: () => void, delayMs: number, timers?: Timers): StartedTimer {
-  if (timers === undefined) {
-    const handle = globalThis.setTimeout(fn, delayMs)
-    return { handle, clear: () => globalThis.clearTimeout(handle) }
-  }
-  const handle = timers.setTimeout(fn, delayMs)
-  return { handle, clear: () => timers.clearTimeout(handle) }
-}
+export type ArmedTimer = { dueAt: number; clear(): void }
 
 function unrefTimer(handle: TimerHandle): void {
   if (
@@ -40,26 +34,57 @@ export function assertDelay(delayMs: number, name = 'delayMs'): void {
   }
 }
 
-export function armTimer(params: ArmTimerParams): ArmedTimer {
-  const { delayMs, keepAlive, monotonicNow, timers, onDue } = params
+export function armTimer(settings: TimerSettings, params: ArmTimerParams): ArmedTimer {
+  const { monotonicNow, timers = globalThis as Timers, onClearFailed } = settings
+  const { delayMs, keepAlive, onDue, onFailed } = params
   const dueAt = monotonicNow() + delayMs
+  let active = true
+  let handle: TimerHandle
 
-  function startStep(remainingMs: number): StartedTimer {
-    const isLast = remainingMs <= MAX_DELAY_MS
-    const onStep = () => {
-      if (isLast) {
-        onDue()
-      } else {
-        current = startStep(Math.max(0, dueAt - monotonicNow()))
-      }
+  function clearNative(): void {
+    try {
+      timers.clearTimeout(handle)
+    } catch (error) {
+      onClearFailed(error)
     }
-    const started = startTimer(onStep, isLast ? remainingMs : MAX_DELAY_MS, timers)
-    if (!keepAlive) {
-      unrefTimer(started.handle)
-    }
-    return started
   }
 
-  let current = startStep(delayMs)
-  return { clear: () => current.clear() }
+  function startStep(remainingMs: number): void {
+    const isLast = remainingMs <= MAX_DELAY_MS
+    const onStep = () => {
+      if (!active) {
+        return
+      }
+      if (isLast) {
+        active = false
+        onDue()
+        return
+      }
+      try {
+        startStep(Math.max(0, dueAt - monotonicNow()))
+      } catch (error) {
+        if (active) {
+          active = false
+          onFailed(error)
+        }
+      }
+    }
+    handle = timers.setTimeout(onStep, isLast ? Math.ceil(remainingMs) : MAX_DELAY_MS)
+    if (!active) {
+      clearNative()
+    } else if (!keepAlive) {
+      unrefTimer(handle)
+    }
+  }
+
+  startStep(delayMs)
+  return {
+    dueAt,
+    clear: () => {
+      if (active) {
+        active = false
+        clearNative()
+      }
+    },
+  }
 }

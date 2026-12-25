@@ -1,7 +1,7 @@
 import { CancelInterruption } from '@sozai/async'
 
 import type { Entry, SchedulerNode } from './node.js'
-import { type ArmedTimer, armTimer, assertDelay } from './timer.js'
+import { type ArmedTimer, assertDelay } from './timer.js'
 import type {
   Alarm,
   AlarmOptions,
@@ -18,26 +18,42 @@ type TimedTaskParams = {
   name?: string
   keepAlive: boolean
   fn: ScheduledFn
+  intervalMs?: number
+}
+
+type TaskLink = { task?: Task }
+
+function cancelOnceSettled(until: PromiseLike<unknown>, link: TaskLink): void {
+  const cancel = () => link.task?.cancel()
+  void Promise.resolve(until).then(cancel, cancel)
 }
 
 class TimedTask implements Task {
   #entry: Entry
   #fn: ScheduledFn
+  #intervalMs: number | undefined
   #keepAlive: boolean
+  #link: TaskLink = { task: this }
   #node: SchedulerNode
   #cancelled = false
   #dueDuringRun = false
   #timer: ArmedTimer | undefined
+  #version = 0
 
-  constructor({ node, kind, name = kind, keepAlive, fn }: TimedTaskParams) {
+  constructor({ node, kind, name = kind, keepAlive, fn, intervalMs }: TimedTaskParams) {
     this.#node = node
     this.#keepAlive = keepAlive
     this.#fn = fn
+    this.#intervalMs = intervalMs
     this.#entry = { name, kind, state: 'waiting', clear: () => this.#stop() }
   }
 
   get cancelled(): boolean {
     return this.#cancelled
+  }
+
+  get link(): TaskLink {
+    return this.#link
   }
 
   get dueAt(): number | undefined {
@@ -56,33 +72,38 @@ class TimedTask implements Task {
     if (this.#cancelled) {
       return
     }
+    const version = this.#version + 1
     this.clear()
-    const { monotonicNow, timers } = this.#node
-    const dueAt = monotonicNow() + delayMs
-    this.#timer = armTimer({
+    const timer = this.#node.startTimer({
       delayMs,
       keepAlive: this.#keepAlive,
-      monotonicNow,
-      timers,
       onDue: () => this.#onDue(),
+      onFailed: (error) => this.#fail(error),
     })
-    this.#entry.dueAt = dueAt
+    if (this.#node.closed) {
+      this.#stop()
+    }
+    if (this.#version !== version) {
+      timer.clear()
+      return
+    }
+    this.#timer = timer
+    this.#entry.dueAt = timer.dueAt
     this.#node.track(this.#entry)
   }
 
   clear(): void {
-    const timer = this.#timer
-    this.#timer = undefined
+    this.#version++
     this.#dueDuringRun = false
     this.#entry.dueAt = undefined
     if (this.#entry.state === 'waiting') {
       this.#node.untrack(this.#entry)
     }
-    timer?.clear()
+    this.#timer?.clear()
   }
 
   cancel(): void {
-    if (this.#cancelled || this.#isFinished) {
+    if (this.#isFinished) {
       return
     }
     this.#stop()
@@ -95,14 +116,16 @@ class TimedTask implements Task {
 
   #stop(): void {
     this.#cancelled = true
+    this.#link.task = undefined
     this.clear()
   }
 
+  #fail(error: unknown): void {
+    this.#stop()
+    this.#node.reportFailure(this.#entry, error)
+  }
+
   #onDue(): void {
-    if (this.#cancelled) {
-      return
-    }
-    this.#timer = undefined
     if (this.#entry.state === 'running') {
       this.#dueDuringRun = true
     } else {
@@ -113,8 +136,20 @@ class TimedTask implements Task {
   async #run(): Promise<void> {
     do {
       this.#dueDuringRun = false
-      await this.#node.run(this.#entry, this.#fn)
+      await this.#node.run(this.#entry, this.#fn, () => this.#armNext())
     } while (this.#dueDuringRun)
+    this.#link.task = undefined
+  }
+
+  #armNext(): void {
+    if (this.#intervalMs === undefined) {
+      return
+    }
+    try {
+      this.arm(this.#intervalMs)
+    } catch (error) {
+      this.#fail(error)
+    }
   }
 }
 
@@ -129,8 +164,7 @@ export function createAfter(
   const task = new TimedTask({ node, kind: 'after', name, keepAlive, fn })
   task.arm(delayMs)
   if (until !== undefined) {
-    const cancel = () => task.cancel()
-    void Promise.resolve(until).then(cancel, cancel)
+    cancelOnceSettled(until, task.link)
   }
   return task
 }
@@ -145,19 +179,7 @@ export function createEvery(
   if (!Number.isFinite(intervalMs) || intervalMs <= 0) {
     throw new RangeError('intervalMs must be a finite number above 0')
   }
-  const task = new TimedTask({
-    node,
-    kind: 'every',
-    name,
-    keepAlive,
-    fn: async (signal) => {
-      try {
-        await fn(signal)
-      } finally {
-        task.arm(intervalMs)
-      }
-    },
-  })
+  const task = new TimedTask({ node, kind: 'every', name, keepAlive, fn, intervalMs })
   task.arm(immediate ? 0 : intervalMs)
   return task
 }

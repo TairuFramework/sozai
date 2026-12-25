@@ -503,3 +503,77 @@ test('a waiting alarm that cannot be set again leaves pending', () => {
   expect(alarm.isSet).toBe(false)
   expect(scheduler.pending()).toEqual([])
 })
+
+test.each([
+  ['after its signal aborted is expected', true],
+  ['before is a failure', false],
+])('an AbortError thrown %s', async (_, aborted) => {
+  const { clock, scheduler, failures } = setup()
+  const gate = Promise.withResolvers<void>()
+  const task = scheduler.after(1, () => gate.promise)
+  await clock.advance(1)
+  if (aborted) task.cancel()
+  const error = new DOMException('The operation was aborted', 'AbortError')
+  gate.reject(error)
+  await clock.advance(0)
+  expect(failures).toEqual(aborted ? [] : [error])
+})
+
+test('an async callback that settles its own until ends up cancelled', async () => {
+  const { clock, scheduler, failures } = setup()
+  const until = Promise.withResolvers<void>()
+  const task = scheduler.after(1, async () => until.resolve(), { until: until.promise })
+  await clock.advance(1)
+  expect(task.cancelled).toBe(true)
+  expect(failures).toEqual([])
+})
+
+test('rounds the native delay up and keeps the due time exact', async () => {
+  const { clock, delays, timers } = createRecordingClock()
+  const { scheduler } = setup({ ...clock, timers })
+  scheduler.after(5.2, () => {})
+  scheduler.after(MAX_DELAY_MS + 0.5, () => {})
+  expect(delays).toEqual([6, MAX_DELAY_MS])
+  expect(scheduler.pending()[0]?.dueAt).toBe(5.2)
+  await clock.advance(MAX_DELAY_MS)
+  expect(delays.at(-1)).toBe(1)
+})
+
+test('a timer that fires early runs the callback once', async () => {
+  let elapsed = 0
+  const fired: Array<() => void> = []
+  const { scheduler } = setup({
+    monotonicNow: () => elapsed,
+    timers: { setTimeout: (fn) => fired.push(fn), clearTimeout: () => {} },
+  })
+  const fn = vi.fn()
+  scheduler.after(10, fn)
+  elapsed = 9.2
+  for (const fire of fired) fire()
+  expect(fn).toHaveBeenCalledOnce()
+  expect(fired).toHaveLength(1)
+})
+
+test('taskFailed names the full path and fires only on the owner', async () => {
+  const error = vi.fn()
+  const logger = createSilentLogger({ error })
+  const { clock, scheduler: root, failures } = setup({ name: 'app', logger })
+  const own = createScheduler({ ...clock, name: 'x', logger })
+  root.attach(own)
+  const leaf = own.scope('y')
+  const scopes: Array<unknown> = []
+  leaf.events.on('taskFailed', ({ scope }) => {
+    scopes.push(scope)
+  })
+  const failure = new Error('failed')
+  leaf.after(1, () => Promise.reject(failure), { name: 'ping' })
+  await clock.advance(1)
+  expect(scopes).toEqual([['app', 'x', 'y']])
+  expect(failures).toEqual([])
+  expect(error).toHaveBeenCalledExactlyOnceWith('Scheduled task failed', {
+    name: 'ping',
+    kind: 'after',
+    scope: ['app', 'x', 'y'],
+    error: failure,
+  })
+})

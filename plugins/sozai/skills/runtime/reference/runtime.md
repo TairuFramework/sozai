@@ -13,6 +13,7 @@ consumers always get a fully resolved `Runtime` — no optional checks needed do
 | `GetRandomValues`      | type     | `<T extends ArrayBufferView>(array: T) => T` — fills array with random bytes  |
 | `Now`                  | type     | `() => number` — a clock in milliseconds                                      |
 | `Runtime`              | type     | Object with the fields below                                                  |
+| `Scheduler`            | type     | The scheduler type of `@sozai/scheduler`, exported again                      |
 | `createRuntime`        | function | Returns a `Runtime` with globalThis defaults; accepts partial overrides       |
 | `getScheduler`         | function | `(runtime) => Scheduler` — the scheduler of a runtime, also one built by hand |
 | `createRuntimeFactory` | function | `(defaults) => createRuntime`, for packages with other defaults               |

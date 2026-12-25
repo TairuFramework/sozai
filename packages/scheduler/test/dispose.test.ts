@@ -670,3 +670,56 @@ test.each([false, 0] as const)('accepts %s as disposeTimeoutMs', (disposeTimeout
   const scheduler = createScheduler({ disposeTimeoutMs })
   expect(() => scheduler.scope('scope', { disposeTimeoutMs })).not.toThrow()
 })
+
+test.each(['before', 'after'])(
+  'a wait keeps the reason of its caller when an abort listener added %s it disposes',
+  async (order) => {
+    const { scheduler } = setup()
+    const controller = new AbortController()
+    const { signal } = controller
+    const reason = new Error('caller')
+    const listen = () => signal.addEventListener('abort', () => void scheduler.dispose())
+    if (order === 'before') listen()
+    const slept = expect(scheduler.sleep(10, { signal })).rejects.toBe(reason)
+    const deadline = scheduler.deadline(10, { signal })
+    if (order === 'after') listen()
+    controller.abort(reason)
+    await slept
+    expect(deadline.signal.reason).toBe(reason)
+  },
+)
+
+test('a sleep keeps the reason of the child whose signal it uses', async () => {
+  const { scheduler: root } = setup()
+  const child = root.scope('child')
+  const reason = new Error('child')
+  child.signal.addEventListener('abort', () => void root.dispose(new Error('root')))
+  const slept = expect(root.sleep(10, { signal: child.signal })).rejects.toBe(reason)
+  await child.dispose(reason)
+  await slept
+})
+
+test('a wait gets the dispose reason when its caller aborts only afterwards', async () => {
+  const { scheduler } = setup()
+  const controller = new AbortController()
+  const deadline = scheduler.deadline(10, { signal: controller.signal })
+  const reason = new Error('stopped')
+  await scheduler.dispose(reason)
+  controller.abort(new Error('late'))
+  expect(deadline.signal.reason).toBe(reason)
+})
+
+test('a deadline cancelled during dispose still aborts, one cancelled before does not', async () => {
+  const { scheduler } = setup()
+  const reason = new Error('stopped')
+  const [early, late] = [scheduler.deadline(10), scheduler.deadline(10)]
+  early.cancel()
+  scheduler.signal.addEventListener('abort', () => {
+    early.cancel()
+    late.cancel()
+  })
+  await scheduler.dispose(reason)
+  expect(late.signal.reason).toBe(reason)
+  expect(early.signal.aborted).toBe(false)
+  expect(scheduler.pending()).toEqual([])
+})

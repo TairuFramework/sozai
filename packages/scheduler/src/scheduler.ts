@@ -1,4 +1,4 @@
-import { getSozaiLogger } from '@sozai/log'
+import { getReporter, getSozaiLogger } from '@sozai/log'
 
 import { SchedulerNode } from './node.js'
 import { createAfter, createAlarm, createEvery } from './tasks.js'
@@ -44,10 +44,21 @@ export function createScheduler(params: SchedulerParams = {}): Scheduler {
     name = 'scheduler',
     monotonicNow = defaultMonotonicNow,
     timers,
-    logger = getSozaiLogger('scheduler'),
     disposeTimeoutMs,
   } = params
-  const node = new SchedulerNode({ name, logger, monotonicNow, timers, disposeTimeoutMs })
+  const logger = params.logger ?? getSozaiLogger('scheduler')
+  const reporter =
+    params.logger === undefined
+      ? getReporter(['sozai', 'scheduler'], '@sozai/scheduler')
+      : undefined
+  const node = new SchedulerNode({
+    name,
+    logger,
+    reporter,
+    monotonicNow,
+    timers,
+    disposeTimeoutMs,
+  })
   logger.debug('Scheduler created', { name })
   return fromNode(node)
 }

@@ -1,3 +1,4 @@
+import { assertDelay } from './timer.js'
 import type { SchedulerParams, TimerHandle, Timers } from './types.js'
 
 export type TestClockParams = { now?: number }
@@ -47,6 +48,7 @@ export function createTestClock(params: TestClockParams = {}): TestClock {
     monotonicNow: () => elapsed,
     timers,
     advance: async (ms) => {
+      assertDelay(ms, 'ms')
       const until = elapsed + ms
       await flushMicrotasks()
       for (let timer = nextDue(until); timer != null; timer = nextDue(until)) {

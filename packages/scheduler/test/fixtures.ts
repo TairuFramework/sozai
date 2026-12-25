@@ -66,3 +66,50 @@ export function createTrackingTimers(): TrackingTimers {
   }
   return { timers, started, cleared }
 }
+
+export type FaultyClock = {
+  clock: TestClock
+  params: Pick<SchedulerParams, 'monotonicNow' | 'timers'>
+  faults: { set?: Error; clear?: Error | 'ignored' }
+  hooks: { set?: () => void; clear?: () => void; now?: () => void }
+  cleared: Array<TimerHandle>
+  live: Set<TimerHandle>
+}
+
+export function createFaultyClock(): FaultyClock {
+  const clock = createTestClock()
+  const faults: FaultyClock['faults'] = {}
+  const hooks: FaultyClock['hooks'] = {}
+  const cleared: Array<TimerHandle> = []
+  const live = new Set<TimerHandle>()
+  const runHook = (name: keyof FaultyClock['hooks']) => {
+    const hook = hooks[name]
+    hooks[name] = undefined
+    hook?.()
+  }
+  const timers: Timers = {
+    setTimeout: (fn, delayMs) => {
+      if (faults.set !== undefined) throw faults.set
+      const handle = clock.timers.setTimeout(() => {
+        live.delete(handle)
+        fn()
+      }, delayMs)
+      live.add(handle)
+      runHook('set')
+      return handle
+    },
+    clearTimeout: (handle) => {
+      cleared.push(handle)
+      runHook('clear')
+      if (faults.clear === 'ignored') return
+      if (faults.clear !== undefined) throw faults.clear
+      live.delete(handle)
+      clock.timers.clearTimeout(handle)
+    },
+  }
+  const monotonicNow = () => {
+    runHook('now')
+    return clock.monotonicNow()
+  }
+  return { clock, params: { monotonicNow, timers }, faults, hooks, cleared, live }
+}

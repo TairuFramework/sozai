@@ -1,6 +1,16 @@
-import { describe, expect, test, vi } from 'vitest'
+import { createScheduler } from '@sozai/scheduler'
+import { beforeEach, describe, expect, expectTypeOf, test, vi } from 'vitest'
 
-import { createRuntime, getScheduler, type Runtime } from '../src/index.js'
+import { createRuntime, getScheduler, type Runtime, type Scheduler } from '../src/index.js'
+
+vi.mock(import('@sozai/scheduler'), async (importOriginal) => {
+  const original = await importOriginal()
+  return { ...original, createScheduler: vi.fn(original.createScheduler) }
+})
+
+beforeEach(() => {
+  vi.mocked(createScheduler).mockClear()
+})
 
 function createManualRuntime(overrides?: Partial<Runtime>): Runtime {
   const { fetch, getRandomID, getRandomValues, now, monotonicNow } = createRuntime(overrides)
@@ -8,6 +18,16 @@ function createManualRuntime(overrides?: Partial<Runtime>): Runtime {
 }
 
 describe('runtime.scheduler', () => {
+  test('creates no scheduler before the first read, and one for all wrapped runtimes', () => {
+    const inner = createRuntime()
+    const outer = createRuntime(createRuntime(inner))
+    expect(createScheduler).not.toHaveBeenCalled()
+    void outer.scheduler
+    expect(createScheduler).toHaveBeenCalledOnce()
+    void [inner.scheduler, outer.scheduler, getScheduler(outer)]
+    expect(createScheduler).toHaveBeenCalledOnce()
+  })
+
   test('creates one scheduler on first use, with the clocks of the runtime', () => {
     const runtime = createRuntime({ now: () => 5, monotonicNow: () => 7 })
     const { scheduler } = runtime
@@ -66,6 +86,15 @@ describe('runtime.scheduler', () => {
 })
 
 describe('getScheduler', () => {
+  test('creates one scheduler for an object built by hand, on the first call', () => {
+    const manual = createManualRuntime()
+    expect(createScheduler).not.toHaveBeenCalled()
+    const scheduler = getScheduler(manual)
+    getScheduler(manual)
+    expect(createScheduler).toHaveBeenCalledOnce()
+    expectTypeOf(scheduler).toEqualTypeOf<Scheduler>()
+  })
+
   test('remembers the scheduler of an object built by hand', () => {
     const manual = createManualRuntime()
     expect(getScheduler(manual)).toBe(getScheduler(manual))

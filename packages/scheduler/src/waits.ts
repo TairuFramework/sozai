@@ -1,7 +1,7 @@
 import { onAbort, TimeoutInterruption } from '@sozai/async'
 
 import type { Entry, SchedulerNode } from './node.js'
-import { armTimer, assertDelay } from './timer.js'
+import { assertDelay } from './timer.js'
 import type { Deadline, DeadlineOptions, SleepOptions } from './types.js'
 
 type StartWaitParams = {
@@ -17,53 +17,42 @@ type StartWaitParams = {
 
 function startWait(params: StartWaitParams): () => void {
   const { node, kind, name = kind, delayMs, keepAlive, signal, onDue, onStop } = params
-  const { monotonicNow, timers } = node
   let ended = false
+  let unlisten = () => {}
 
-  const timer = armTimer({
-    delayMs,
-    keepAlive,
-    monotonicNow,
-    timers,
-    onDue: () => {
-      end()
-      onDue()
-    },
-  })
+  const end = (settle?: () => void) => {
+    if (!ended) {
+      ended = true
+      unlisten()
+      node.untrack(entry)
+      timer.clear()
+      settle?.()
+    }
+  }
+  const stop = (reason: unknown) => {
+    end(() => onStop(signal?.aborted ? signal.reason : reason))
+  }
+
+  const timer = node.startTimer({ delayMs, keepAlive, onDue: () => end(onDue), onFailed: stop })
   const entry: Entry = {
     name,
     kind,
     state: 'waiting',
-    dueAt: monotonicNow() + delayMs,
-    clear: () => timer.clear(),
-    close: (reason) => stop(reason),
+    dueAt: timer.dueAt,
+    clear: timer.clear,
+    close: stop,
   }
-  let unlisten = () => {}
-  node.track(entry)
-  unlisten = onAbort(signal, () => stop(signal?.reason))
-
-  function end(): void {
-    if (ended) {
-      return
-    }
-    ended = true
-    unlisten()
-    node.untrack(entry)
-    timer.clear()
+  if (node.closed) {
+    stop(node.disposeReason)
+  } else {
+    node.track(entry)
+    unlisten = onAbort(signal, () => stop(signal?.reason))
   }
-
-  function stop(reason: unknown): void {
-    if (ended) {
-      return
-    }
-    try {
+  return () => {
+    if (!node.closed) {
       end()
-    } finally {
-      onStop(reason)
     }
   }
-
-  return end
 }
 
 export async function createSleep(

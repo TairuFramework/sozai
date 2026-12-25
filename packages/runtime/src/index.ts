@@ -1,5 +1,7 @@
 import { createScheduler, type Scheduler } from '@sozai/scheduler'
 
+export type { Scheduler } from '@sozai/scheduler'
+
 export type Fetch = typeof globalThis.fetch
 
 export type GetRandomID = () => string

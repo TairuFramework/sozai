@@ -1,8 +1,14 @@
 import { type Deferred, DisposeInterruption, defer } from '@sozai/async'
 import { EventEmitter } from '@sozai/event'
-import type { Logger } from '@sozai/log'
+import type { Logger, Reporter } from '@sozai/log'
 
-import { type ArmedTimer, armTimer, assertDelay } from './timer.js'
+import {
+  type ArmedTimer,
+  type ArmTimerParams,
+  armTimer,
+  assertDelay,
+  type TimerSettings,
+} from './timer.js'
 import type {
   PendingTask,
   ScheduledFn,
@@ -27,6 +33,7 @@ export type Entry = {
 export type SchedulerNodeParams = {
   name: string
   logger: Logger
+  reporter?: Reporter
   monotonicNow: () => number
   timers?: Timers
   disposeTimeoutMs?: number | false
@@ -38,34 +45,40 @@ type TrackedTask = { order: number; task: PendingTask }
 
 let trackedCount = 0
 
+function describeTask({ name, scope }: Pick<PendingTask, 'name' | 'scope'>): string {
+  return `"${name}" in ${scope.join('/')}`
+}
+
 export class SchedulerNode {
   #children = new Set<SchedulerNode>()
   #controller = new AbortController()
   #disposal: Disposal | undefined
-  #disposeTimeoutMs: number | false
   #entries = new Map<Entry, number>()
   #events: EventEmitter<SchedulerEvents>
-  #logger: Logger
-  #monotonicNow: () => number
-  #name: string
+  #params: SchedulerNodeParams & { disposeTimeoutMs: number | false }
   #parent: SchedulerNode | undefined
-  #timers: Timers | undefined
+  #timerSettings: TimerSettings
 
   constructor(params: SchedulerNodeParams) {
-    const { disposeTimeoutMs = DEFAULT_DISPOSE_TIMEOUT_MS } = params
+    const { logger, monotonicNow, timers, disposeTimeoutMs = DEFAULT_DISPOSE_TIMEOUT_MS } = params
     if (disposeTimeoutMs !== false) {
       assertDelay(disposeTimeoutMs, 'disposeTimeoutMs')
     }
-    this.#disposeTimeoutMs = disposeTimeoutMs
-    this.#events = new EventEmitter({ logger: params.logger })
-    this.#logger = params.logger
-    this.#monotonicNow = params.monotonicNow
-    this.#name = params.name
-    this.#timers = params.timers
+    this.#events = new EventEmitter({ logger })
+    this.#params = { ...params, disposeTimeoutMs }
+    this.#timerSettings = {
+      monotonicNow,
+      timers,
+      onClearFailed: (error) => this.#logError('Scheduler timer not cleared', { error }),
+    }
   }
 
   get name(): string {
-    return this.#name
+    return this.#params.name
+  }
+
+  get #path(): Array<string> {
+    return this.#parent === undefined ? [this.name] : [...this.#parent.#path, this.name]
   }
 
   get events(): EventEmitter<SchedulerEvents> {
@@ -73,11 +86,7 @@ export class SchedulerNode {
   }
 
   get monotonicNow(): () => number {
-    return this.#monotonicNow
-  }
-
-  get timers(): Timers | undefined {
-    return this.#timers
+    return this.#params.monotonicNow
   }
 
   get signal(): AbortSignal {
@@ -94,6 +103,10 @@ export class SchedulerNode {
 
   get disposeReason(): unknown {
     return this.#disposal?.reason
+  }
+
+  startTimer(params: ArmTimerParams): ArmedTimer {
+    return armTimer(this.#timerSettings, params)
   }
 
   track(entry: Entry): void {
@@ -113,13 +126,8 @@ export class SchedulerNode {
   }
 
   createScope(name: string, options: ScopeOptions = {}): SchedulerNode {
-    const scope = new SchedulerNode({
-      name,
-      logger: this.#logger,
-      monotonicNow: this.#monotonicNow,
-      timers: this.#timers,
-      disposeTimeoutMs: options.disposeTimeoutMs ?? this.#disposeTimeoutMs,
-    })
+    const { disposeTimeoutMs = this.#params.disposeTimeoutMs } = options
+    const scope = new SchedulerNode({ ...this.#params, name, disposeTimeoutMs })
     this.attach(scope)
     return scope
   }
@@ -163,7 +171,7 @@ export class SchedulerNode {
     const waits = closing.map((node) => ({ node, running: node.#collectRunning() }))
     const entries = closing.flatMap((node) => Array.from(node.#entries.keys()))
     for (const entry of entries) {
-      this.#guard('Scheduler timer not cleared', () => entry.clear())
+      entry.clear()
     }
 
     for (const node of closing) {
@@ -178,7 +186,16 @@ export class SchedulerNode {
     return disposal.promise
   }
 
-  async run(entry: Entry, fn: ScheduledFn): Promise<void> {
+  reportFailure({ name, kind }: Entry, error: unknown): void {
+    const failure = { name, kind, scope: this.#path, error }
+    this.#events.fire('taskFailed', failure)
+    this.#logError('Scheduled task failed', failure, describeTask(failure))
+  }
+
+  async run(entry: Entry, fn: ScheduledFn, onEnd?: () => void): Promise<void> {
+    if (this.closed) {
+      return
+    }
     const controller = new AbortController()
     const settled = defer<void>()
     entry.state = 'running'
@@ -193,21 +210,26 @@ export class SchedulerNode {
       }
     } catch (error) {
       if (!this.#isExpected(error, controller.signal)) {
-        this.#reportFailure(entry, error)
+        this.reportFailure(entry, error)
       }
-    } finally {
-      entry.state = 'waiting'
-      entry.settled = undefined
-      entry.close = undefined
-      if (entry.dueAt === undefined) {
-        this.untrack(entry)
-      }
-      settled.resolve()
     }
+    onEnd?.()
+    entry.state = 'waiting'
+    entry.settled = undefined
+    entry.close = undefined
+    if (entry.dueAt === undefined) {
+      this.untrack(entry)
+    }
+    settled.resolve()
   }
 
   #isExpected(error: unknown, { aborted, reason }: AbortSignal): boolean {
-    return aborted && (error === reason || (this.closed && error === this.disposeReason))
+    return (
+      aborted &&
+      (error === reason ||
+        (this.closed && error === this.disposeReason) ||
+        (error as { name?: unknown } | undefined | null)?.name === 'AbortError')
+    )
   }
 
   #listSubtree(): Array<SchedulerNode> {
@@ -215,7 +237,7 @@ export class SchedulerNode {
   }
 
   #listTracked(parentPath: Array<string>): Array<TrackedTask> {
-    const scope = [...parentPath, this.#name]
+    const scope = [...parentPath, this.name]
     const own = Array.from(this.#entries, ([{ name, kind, state, dueAt }, order]) => ({
       order,
       task: { name, kind, scope, state, ...(dueAt === undefined ? {} : { dueAt }) },
@@ -237,28 +259,31 @@ export class SchedulerNode {
     }
     let limit: ArmedTimer | undefined
     void Promise.all(running).then(() => {
-      this.#guard('Scheduler timer not cleared', () => limit?.clear())
+      limit?.clear()
       this.#leaveParent()
       this.#disposal?.resolve()
     })
-    if (this.#disposeTimeoutMs === false) {
+    const { disposeTimeoutMs } = this.#params
+    if (disposeTimeoutMs === false) {
       return
     }
     const onLimit = () => {
       this.#reportTimeout()
       this.#disposal?.resolve()
     }
-    try {
-      limit = armTimer({
-        delayMs: this.#disposeTimeoutMs,
-        keepAlive: false,
-        monotonicNow: this.#monotonicNow,
-        timers: this.#timers,
-        onDue: onLimit,
-      })
-    } catch (error) {
+    const onFailed = (error: unknown) => {
       this.#logError('Scheduler dispose limit not started', { error })
       onLimit()
+    }
+    try {
+      limit = this.startTimer({
+        delayMs: disposeTimeoutMs,
+        keepAlive: false,
+        onDue: onLimit,
+        onFailed,
+      })
+    } catch (error) {
+      onFailed(error)
     }
   }
 
@@ -280,18 +305,19 @@ export class SchedulerNode {
   #reportTimeout(): void {
     const timeout = { running: this.pending() }
     this.#events.fire('disposeTimedOut', timeout)
-    this.#logError('Scheduler dispose timed out', timeout)
+    const running = timeout.running.map(describeTask).join(', ')
+    const details = `${this.#path.join('/')} still runs ${running}`
+    this.#logError('Scheduler dispose timed out', timeout, details)
   }
 
-  #reportFailure({ name, kind }: Entry, error: unknown): void {
-    const failure = { name, kind, scope: [this.#name], error }
-    this.#events.fire('taskFailed', failure)
-    this.#logError('Scheduled task failed', failure)
-  }
-
-  #logError(message: string, data: Record<string, unknown>): void {
+  #logError(message: string, data: Record<string, unknown>, details?: string): void {
+    const { logger, reporter } = this.#params
     try {
-      this.#logger.error(message, data)
+      if (reporter !== undefined && details !== undefined) {
+        reporter(`${message}: ${details}`, data.error)
+      } else {
+        logger.error(message, data)
+      }
     } catch {}
   }
 }

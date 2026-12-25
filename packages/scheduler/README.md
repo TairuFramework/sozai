@@ -48,16 +48,18 @@ This listener is not told about failures in [scopes or attached schedulers](#err
 | --- | --- |
 | `name` | Name used in `pending()` and in events. Default `'scheduler'` |
 | `monotonicNow` | Clock that due times are measured with. Default `performance.now()` |
-| `timers` | `{ setTimeout, clearTimeout }`. By default the functions on `globalThis`, looked up for each timer |
-| `logger` | A logger from `@sozai/log`. Default category `['sozai', 'scheduler']` |
+| `timers` | `{ setTimeout, clearTimeout }`. By default the functions on `globalThis`, looked up for each timer. See the note below |
+| `logger` | A logger from `@sozai/log`. Default category `['sozai', 'scheduler']`. Without this parameter, failed tasks and dispose timeouts go to `console.error` as long as logging is not configured |
 | `disposeTimeoutMs` | How long `dispose()` waits for running callbacks. Default `5000`, `false` waits without a limit. An invalid value throws a `RangeError` |
 | `now` | Accepted so that a test clock can be spread into the parameters. The scheduler does not read it |
+
+Pass native timer functions inside arrow functions, because browsers refuse to run them with another `this`: `{ setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (id) => clearTimeout(id as number) }`. A `setTimeout` must never call back synchronously.
 
 ## Tasks
 
 A callback gets an `AbortSignal` and may return a promise. It should stop when the signal aborts.
 
-`after`, `every` and `alarm` return a `Task` with `cancel()` and `cancelled`, usable with `using`. Cancelling also aborts the signal of a callback that is running.
+`after`, `every` and `alarm` return a `Task` with `cancel()` and `cancelled`, usable with `using` where the platform has `Symbol.dispose`. Otherwise call `cancel()`. Cancelling also aborts the signal of a callback that is running.
 
 Every delay must be a finite number of at least `0`, and the interval of `every` must be above `0`. Otherwise the call throws a `RangeError`, except `sleep`, which rejects with it.
 
@@ -89,6 +91,8 @@ task.cancel()
 `cancelled` stays `false` on a task that has already run.
 
 `until` cancels the task when the promise resolves or rejects, so a request does not have to keep the task. A rejection causes no error here and is not reported, so handle it where you use the result.
+
+`until` is meant for a promise that belongs to this one operation, not for one that lives as long as the module. An async callback that settles its own `until` ends up cancelled, because it is still running at that moment.
 
 ### `every`
 
@@ -189,7 +193,7 @@ const scheduler = createScheduler()
 await scheduler.sleep(1_000, { signal })
 ```
 
-Rejects with the reason of `signal` if it aborts, and with the dispose reason if the scheduler is disposed.
+Rejects with the reason of `signal` if it aborts, and with the dispose reason if the scheduler is disposed. The first of the two wins.
 
 ### `deadline`
 
@@ -211,7 +215,7 @@ try {
 }
 ```
 
-The signal aborts with a `TimeoutInterruption` from `@sozai/async`, with the reason of the `signal` option if that aborts first, or with the dispose reason. `cancel()` stops the timer and leaves the signal as it is. After that the signal no longer aborts at all: not after the delay, not with the `signal` option and not on dispose.
+The signal aborts with a `TimeoutInterruption` from `@sozai/async`, with the reason of the `signal` option if that aborts first, or with the dispose reason. `cancel()` stops the timer and leaves the signal as it is. After that the signal no longer aborts at all: not after the delay, not with the `signal` option and not on dispose. Once the dispose has begun, `cancel()` does nothing: the signal aborts with the dispose reason.
 
 ### Keeping a Node.js process alive
 
@@ -227,13 +231,17 @@ scheduler.every(1_000, () => console.log('tick'), { keepAlive: true })
 
 ### Time
 
-A due time is absolute and measured with `monotonicNow`, so a change to the system clock has no effect. Time while the computer sleeps may not count, depending on the platform, as with `setTimeout`: a wait can get longer, never shorter. Delays above what `setTimeout` accepts (2,147,483,647 ms) are split into steps.
+A due time is absolute and measured with `monotonicNow`, so a change to the system clock has no effect. Time while the computer sleeps may not count, depending on the platform, as with `setTimeout`, so a wait can get longer. Delays are rounded up to whole milliseconds for `setTimeout`, but a platform timer can still fire up to about 1 ms early, and the scheduler does not wait for the rest. A callback that handles an expiry therefore checks the time itself and sets its alarm again for what is left.
+
+Delays above what `setTimeout` accepts (2,147,483,647 ms) are split into steps.
 
 ### Errors
 
-A callback that throws or rejects emits `taskFailed` with `{ name, kind, scope, error }` and is logged. It never becomes an unhandled rejection. Throwing the abort reason of its own signal, or the dispose reason during a dispose, is not a failure.
+A callback that throws or rejects emits `taskFailed` with `{ name, kind, scope, error }` and is logged. It never becomes an unhandled rejection. Once the signal of the callback has aborted, throwing its reason, the dispose reason or an error named `AbortError` is not a failure.
 
-`taskFailed` is emitted only by the scheduler that owns the task, not by the schedulers above it. Its `scope` holds the name of that scheduler alone.
+If the timer of a waiting task cannot be started again, for the next run of `every` or the next step of a long delay, the task is cancelled and that error is reported in the same way. A `sleep` rejects and a `deadline` aborts with it. A timer that cannot be cleared is logged, and its callback does not run.
+
+`taskFailed` is emitted only by the scheduler that owns the task, not by the schedulers above it. Its `scope` is the full path of names from the root, such as `['app', 'client']`, also in the log.
 
 ## Scopes and attached schedulers
 
@@ -272,7 +280,7 @@ detach()
 
 `attach` throws an `Error` with the message `Unknown scheduler` for a copy such as `{ ...scheduler }`, and for a scheduler made by another installed copy of this package.
 
-A scheduler has at most one parent. Attaching it to a second one, to itself or in a circle throws an `Error`. Attaching to a disposed parent disposes the child. The function that `attach` returns does nothing once the parent is being disposed.
+A scheduler has at most one parent. Attaching it to a second one, to itself or in a circle throws an `Error`. Attaching to a disposed parent, or to one that is being disposed, disposes the child, but the parent does not wait for it. The function that `attach` returns does nothing once the parent is being disposed.
 
 ## Pending work
 
@@ -303,7 +311,7 @@ scheduler.events.on('disposeTimedOut', ({ running }) => console.warn('still runn
 await scheduler.dispose()
 ```
 
-`await using` disposes a scheduler too. `scheduler.signal` aborts when it is disposed.
+`await using` disposes a scheduler too, where the platform has `Symbol.asyncDispose`. Otherwise call `dispose()`. `scheduler.signal` aborts when it is disposed.
 
 `dispose(reason?)` closes the scheduler and everything below it. Steps 1 and 2 happen synchronously, during the call:
 
@@ -313,7 +321,7 @@ await scheduler.dispose()
 
 A callback counts as running until its own promise settles, even if a time limit ended the wait for it.
 
-If callbacks are still running at the limit, the scheduler emits and logs `disposeTimedOut` with them, then resolves. The scheduler that owns a stuck callback does this, and so does each disposed scheduler above it, each with its own limit. A child without a limit therefore cannot block its parent. A limit whose timer cannot be started counts as reached.
+If callbacks are still running at the limit, the scheduler emits and logs `disposeTimedOut` with them, then resolves. The scheduler that owns a stuck callback does this, and so does each disposed scheduler above it, each with its own limit and with paths that start at itself. A child without a limit therefore cannot block its parent. A limit whose timer cannot be started counts as reached.
 
 The limit does not keep a Node.js process alive. A script whose stuck callback holds nothing open can exit before `dispose()` resolves.
 
@@ -355,7 +363,7 @@ await scheduler.dispose()
 console.log(scheduler.pending().length) // 0
 ```
 
-`advance` runs due callbacks in order and lets a limited number of promise steps run between them. It waits for no I/O, and not for a callback to finish, because that callback may itself wait for a later timer.
+`advance` runs due callbacks in order and lets a limited number of promise steps run between them. It waits for no I/O, and not for a callback to finish, because that callback may itself wait for a later timer. If a callback awaits many times in a row, advance in smaller steps, or time moves on before it is done. `advance` rejects with a `RangeError` for a negative or non-finite time.
 
 The dispose limit uses the test clock too. With a stuck callback, `await scheduler.dispose()` hangs, so call `advance` before you await:
 

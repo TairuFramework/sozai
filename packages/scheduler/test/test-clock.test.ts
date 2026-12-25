@@ -70,6 +70,19 @@ describe('createTestClock', () => {
     expect(fn).toHaveBeenCalledOnce()
   })
 
+  test.each([-1, Number.NaN, Number.POSITIVE_INFINITY])(
+    'refuses to advance by %s and stays usable',
+    async (ms) => {
+      const clock = createTestClock()
+      const fn = vi.fn()
+      clock.timers.setTimeout(fn, 5)
+      await expect(clock.advance(ms)).rejects.toThrow(RangeError)
+      expect(clock.monotonicNow()).toBe(0)
+      await clock.advance(5)
+      expect(fn).toHaveBeenCalledOnce()
+    },
+  )
+
   test('advances while the global timers are faked', async () => {
     vi.useFakeTimers()
     try {

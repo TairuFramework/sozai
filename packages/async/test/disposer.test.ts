@@ -97,6 +97,20 @@ describe('Disposer', () => {
     expect(onDisposeError).toHaveBeenCalledWith(error)
   })
 
+  test('settles and reports a dispose callback that throws before it returns a promise', async () => {
+    const error = new Error('dispose boom')
+    const onDisposeError = vi.fn()
+    const disposer = new Disposer({
+      dispose: () => {
+        throw error
+      },
+      onDisposeError,
+    })
+
+    await expect(disposer.dispose()).resolves.toBeUndefined()
+    expect(onDisposeError).toHaveBeenCalledExactlyOnceWith(error)
+  })
+
   test('defers dispose to a microtask when constructed with an already-aborted signal', async () => {
     const controller = new AbortController()
     controller.abort('external reason')

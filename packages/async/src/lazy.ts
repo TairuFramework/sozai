@@ -47,6 +47,7 @@ export class LazyPromise<T> extends Promise<T> {
 
   finally(onFinally?: (() => void | PromiseLike<void>) | null | undefined): Promise<T> {
     this.#promise ??= new Promise(this.#execute)
+    // oxlint-disable-next-line typescript/no-misused-promises -- the native finally waits for the promise of the callback and passes on its rejection
     return this.#promise.finally(onFinally)
   }
 }

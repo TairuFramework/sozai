@@ -106,6 +106,10 @@ export class SchedulerNode {
     return this.#params.monotonicNow
   }
 
+  get random(): (() => number) | undefined {
+    return this.#params.random
+  }
+
   get signal(): AbortSignal {
     return this.#controller.signal
   }

@@ -84,7 +84,28 @@ export type Alarm = Task & {
 
 export type Deadline = { signal: AbortSignal; cancel(): void }
 
-export type TaskKind = 'after' | 'every' | 'alarm' | 'sleep' | 'deadline'
+export type JobDecision = 'stop' | 'retry' | { afterMs: number }
+
+export type JobRunParams = { signal: AbortSignal; attempt: number }
+
+export type JobParams = LaneOptions & {
+  name?: string
+  backoff?: RetryBackoff
+  keepAlive?: boolean
+  classify: (error: unknown) => JobDecision
+  run: (params: JobRunParams) => MaybePromise<void>
+}
+
+export type Job = Disposable & {
+  readonly state: 'idle' | 'running' | 'waiting'
+  readonly cancelled: boolean
+  trigger(): void
+  idle(): Promise<void>
+  settled(): Promise<void>
+  cancel(): void
+}
+
+export type TaskKind = 'after' | 'every' | 'alarm' | 'sleep' | 'deadline' | 'job'
 
 export type PendingTask = {
   name: string
@@ -108,6 +129,7 @@ export type Scheduler = AsyncDisposable & {
   after(delayMs: number, fn: ScheduledFn, options?: TaskOptions): Task
   every(intervalMs: number, fn: ScheduledFn, options?: EveryOptions): Task
   alarm(fn: ScheduledFn, options?: AlarmOptions): Alarm
+  job(params: JobParams): Job
   sleep(delayMs: number, options?: SleepOptions): Promise<void>
   deadline(delayMs: number, options?: DeadlineOptions): Deadline
   scope(name: string, options?: ScopeOptions): Scheduler

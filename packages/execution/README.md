@@ -81,7 +81,7 @@ const cancelled = await pending // a failure with a CancelInterruption
 `signal` and `timeout` in the second argument of the constructor cover the whole chain.
 `signal` and `timeout` in a step object, `{ execute, signal, timeout }`, cover only that step.
 
-All timeouts of a chain, and the total time of a retry, are measured with `monotonicNow` of a `Runtime` from `@sozai/runtime`.
+The `timeout` of a chain or a step, and the total time of a retry, are measured with `monotonicNow` of a `Runtime` from `@sozai/runtime`. The attempt timeout of a retry is a plain timer.
 The default runtime uses `performance.now()`. A host without it must pass its own clock, one that a change of the system time does not affect:
 
 ```ts

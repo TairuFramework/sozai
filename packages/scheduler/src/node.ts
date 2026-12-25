@@ -2,6 +2,7 @@ import { type Deferred, DisposeInterruption, defer } from '@sozai/async'
 import { EventEmitter } from '@sozai/event'
 import type { Logger, Reporter } from '@sozai/log'
 
+import { type Gate, NodeGate, RootGate } from './gate.js'
 import {
   type ArmedTimer,
   type ArmTimerParams,
@@ -26,8 +27,10 @@ export type Entry = {
   state: 'waiting' | 'running'
   dueAt?: number
   settled?: Promise<void>
+  startOrder?: number
   clear(): void
   close?(reason: unknown): void
+  wake?(): void
 }
 
 export type SchedulerNodeParams = {
@@ -36,14 +39,20 @@ export type SchedulerNodeParams = {
   reporter?: Reporter
   monotonicNow: () => number
   timers?: Timers
+  random?: () => number
   disposeTimeoutMs?: number | false
+  rootGate?: RootGate
 }
+
+type Settings = SchedulerNodeParams & { disposeTimeoutMs: number | false; rootGate: RootGate }
 
 type Disposal = Deferred<void> & { reason: unknown }
 
 type TrackedTask = { order: number; task: PendingTask }
 
-let trackedCount = 0
+let orderCount = 0
+
+const wokenNodes = new Map<SchedulerNode, number>()
 
 function describeTask({ name, scope }: Pick<PendingTask, 'name' | 'scope'>): string {
   return `"${name}" in ${scope.join('/')}`
@@ -55,17 +64,25 @@ export class SchedulerNode {
   #disposal: Disposal | undefined
   #entries = new Map<Entry, number>()
   #events: EventEmitter<SchedulerEvents>
-  #params: SchedulerNodeParams & { disposeTimeoutMs: number | false }
+  #gate: NodeGate
+  #params: Settings
   #parent: SchedulerNode | undefined
   #timerSettings: TimerSettings
 
   constructor(params: SchedulerNodeParams) {
-    const { logger, monotonicNow, timers, disposeTimeoutMs = DEFAULT_DISPOSE_TIMEOUT_MS } = params
+    const {
+      logger,
+      monotonicNow,
+      timers,
+      disposeTimeoutMs = DEFAULT_DISPOSE_TIMEOUT_MS,
+      rootGate = new RootGate(),
+    } = params
     if (disposeTimeoutMs !== false) {
       assertDelay(disposeTimeoutMs, 'disposeTimeoutMs')
     }
     this.#events = new EventEmitter({ logger })
-    this.#params = { ...params, disposeTimeoutMs }
+    this.#gate = new NodeGate(rootGate)
+    this.#params = { ...params, disposeTimeoutMs, rootGate }
     this.#timerSettings = {
       monotonicNow,
       timers,
@@ -85,8 +102,16 @@ export class SchedulerNode {
     return this.#events
   }
 
+  get gate(): Gate {
+    return this.#gate
+  }
+
   get monotonicNow(): () => number {
     return this.#params.monotonicNow
+  }
+
+  get random(): (() => number) | undefined {
+    return this.#params.random
   }
 
   get signal(): AbortSignal {
@@ -111,7 +136,7 @@ export class SchedulerNode {
 
   track(entry: Entry): void {
     if (!this.#entries.has(entry)) {
-      this.#entries.set(entry, trackedCount++)
+      this.#entries.set(entry, orderCount++)
     }
   }
 
@@ -151,12 +176,21 @@ export class SchedulerNode {
     child.#parent = this
     this.#children.add(child)
     let attached = true
+    child.#moveGates(this.#gate.root)
     return () => {
       if (attached && !this.closed) {
         attached = false
         child.#leaveParent()
+        child.#moveGates(child.#params.rootGate)
       }
     }
+  }
+
+  wake(): void {
+    if (wokenNodes.size === 0) {
+      void Promise.resolve().then(() => SchedulerNode.#wakeAll())
+    }
+    wokenNodes.set(this, orderCount++)
   }
 
   dispose(reason: unknown = new DisposeInterruption()): Promise<void> {
@@ -167,6 +201,7 @@ export class SchedulerNode {
     const closing = this.#listSubtree().filter((node) => !node.closed)
     for (const node of closing) {
       node.#disposal = node === this ? disposal : { ...defer<void>(), reason }
+      node.#gate.close()
     }
     const waits = closing.map((node) => ({ node, running: node.#collectRunning() }))
     const entries = closing.flatMap((node) => Array.from(node.#entries.keys()))
@@ -179,6 +214,9 @@ export class SchedulerNode {
     }
     for (const entry of entries) {
       this.#guard('Scheduler abort failed', () => entry.close?.(reason))
+    }
+    for (const node of closing) {
+      node.#guard('Scheduler conditions not released', () => node.#gate.releaseHolds())
     }
     for (const { node, running } of waits) {
       node.#finishDispose(running)
@@ -199,6 +237,7 @@ export class SchedulerNode {
     const controller = new AbortController()
     const settled = defer<void>()
     entry.state = 'running'
+    entry.startOrder = orderCount++
     entry.dueAt = undefined
     entry.settled = settled.promise
     entry.close = (reason) => controller.abort(reason)
@@ -221,6 +260,34 @@ export class SchedulerNode {
       this.untrack(entry)
     }
     settled.resolve()
+  }
+
+  static #wakeAll(): void {
+    const woken = new Map(wokenNodes)
+    wokenNodes.clear()
+    const nodes = new Set(Array.from(woken.keys()).flatMap((node) => node.#listSubtree()))
+    for (const node of nodes) {
+      const wakeOrder = node.#findWakeOrder(woken)
+      if (!node.closed && wakeOrder !== undefined) {
+        node.#events.fire('wake', {})
+        for (const entry of node.#entries.keys()) {
+          if (entry.startOrder === undefined || entry.startOrder < wakeOrder) {
+            entry.wake?.()
+          }
+        }
+      }
+    }
+  }
+
+  #findWakeOrder(woken: ReadonlyMap<SchedulerNode, number>): number | undefined {
+    let latest: number | undefined
+    for (let node: SchedulerNode | undefined = this; node !== undefined; node = node.#parent) {
+      const order = woken.get(node)
+      if (order !== undefined && (latest === undefined || order > latest)) {
+        latest = order
+      }
+    }
+    return latest
   }
 
   #isExpected(error: unknown, { aborted, reason }: AbortSignal): boolean {
@@ -285,6 +352,11 @@ export class SchedulerNode {
     } catch (error) {
       onFailed(error)
     }
+  }
+
+  #moveGates(root: RootGate): void {
+    const gates = this.#listSubtree().map((node) => node.#gate)
+    NodeGate.move(gates, root)
   }
 
   #leaveParent(): void {

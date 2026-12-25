@@ -1,5 +1,7 @@
 import { getReporter, getSozaiLogger } from '@sozai/log'
 
+import { RootGate } from './gate.js'
+import { createJob } from './jobs.js'
 import { SchedulerNode } from './node.js'
 import { createAfter, createAlarm, createEvery } from './tasks.js'
 import type { Scheduler, SchedulerParams } from './types.js'
@@ -27,11 +29,13 @@ function fromNode(node: SchedulerNode): Scheduler {
     after: (delayMs, fn, options) => createAfter(node, delayMs, fn, options),
     every: (intervalMs, fn, options) => createEvery(node, intervalMs, fn, options),
     alarm: (fn, options) => createAlarm(node, fn, options),
+    job: (params) => createJob(node, params),
     sleep: (delayMs, options) => createSleep(node, delayMs, options),
     deadline: (delayMs, options) => createDeadline(node, delayMs, options),
     scope: (name, options) => fromNode(node.createScope(name, options)),
     attach: (child) => node.attach(getNode(child)),
     pending: () => node.pending(),
+    wake: () => node.wake(),
     dispose: (reason) => node.dispose(reason),
     [Symbol.asyncDispose]: () => node.dispose(),
   }
@@ -44,7 +48,10 @@ export function createScheduler(params: SchedulerParams = {}): Scheduler {
     name = 'scheduler',
     monotonicNow = defaultMonotonicNow,
     timers,
+    random,
     disposeTimeoutMs,
+    conditions,
+    lanes,
   } = params
   const logger = params.logger ?? getSozaiLogger('scheduler')
   const reporter =
@@ -57,7 +64,9 @@ export function createScheduler(params: SchedulerParams = {}): Scheduler {
     reporter,
     monotonicNow,
     timers,
+    random,
     disposeTimeoutMs,
+    rootGate: new RootGate({ conditions, lanes }),
   })
   logger.debug('Scheduler created', { name })
   return fromNode(node)

@@ -1,11 +1,24 @@
+export { createConditions } from './conditions.js'
 export { createScheduler } from './scheduler.js'
 export { createTestClock, type TestClock, type TestClockParams } from './test-clock.js'
 export type {
   Alarm,
   AlarmOptions,
+  ConditionDefinition,
+  ConditionEvents,
+  Conditions,
+  ConditionsParams,
+  ConditionsSource,
   Deadline,
   DeadlineOptions,
   EveryOptions,
+  Job,
+  JobDecision,
+  JobParams,
+  JobRunParams,
+  Lane,
+  LaneOptions,
+  LaneSettings,
   PendingTask,
   ScheduledFn,
   Scheduler,

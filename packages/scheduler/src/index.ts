@@ -1,3 +1,4 @@
+export { createScheduler } from './scheduler.js'
 export { createTestClock, type TestClock, type TestClockParams } from './test-clock.js'
 export type {
   Alarm,

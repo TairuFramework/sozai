@@ -68,4 +68,8 @@ export type Scheduler = {
   name: string
   signal: AbortSignal
   events: EventsSource<SchedulerEvents>
+  after(delayMs: number, fn: ScheduledFn, options?: TaskOptions): Task
+  every(intervalMs: number, fn: ScheduledFn, options?: EveryOptions): Task
+  alarm(fn: ScheduledFn, options?: AlarmOptions): Alarm
+  pending(): Array<PendingTask>
 }

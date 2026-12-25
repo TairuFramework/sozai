@@ -20,7 +20,17 @@ declare const runtime: Runtime
 const scheduler = getScheduler(runtime).scope('client')
 ```
 
-The code that creates a runtime with `createRuntime()` owns `runtime.scheduler` and disposes it.
+Only the code that created the first runtime, one not made from another runtime, disposes `runtime.scheduler`. A wrapped or copied runtime shares the scheduler of the runtime it was made from, and disposing is permanent for everyone who shares it.
+
+A shared scheduler keeps the clocks of the runtime that created it: a clock given while wrapping does not reach it. A test gives a runtime a test clock together with a scheduler that uses it:
+
+```ts
+import { createRuntime } from '@sozai/runtime'
+import { createScheduler, createTestClock } from '@sozai/scheduler'
+
+const clock = createTestClock()
+const runtime = createRuntime({ ...clock, scheduler: createScheduler(clock) })
+```
 
 To create a scheduler of your own:
 
@@ -104,28 +114,49 @@ One timer that can be set again. It does nothing until it is set.
 import { createScheduler } from '@sozai/scheduler'
 
 declare function save(signal: AbortSignal): Promise<void>
-declare function flush(signal: AbortSignal): Promise<void>
 
 const scheduler = createScheduler()
 
-const debounce = scheduler.alarm(save)
-debounce.set(500)
+let unsaved = false
+let saving = Promise.resolve()
+function flush(signal: AbortSignal): Promise<void> {
+  saving = saving.catch(() => {}).then(async () => {
+    if (!unsaved) return
+    unsaved = false
+    await save(signal)
+  })
+  return saving
+}
 
-const batch = scheduler.alarm(flush)
-function add(urgent: boolean): void {
-  batch.setEarlier(urgent ? 100 : 1_000)
+const debounce = scheduler.alarm(flush)
+function changed(): void {
+  unsaved = true
+  debounce.set(500)
 }
 
 async function shutdown(): Promise<void> {
-  if (debounce.isSet) {
-    debounce.clear()
-    await save(scheduler.signal)
-  }
+  debounce.clear()
+  await flush(scheduler.signal)
   await scheduler.dispose()
 }
 ```
 
-An alarm does not keep the process alive by default and does not run on dispose, so flush a debounced save before shutdown, as `shutdown` does here.
+An alarm does not keep the process alive by default and does not run on dispose, which also aborts a running callback. So `shutdown` waits for a running save and writes what is left before it disposes. `isSet` cannot tell what is left: it is `false` while the callback runs, also if the alarm fell due again during that run.
+
+`setEarlier` collects changes without pushing the run further away:
+
+```ts
+import { createScheduler } from '@sozai/scheduler'
+
+declare function send(signal: AbortSignal): Promise<void>
+
+const scheduler = createScheduler()
+
+const batch = scheduler.alarm(send)
+function add(urgent: boolean): void {
+  batch.setEarlier(urgent ? 100 : 1_000)
+}
+```
 
 | Member | Description |
 | --- | --- |

@@ -14,7 +14,7 @@ export type Runtime = {
   getRandomValues: GetRandomValues
   now: Now
   monotonicNow: Now
-  scheduler?: Scheduler
+  readonly scheduler?: Scheduler
 }
 
 function defaultFetch(...args: Parameters<Fetch>): ReturnType<Fetch> {
@@ -38,8 +38,11 @@ function defaultMonotonicNow(): number {
 }
 
 function createRuntimeScheduler(runtime: Runtime): Scheduler {
-  const { now, monotonicNow } = runtime
-  return createScheduler({ name: 'runtime', now, monotonicNow })
+  return createScheduler({
+    name: 'runtime',
+    now: () => runtime.now(),
+    monotonicNow: () => runtime.monotonicNow(),
+  })
 }
 
 export function createRuntimeFactory(

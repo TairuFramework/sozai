@@ -1,3 +1,4 @@
+/// <reference lib="esnext.disposable" preserve="true" />
 import type { MaybePromise } from '@sozai/async'
 import type { EventsSource } from '@sozai/event'
 import type { Logger } from '@sozai/log'

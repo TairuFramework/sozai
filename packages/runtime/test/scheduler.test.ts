@@ -45,6 +45,15 @@ describe('runtime.scheduler', () => {
     expect(createRuntime({ scheduler: undefined }).scheduler).toBeDefined()
   })
 
+  test('overriding a clock while wrapping keeps the shared scheduler and its clock', () => {
+    const inner = createRuntime({ monotonicNow: () => 7 })
+    const outer = createRuntime({ ...inner, monotonicNow: () => 100 })
+    expect(outer.scheduler).toBe(inner.scheduler)
+    const task = outer.scheduler?.after(10, () => {})
+    expect(outer.scheduler?.pending()[0]?.dueAt).toBe(17)
+    task?.cancel()
+  })
+
   test('a disposed scheduler is not replaced', async () => {
     const runtime = createRuntime()
     const wrapped = createRuntime(runtime)
@@ -71,5 +80,27 @@ describe('getScheduler', () => {
     const task = scheduler.after(10, () => {})
     expect(scheduler.pending()[0]?.dueAt).toBe(17)
     task.cancel()
+  })
+
+  test('calls a clock that uses this on the hand-built runtime', () => {
+    const manual = {
+      ...createManualRuntime(),
+      time: 7,
+      monotonicNow() {
+        return this.time
+      },
+    }
+    const scheduler = getScheduler(manual)
+    const task = scheduler.after(10, () => {})
+    expect(scheduler.pending()[0]?.dueAt).toBe(17)
+    task.cancel()
+  })
+
+  test('wrapping an object built by hand does not take over its remembered scheduler', () => {
+    const manual = createManualRuntime()
+    const remembered = getScheduler(manual)
+    const wrapped = createRuntime(manual).scheduler
+    expect(wrapped).toBeDefined()
+    expect(wrapped).not.toBe(remembered)
   })
 })

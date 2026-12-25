@@ -1,5 +1,11 @@
 # @sozai/event
 
+## 0.1.8
+
+### Patch Changes
+
+- Stop `readable()` from reporting an error when its signal is aborted while an event is being delivered.
+
 ## 0.1.7
 
 ### Patch Changes

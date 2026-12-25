@@ -1,6 +1,6 @@
 {
   "name": "@sozai/error",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Coded errors, typed registries and category checks",
   "keywords": [
     "error",

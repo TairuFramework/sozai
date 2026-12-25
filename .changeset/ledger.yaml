@@ -31,6 +31,11 @@
   dir: packages/async
   intents:
     - async-maybe-promise
+"@sozai/async@0.4.8":
+  dir: packages/async
+  intents:
+    - async-unawaited-dispose
+    - typed-results
 "@sozai/bytes@0.1.0":
   dir: packages/bytes
   intents:
@@ -63,6 +68,10 @@
   dir: packages/error
   intents:
     - error-package
+"@sozai/error@0.1.1":
+  dir: packages/error
+  intents:
+    - typed-results
 "@sozai/event@0.1.6":
   dir: packages/event
   intents:
@@ -71,6 +80,14 @@
   dir: packages/event
   intents:
     - event-prune-empty-listeners
+"@sozai/event@0.1.8":
+  dir: packages/event
+  intents:
+    - event-readable-abort
+"@sozai/execution@0.3.0":
+  dir: packages/execution
+  intents:
+    - typed-results
 "@sozai/flow-graph@0.2.0":
   dir: packages/flow-graph
   intents:
@@ -208,6 +225,10 @@
   dir: packages/patch
   intents:
     - coded-errors
+"@sozai/result@0.3.0":
+  dir: packages/result
+  intents:
+    - typed-results
 "@sozai/runtime-expo@0.3.1":
   dir: packages/runtime-expo
   intents:
@@ -236,3 +257,8 @@
   dir: packages/schema
   intents:
     - schema-validator-release
+"@sozai/state@0.1.0":
+  dir: packages/state
+  intents:
+    - state-package
+    - state-store

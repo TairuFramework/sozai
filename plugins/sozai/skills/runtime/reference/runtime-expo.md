@@ -7,6 +7,9 @@ afterward still applies). Also exports a helper to patch `globalThis.crypto` whe
 > **Independent versioning.** `@sozai/runtime-expo` tracks the Expo SDK. It may increment a major
 > version independently of the frozen `@sozai/runtime` core, following the `runtime-<env>` pattern.
 
+`createRuntime` behaves as in `@sozai/runtime`, including `scheduler`. `expoRuntime` has a scheduler of
+its own.
+
 ### Exports
 
 | Export           | Kind     | Description                                                                                                       |

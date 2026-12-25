@@ -1,4 +1,4 @@
-import type { GetRandomValues, Runtime } from '@sozai/runtime'
+import { createRuntimeFactory, type GetRandomValues, type Runtime } from '@sozai/runtime'
 import { getRandomValues, randomUUID } from 'expo-crypto'
 
 function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -13,23 +13,15 @@ function defaultMonotonicNow(): number {
   return performance.now()
 }
 
-export const expoRuntime: Runtime = {
+export const createRuntime = createRuntimeFactory({
   fetch: defaultFetch,
   getRandomID: randomUUID,
   getRandomValues: getRandomValues as GetRandomValues,
   now: defaultNow,
   monotonicNow: defaultMonotonicNow,
-}
+})
 
-export function createRuntime(overrides?: Partial<Runtime>): Runtime {
-  return {
-    fetch: overrides?.fetch ?? expoRuntime.fetch,
-    getRandomID: overrides?.getRandomID ?? expoRuntime.getRandomID,
-    getRandomValues: overrides?.getRandomValues ?? expoRuntime.getRandomValues,
-    now: overrides?.now ?? expoRuntime.now,
-    monotonicNow: overrides?.monotonicNow ?? expoRuntime.monotonicNow,
-  }
-}
+export const expoRuntime: Runtime = createRuntime()
 
 export function polyfillCrypto(override = false) {
   if (typeof globalThis.crypto === 'undefined') {

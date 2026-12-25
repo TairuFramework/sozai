@@ -1,17 +1,20 @@
 # @sozai/runtime
 
-Environment-agnostic `fetch` and randomness. `createRuntime()` fills in `globalThis` defaults so
+Environment-agnostic `fetch`, randomness, clocks and a shared scheduler. `createRuntime()` fills in `globalThis` defaults so
 consumers always get a fully resolved `Runtime` — no optional checks needed downstream.
 
 ### Exports
 
-| Export            | Kind     | Description                                                                  |
-| ----------------- | -------- | ---------------------------------------------------------------------------- |
-| `Fetch`           | type     | Type alias for `globalThis.fetch`                                            |
-| `GetRandomID`     | type     | `() => string` — synchronous UUID generator                                  |
-| `GetRandomValues` | type     | `<T extends ArrayBufferView>(array: T) => T` — fills array with random bytes |
-| `Runtime`         | type     | Object with `fetch`, `getRandomID`, `getRandomValues` fields                 |
-| `createRuntime`   | function | Returns a `Runtime` with globalThis defaults; accepts partial overrides      |
+| Export                 | Kind     | Description                                                                   |
+| ---------------------- | -------- | ----------------------------------------------------------------------------- |
+| `Fetch`                | type     | Type alias for `globalThis.fetch`                                             |
+| `GetRandomID`          | type     | `() => string` — synchronous UUID generator                                   |
+| `GetRandomValues`      | type     | `<T extends ArrayBufferView>(array: T) => T` — fills array with random bytes  |
+| `Now`                  | type     | `() => number` — a clock in milliseconds                                      |
+| `Runtime`              | type     | Object with the fields below                                                  |
+| `createRuntime`        | function | Returns a `Runtime` with globalThis defaults; accepts partial overrides       |
+| `getScheduler`         | function | `(runtime) => Scheduler` — the scheduler of a runtime, also one built by hand |
+| `createRuntimeFactory` | function | `(defaults) => createRuntime`, for packages with other defaults               |
 
 ### Runtime shape
 
@@ -20,8 +23,15 @@ type Runtime = {
   fetch: Fetch
   getRandomID: GetRandomID
   getRandomValues: GetRandomValues
+  now: Now
+  monotonicNow: Now
+  scheduler?: Scheduler
 }
 ```
+
+`createRuntime()` creates `scheduler` on first use, from `@sozai/scheduler`. A wrapped or copied runtime
+(`createRuntime(runtime)`, `{ ...runtime, fetch }`) shares it. A package calls
+`getScheduler(runtime).scope('<name>')` and disposes that scope, never the scheduler it was given.
 
 Default implementations delegate to `globalThis` at call time (not bind time), so test spies and
 mocks on `globalThis.fetch`, `globalThis.crypto.*` remain effective.

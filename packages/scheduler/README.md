@@ -8,7 +8,21 @@ Timers and lifetime for scheduled work: one scheduler owns every timer a module 
 pnpm add @sozai/scheduler
 ```
 
-## Creating a scheduler
+## Getting a scheduler
+
+A package that accepts a `Runtime` from `@sozai/runtime` uses the scheduler of that runtime, through a [scope](#scopes-and-attached-schedulers) of its own:
+
+```ts
+import { getScheduler, type Runtime } from '@sozai/runtime'
+
+declare const runtime: Runtime
+
+const scheduler = getScheduler(runtime).scope('client')
+```
+
+The code that creates a runtime with `createRuntime()` owns `runtime.scheduler` and disposes it.
+
+To create a scheduler of your own:
 
 ```ts
 import { createScheduler } from '@sozai/scheduler'
@@ -18,13 +32,15 @@ const scheduler = createScheduler({ name: 'app' })
 scheduler.events.on('taskFailed', ({ name, kind, error }) => console.error(name, kind, error))
 ```
 
+This listener is not told about failures in [scopes or attached schedulers](#errors).
+
 | Parameter | Description |
 | --- | --- |
 | `name` | Name used in `pending()` and in events. Default `'scheduler'` |
 | `monotonicNow` | Clock that due times are measured with. Default `performance.now()` |
 | `timers` | `{ setTimeout, clearTimeout }`. By default the functions on `globalThis`, looked up for each timer |
 | `logger` | A logger from `@sozai/log`. Default category `['sozai', 'scheduler']` |
-| `disposeTimeoutMs` | How long `dispose()` waits for running callbacks. Default `5000`, `false` waits without a limit |
+| `disposeTimeoutMs` | How long `dispose()` waits for running callbacks. Default `5000`, `false` waits without a limit. An invalid value throws a `RangeError` |
 | `now` | Accepted so that a test clock can be spread into the parameters. The scheduler does not read it |
 
 ## Tasks
@@ -33,7 +49,7 @@ A callback gets an `AbortSignal` and may return a promise. It should stop when t
 
 `after`, `every` and `alarm` return a `Task` with `cancel()` and `cancelled`, usable with `using`. Cancelling also aborts the signal of a callback that is running.
 
-Every delay must be a finite number of at least `0`, and the interval of `every` must be above `0`. Otherwise the call throws a `RangeError`.
+Every delay must be a finite number of at least `0`, and the interval of `every` must be above `0`. Otherwise the call throws a `RangeError`, except `sleep`, which rejects with it.
 
 ### `after`
 
@@ -47,8 +63,20 @@ declare const response: Promise<unknown>
 const scheduler = createScheduler()
 
 const task = scheduler.after(30_000, () => console.log('still waiting'), { until: response })
+```
+
+The returned task can also be cancelled by hand:
+
+```ts
+import { createScheduler } from '@sozai/scheduler'
+
+const scheduler = createScheduler()
+
+const task = scheduler.after(1_000, () => console.log('not run'))
 task.cancel()
 ```
+
+`cancelled` stays `false` on a task that has already run.
 
 `until` cancels the task when the promise resolves or rejects, so a request does not have to keep the task. A rejection causes no error here and is not reported, so handle it where you use the result.
 
@@ -84,14 +112,25 @@ const debounce = scheduler.alarm(save)
 debounce.set(500)
 
 const batch = scheduler.alarm(flush)
-batch.setEarlier(1_000)
-batch.clear()
+function add(urgent: boolean): void {
+  batch.setEarlier(urgent ? 100 : 1_000)
+}
+
+async function shutdown(): Promise<void> {
+  if (debounce.isSet) {
+    debounce.clear()
+    await save(scheduler.signal)
+  }
+  await scheduler.dispose()
+}
 ```
+
+An alarm does not keep the process alive by default and does not run on dispose, so flush a debounced save before shutdown, as `shutdown` does here.
 
 | Member | Description |
 | --- | --- |
-| `set(delayMs)` | Replaces the due time, as in a debounce |
-| `setEarlier(delayMs)` | Only moves the due time forward, or sets it if it is not set |
+| `set(delayMs)` | Replaces the due time, as in a debounce. Does nothing after `cancel()` or dispose |
+| `setEarlier(delayMs)` | Only moves the due time earlier, or sets it if it is not set. Does nothing after `cancel()` or dispose |
 | `clear()` | Removes the due time until it is set again. A running callback goes on |
 | `cancel()` | Stops the alarm for good and aborts a running callback |
 | `isSet` | Whether there is a due time |
@@ -133,7 +172,7 @@ try {
 }
 ```
 
-The signal aborts with a `TimeoutInterruption` from `@sozai/async`, with the reason of the `signal` option if that aborts first, or with the dispose reason. `cancel()` stops the timer and leaves the signal as it is, no longer following the `signal` option.
+The signal aborts with a `TimeoutInterruption` from `@sozai/async`, with the reason of the `signal` option if that aborts first, or with the dispose reason. `cancel()` stops the timer and leaves the signal as it is. After that the signal no longer aborts at all: not after the delay, not with the `signal` option and not on dispose.
 
 ### Keeping a Node.js process alive
 
@@ -192,6 +231,8 @@ detach()
 | Disposed with the parent | Yes | Yes |
 | Listed in the parent's `pending()` | Yes | Yes |
 
+`attach` throws an `Error` with the message `Unknown scheduler` for a copy such as `{ ...scheduler }`, and for a scheduler made by another installed copy of this package.
+
 A scheduler has at most one parent. Attaching it to a second one, to itself or in a circle throws an `Error`. Attaching to a disposed parent disposes the child. The function that `attach` returns does nothing once the parent is being disposed.
 
 ## Pending work
@@ -225,15 +266,17 @@ await scheduler.dispose()
 
 `await using` disposes a scheduler too. `scheduler.signal` aborts when it is disposed.
 
-`dispose(reason?)` closes the scheduler and everything below it in one synchronous step:
+`dispose(reason?)` closes the scheduler and everything below it. Steps 1 and 2 happen synchronously, during the call:
 
 1. No new work is accepted and all timers are cleared.
 2. The signals abort with a `DisposeInterruption` from `@sozai/async`, or with the given reason. Pending `sleep` promises reject and live `deadline` signals abort with that same reason.
 3. The returned promise waits for callbacks that are still running, up to `disposeTimeoutMs`. It never rejects.
 
-A callback counts as running until its own promise settles, even if its caller already gave up.
+A callback counts as running until its own promise settles, even if a time limit ended the wait for it.
 
 If callbacks are still running at the limit, the scheduler emits and logs `disposeTimedOut` with them, then resolves. The scheduler that owns a stuck callback does this, and so does each disposed scheduler above it, each with its own limit. A child without a limit therefore cannot block its parent. A limit whose timer cannot be started counts as reached.
+
+The limit does not keep a Node.js process alive. A script whose stuck callback holds nothing open can exit before `dispose()` resolves.
 
 After dispose:
 
@@ -248,11 +291,11 @@ After dispose:
 - A module that closes a resource its callbacks use, such as a database, sets `disposeTimeoutMs: false` on its scope and waits for that scope's `dispose()` before it closes the resource. Its callbacks must stop when their signal aborts.
 - Packages shut down first, and the host disposes the root scheduler last. It then catches whatever a package forgot.
 - A host that removes its timer functions, as a worker may when it shuts down, disposes its scheduler first.
-- Time limits for the shutdown itself do not come from the scheduler, because it no longer starts timers then. Use `raceAttempt` or `ScheduledTimeout` from `@sozai/async`.
+- A disposed scheduler starts no timers for you, so it cannot limit your own shutdown steps. Use `raceAttempt` or `ScheduledTimeout` from `@sozai/async`.
 
 ## Testing
 
-`createTestClock()` returns the `now`, `monotonicNow` and `timers` parameters of a scheduler, and `advance(ms)`, so a test never waits for real time.
+`createTestClock()` returns the `now`, `monotonicNow` and `timers` parameters of a scheduler, and `advance(ms)`, so a test never waits for real time. `createTestClock({ now })` sets the start of the wall clock, which is `0` by default.
 
 ```ts
 import { createScheduler, createTestClock } from '@sozai/scheduler'
@@ -273,6 +316,21 @@ await scheduler.dispose()
 console.log(scheduler.pending().length) // 0
 ```
 
-`advance` runs due callbacks in order and lets ready promise reactions run between them. It does not wait for a callback to finish, because that callback may itself wait for a later timer.
+`advance` runs due callbacks in order and lets a limited number of promise steps run between them. It waits for no I/O, and not for a callback to finish, because that callback may itself wait for a later timer.
+
+The dispose limit uses the test clock too. With a stuck callback, `await scheduler.dispose()` hangs, so call `advance` before you await:
+
+```ts
+import { createScheduler, createTestClock } from '@sozai/scheduler'
+
+const clock = createTestClock()
+const scheduler = createScheduler(clock)
+scheduler.after(0, () => new Promise<void>(() => {}))
+await clock.advance(0)
+
+const disposed = scheduler.dispose()
+await clock.advance(5_000)
+await disposed
+```
 
 An empty `pending()` after shutdown is the standard teardown check. To check that a module uses the scheduler it was given, start its timed work and look for it in `pending()`.

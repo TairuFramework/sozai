@@ -1,3 +1,5 @@
+import { createScheduler, type Scheduler } from '@sozai/scheduler'
+
 export type Fetch = typeof globalThis.fetch
 
 export type GetRandomID = () => string
@@ -12,6 +14,7 @@ export type Runtime = {
   getRandomValues: GetRandomValues
   now: Now
   monotonicNow: Now
+  scheduler?: Scheduler
 }
 
 function defaultFetch(...args: Parameters<Fetch>): ReturnType<Fetch> {
@@ -34,12 +37,46 @@ function defaultMonotonicNow(): number {
   return performance.now()
 }
 
-export function createRuntime(overrides?: Partial<Runtime>): Runtime {
-  return {
-    fetch: overrides?.fetch ?? defaultFetch,
-    getRandomID: overrides?.getRandomID ?? defaultGetRandomID,
-    getRandomValues: overrides?.getRandomValues ?? defaultGetRandomValues,
-    now: overrides?.now ?? defaultNow,
-    monotonicNow: overrides?.monotonicNow ?? defaultMonotonicNow,
+function createRuntimeScheduler(runtime: Runtime): Scheduler {
+  const { now, monotonicNow } = runtime
+  return createScheduler({ name: 'runtime', now, monotonicNow })
+}
+
+export function createRuntimeFactory(
+  defaults: Omit<Runtime, 'scheduler'>,
+): (overrides?: Partial<Runtime>) => Runtime {
+  return (overrides) => {
+    let scheduler: Scheduler | undefined
+    const runtime: Runtime = {
+      fetch: overrides?.fetch ?? defaults.fetch,
+      getRandomID: overrides?.getRandomID ?? defaults.getRandomID,
+      getRandomValues: overrides?.getRandomValues ?? defaults.getRandomValues,
+      now: overrides?.now ?? defaults.now,
+      monotonicNow: overrides?.monotonicNow ?? defaults.monotonicNow,
+      get scheduler(): Scheduler {
+        scheduler ??= overrides?.scheduler ?? createRuntimeScheduler(runtime)
+        return scheduler
+      },
+    }
+    return runtime
   }
+}
+
+export const createRuntime = createRuntimeFactory({
+  fetch: defaultFetch,
+  getRandomID: defaultGetRandomID,
+  getRandomValues: defaultGetRandomValues,
+  now: defaultNow,
+  monotonicNow: defaultMonotonicNow,
+})
+
+const schedulers = new WeakMap<Runtime, Scheduler>()
+
+export function getScheduler(runtime: Runtime): Scheduler {
+  let scheduler = runtime.scheduler ?? schedulers.get(runtime)
+  if (scheduler === undefined) {
+    scheduler = createRuntimeScheduler(runtime)
+    schedulers.set(runtime, scheduler)
+  }
+  return scheduler
 }

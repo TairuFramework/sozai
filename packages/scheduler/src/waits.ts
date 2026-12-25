@@ -38,8 +38,9 @@ function startWait(params: StartWaitParams): () => void {
     clear: () => timer.clear(),
     close: (reason) => stop(reason),
   }
-  const unlisten = onAbort(signal, () => stop(signal?.reason))
+  let unlisten = () => {}
   node.track(entry)
+  unlisten = onAbort(signal, () => stop(signal?.reason))
 
   function end(): void {
     if (ended) {

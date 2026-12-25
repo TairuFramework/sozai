@@ -6,11 +6,12 @@ import { createDeadline, createSleep } from '../src/waits.js'
 import { createSilentLogger, createTrackingTimers, setup } from './fixtures.js'
 
 function setupNode() {
+  const { timers, started, cleared } = createTrackingTimers()
   const node = new SchedulerNode({
     name: 'node',
     logger: createSilentLogger(),
     monotonicNow: () => 0,
-    timers: createTrackingTimers().timers,
+    timers,
   })
   const entries: Array<Entry> = []
   const track = node.track.bind(node)
@@ -18,14 +19,16 @@ function setupNode() {
     entries.push(entry)
     track(entry)
   })
-  return { node, entries }
+  return { node, entries, started, cleared }
 }
 
 test('sleep resolves at its time, and rejects with the reason of its signal', async () => {
   const { clock, scheduler } = setup()
   const done = vi.fn()
   void scheduler.sleep(10).then(done)
-  await clock.advance(10)
+  await clock.advance(9)
+  expect(done).not.toHaveBeenCalled()
+  await clock.advance(1)
   expect(done).toHaveBeenCalledOnce()
   const controller = new AbortController()
   const reason = new Error('stopped')
@@ -39,7 +42,9 @@ test('sleep resolves at its time, and rejects with the reason of its signal', as
 test('deadline aborts with a TimeoutInterruption', async () => {
   const { clock, scheduler } = setup()
   const { signal } = scheduler.deadline(10, { message: 'hub info' })
-  await clock.advance(10)
+  await clock.advance(9)
+  expect(signal.aborted).toBe(false)
+  await clock.advance(1)
   expect(signal.reason).toBeInstanceOf(TimeoutInterruption)
   expect(signal.reason.message).toBe('hub info')
 })
@@ -98,12 +103,58 @@ test('an invalid delay rejects a sleep and throws from a deadline', async () => 
 })
 
 test('a deadline aborts at once with the reason of its signal', () => {
-  const { scheduler } = setup()
+  const { timers, started, cleared } = createTrackingTimers()
+  const { scheduler } = setup({ timers })
   const controller = new AbortController()
   const reason = new Error('stopped')
   const deadline = scheduler.deadline(10, { signal: controller.signal })
   controller.abort(reason)
   expect(deadline.signal.reason).toBe(reason)
+  expect(cleared).toEqual(started)
+  expect(scheduler.pending()).toEqual([])
+})
+
+test('aborting the signal of a sleep clears its timer', async () => {
+  const { timers, started, cleared } = createTrackingTimers()
+  const { scheduler } = setup({ timers })
+  const controller = new AbortController()
+  const reason = new Error('stopped')
+  const rejected = expect(scheduler.sleep(10, { signal: controller.signal })).rejects.toBe(reason)
+  controller.abort(reason)
+  await rejected
+  expect(cleared).toEqual(started)
+})
+
+function setupAbortWhileArming() {
+  const { timers, started, cleared } = createTrackingTimers()
+  const controller = new AbortController()
+  const reason = new Error('stopped')
+  const { scheduler } = setup({
+    timers: {
+      ...timers,
+      setTimeout: (fn, delayMs) => {
+        const handle = timers.setTimeout(fn, delayMs)
+        controller.abort(reason)
+        return handle
+      },
+    },
+  })
+  return { scheduler, started, cleared, signal: controller.signal, reason }
+}
+
+test('a sleep rejects when its signal aborts while the timer is armed', async () => {
+  const { scheduler, started, cleared, signal, reason } = setupAbortWhileArming()
+  await expect(scheduler.sleep(10, { signal })).rejects.toBe(reason)
+  expect(started).toHaveLength(1)
+  expect(cleared).toEqual(started)
+  expect(scheduler.pending()).toEqual([])
+})
+
+test('a deadline aborts when its signal aborts while the timer is armed', () => {
+  const { scheduler, started, cleared, signal, reason } = setupAbortWhileArming()
+  expect(scheduler.deadline(10, { signal }).signal.reason).toBe(reason)
+  expect(started).toHaveLength(1)
+  expect(cleared).toEqual(started)
   expect(scheduler.pending()).toEqual([])
 })
 
@@ -140,7 +191,7 @@ test.each([
   ['an armed', false],
   ['a cleared', true],
 ])('closing %s sleep rejects it with the reason', async (_, cleared) => {
-  const { node, entries } = setupNode()
+  const { node, entries, started, cleared: clearedTimers } = setupNode()
   const { signal } = new AbortController()
   const removed = vi.spyOn(signal, 'removeEventListener')
   const reason = new Error('disposed')
@@ -149,6 +200,7 @@ test.each([
   entries[0]?.close?.(reason)
   await rejected
   expect(removed).toHaveBeenCalledOnce()
+  expect(clearedTimers).toContain(started[0])
   expect(node.pending()).toEqual([])
 })
 
@@ -156,12 +208,13 @@ test.each([
   ['an armed', false],
   ['a cleared', true],
 ])('closing %s deadline aborts it with the reason', (_, cleared) => {
-  const { node, entries } = setupNode()
+  const { node, entries, started, cleared: clearedTimers } = setupNode()
   const reason = new Error('disposed')
   const deadline = createDeadline(node, 10)
   if (cleared) entries[0]?.clear()
   entries[0]?.close?.(reason)
   expect(deadline.signal.reason).toBe(reason)
+  expect(clearedTimers).toContain(started[0])
   expect(node.pending()).toEqual([])
 })
 

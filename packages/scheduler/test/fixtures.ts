@@ -7,6 +7,7 @@ import {
   type Scheduler,
   type SchedulerParams,
   type TestClock,
+  type TimerHandle,
   type Timers,
 } from '../src/index.js'
 
@@ -44,17 +45,24 @@ export function createRecordingClock(): RecordingClock {
 
 export type StartedTestTimer = { unref: Mock<() => void> }
 
-export type TrackingTimers = { timers: Timers; started: Array<StartedTestTimer> }
+export type TrackingTimers = {
+  timers: Timers
+  started: Array<StartedTestTimer>
+  cleared: Array<TimerHandle>
+}
 
 export function createTrackingTimers(): TrackingTimers {
   const started: Array<StartedTestTimer> = []
+  const cleared: Array<TimerHandle> = []
   const timers: Timers = {
     setTimeout: () => {
       const handle = { unref: vi.fn<() => void>() }
       started.push(handle)
       return handle
     },
-    clearTimeout: () => {},
+    clearTimeout: (handle) => {
+      cleared.push(handle)
+    },
   }
-  return { timers, started }
+  return { timers, started, cleared }
 }

@@ -123,7 +123,12 @@ function flush(signal: AbortSignal): Promise<void> {
   saving = saving.catch(() => {}).then(async () => {
     if (!unsaved) return
     unsaved = false
-    await save(signal)
+    try {
+      await save(signal)
+    } catch (error) {
+      unsaved = true
+      throw error
+    }
   })
   return saving
 }
@@ -136,12 +141,15 @@ function changed(): void {
 
 async function shutdown(): Promise<void> {
   debounce.clear()
-  await flush(scheduler.signal)
-  await scheduler.dispose()
+  try {
+    await flush(scheduler.signal)
+  } finally {
+    await scheduler.dispose()
+  }
 }
 ```
 
-An alarm does not keep the process alive by default and does not run on dispose, which also aborts a running callback. So `shutdown` waits for a running save and writes what is left before it disposes. `isSet` cannot tell what is left: it is `false` while the callback runs, also if the alarm fell due again during that run.
+An alarm does not keep the process alive by default and does not run on dispose, which also aborts a running callback. So `shutdown` waits for a running save and writes what is left before it disposes. Stop making changes before you call `shutdown`. `isSet` is not enough here: while the callback runs, it only says whether another run is owed, not that the current one has finished.
 
 `setEarlier` collects changes without pushing the run further away:
 

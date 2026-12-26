@@ -17,8 +17,7 @@ export type FromJSONLinesOptions<T = unknown> = FramingLimits & {
 }
 
 function defaultOnInvalidJSON(value: string): void {
-  const preview = value.length > 200 ? `${value.slice(0, 200)}…` : value
-  console.warn(`Invalid JSON line dropped: ${preview}`)
+  console.warn(`Invalid JSON line dropped (${value.length} characters)`)
 }
 
 export function fromJSONLines<T = unknown>(

@@ -1,6 +1,12 @@
 import { describe, expect, expectTypeOf, test } from 'vitest'
 
-import { createValidatorCache, type Schema, ValidationError, type Validator } from '../src/index.js'
+import {
+  createValidatorCache,
+  createValidatorFactory,
+  type Schema,
+  ValidationError,
+  type Validator,
+} from '../src/index.js'
 
 const str = { type: 'string' } as const
 const num = { type: 'number' } as const
@@ -209,5 +215,19 @@ describe('createValidatorCache()', () => {
     expect(() => createValidatorCache({ maxEntries: 0 })).toThrow(RangeError)
     expect(() => createValidatorCache({ maxCompiles: 1.5 })).toThrow(RangeError)
     expect(() => createValidatorCache({ maxEntries: Number.POSITIVE_INFINITY })).toThrow(RangeError)
+  })
+})
+
+describe('createValidatorCache() with a schema that is no object or boolean', () => {
+  test.each([1, 'text', null])('throws the error of the compiler for %j', (schema) => {
+    let expected: unknown
+    try {
+      createValidatorFactory().createValidator(schema as unknown as Schema)
+    } catch (error) {
+      expected = error
+    }
+    expect(expected).toBeInstanceOf(Error)
+    const actual = catchError(() => createValidatorCache().get(schema as unknown as Schema))
+    expect(actual).toStrictEqual(expected)
   })
 })

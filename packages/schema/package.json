@@ -42,6 +42,9 @@
     "ajv-formats": "catalog:",
     "json-schema-to-ts": "catalog:"
   },
+  "devDependencies": {
+    "@sozai/error": "workspace:^"
+  },
   "publishConfig": {
     "access": "public"
   }

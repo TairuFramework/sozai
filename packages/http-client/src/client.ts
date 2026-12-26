@@ -265,6 +265,7 @@ export function createHTTPClient(params: HTTPClientParams): HTTPClient {
           retryAfterMS: parseRetryAfter(response.headers.get('retry-after'), Date.now()),
         })
       }
+      // kigu-allow unchecked-input: published signature, callers are checked by the rule
       return response.json<T>()
     },
   }

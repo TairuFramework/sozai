@@ -1,3 +1,4 @@
+/// <reference lib="esnext.disposable" preserve="true" />
 import { type InterruptionOptions, TimeoutInterruption } from './interruptions.js'
 
 export type ScheduledTimeoutParams = InterruptionOptions & { delay: number }

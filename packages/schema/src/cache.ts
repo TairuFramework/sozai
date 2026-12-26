@@ -1,5 +1,5 @@
 import { LRUCache } from '@sozai/cache'
-import { canonicalizeJSON, type JSONValue } from '@sozai/json'
+import { canonicalizeJSON, type JSONValue, readJSON } from '@sozai/json'
 import type { FromSchema } from 'json-schema-to-ts'
 
 import type { Schema } from './types.js'
@@ -37,6 +37,10 @@ function assertBound(name: string, value: number): void {
   if (!Number.isInteger(value) || value < 1) {
     throw new RangeError(`${name} must be an integer of at least 1, got ${value}`)
   }
+}
+
+function isSchema(value: unknown): value is Schema {
+  return typeof value === 'boolean' || (typeof value === 'object' && value !== null)
 }
 
 export function createValidatorCache(options: ValidatorCacheOptions = {}): ValidatorCache {
@@ -87,7 +91,8 @@ export function createValidatorCache(options: ValidatorCacheOptions = {}): Valid
 
       let entry: Validator<unknown> | Error
       try {
-        entry = factory.createValidator(JSON.parse(key) as Schema) as Validator<unknown>
+        const snapshot = readJSON({ text: key, check: isSchema })
+        entry = factory.createValidator(snapshot.ok ? snapshot.value : schema) as Validator<unknown>
       } catch (error) {
         entry = error instanceof Error ? error : new Error(String(error))
       } finally {

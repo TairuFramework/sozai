@@ -1,10 +1,13 @@
-import { describe, expect, test, vi } from 'vitest'
+import { Ajv } from 'ajv'
+import { describe, expect, expectTypeOf, test, vi } from 'vitest'
 
 import {
   assertType,
   asType,
+  createLazyValidator,
   createStandardValidator,
   createValidator,
+  createValidatorCache,
   createValidatorFactory,
   isType,
   type Schema,
@@ -12,6 +15,7 @@ import {
   ValidationError,
   ValidationErrorObject,
   type Validator,
+  type ValidatorOptions,
 } from '../src/index.js'
 
 describe('createValidator()', () => {
@@ -766,5 +770,165 @@ describe('validators from another schema copy', () => {
       expect(thrown).toBeInstanceOf(Error)
       expect(thrown).toEqual(expected)
     }
+  })
+})
+
+describe('createLazyValidator()', () => {
+  test('compiles on the first call, once', () => {
+    const compile = vi.spyOn(Ajv.prototype, 'compile')
+    try {
+      const validator = createLazyValidator({ type: 'string' })
+      expect(compile).not.toHaveBeenCalled()
+      expect(validator('a')).toEqual({ value: 'a' })
+      expect(validator(1)).toBeInstanceOf(ValidationError)
+      expect(compile).toHaveBeenCalledTimes(1)
+    } finally {
+      compile.mockRestore()
+    }
+  })
+
+  test('a schema that is invalid throws on every call, not on creation', () => {
+    const compile = vi.spyOn(Ajv.prototype, 'compile')
+    try {
+      const validator = createLazyValidator({ type: 'string', pattern: '(' })
+      expect(compile).not.toHaveBeenCalled()
+      expect(() => validator('a')).toThrow('Invalid regular expression')
+      expect(() => validator('a')).toThrow('Invalid regular expression')
+    } finally {
+      compile.mockRestore()
+    }
+  })
+
+  test('compiles again after a first call that failed', () => {
+    const compile = vi.spyOn(Ajv.prototype, 'compile').mockImplementationOnce(() => {
+      throw new RangeError('Maximum call stack size exceeded')
+    })
+    try {
+      const validator = createLazyValidator({ type: 'string' })
+      expect(() => validator('a')).toThrow(RangeError)
+      expect(validator('a')).toEqual({ value: 'a' })
+    } finally {
+      compile.mockRestore()
+    }
+  })
+
+  test('takes the options of createValidator', () => {
+    const validator = createLazyValidator(
+      { type: 'array', prefixItems: [{ type: 'number' }], items: false },
+      { draft: '2020-12' },
+    )
+    expect(validator([1])).toEqual({ value: [1] })
+    expect(validator([1, 2])).toBeInstanceOf(ValidationError)
+  })
+
+  test('infers the type of a schema written inline', () => {
+    const validator = createLazyValidator({
+      type: 'object',
+      properties: { age: { type: 'number' }, kind: { enum: ['a', 'b'] } },
+      required: ['age'],
+      additionalProperties: false,
+    })
+    expectTypeOf(validator).toEqualTypeOf<Validator<{ age: number; kind?: 'a' | 'b' }>>()
+  })
+})
+
+describe('async schemas', () => {
+  const asyncSchema = { $async: true, type: 'number' } as const
+
+  test.each([
+    ['createValidator()', () => createValidator(asyncSchema)],
+    ['createStandardValidator()', () => createStandardValidator(asyncSchema)],
+    ['createValidatorFactory()', () => createValidatorFactory().createValidator(asyncSchema)],
+    ['createValidatorCache()', () => createValidatorCache().get(asyncSchema)],
+    ['createLazyValidator()', () => createLazyValidator(asyncSchema)('text')],
+  ])('are refused by %s', (_name, run) => {
+    expect(run).toThrow('Async schemas are not supported')
+    expect(run).toThrow('Async schemas are not supported')
+  })
+
+  test.each<[string, Schema]>([
+    ['property', { type: 'object', properties: { a: asyncSchema } }],
+    ['reference', { definitions: { a: asyncSchema }, $ref: '#/definitions/a' }],
+  ])('are refused in a %s', (_name, schema) => {
+    expect(() => createValidator(schema)).toThrow('async')
+  })
+})
+
+describe('reading options', () => {
+  const list = { type: 'array', items: { type: 'number' } } as const
+  const tuple = {
+    type: 'array',
+    prefixItems: [{ type: 'number' }],
+    items: false,
+    minItems: 1,
+  } as const
+
+  test('createLazyValidator() keeps the options it was created with', () => {
+    const options = { allErrors: false }
+    const one = createLazyValidator(list, options)
+    options.allErrors = true
+    const many = createLazyValidator(list, options)
+    expect([one, many].map((validator) => validator(['a', 'b']).issues?.length)).toEqual([1, 2])
+  })
+
+  test('createLazyValidator() takes inherited options', () => {
+    class Options {
+      get draft() {
+        return '2020-12' as const
+      }
+    }
+    expect(createLazyValidator(tuple, new Options())([1])).toEqual({ value: [1] })
+  })
+
+  test.each(['createValidator', 'createStandardValidator', 'createLazyValidator'] as const)(
+    '%s() reads each option once',
+    (name) => {
+      const reads = { draft: 0, strict: 0, allErrors: 0 }
+      const options = {
+        get draft() {
+          reads.draft++
+          return '07' as const
+        },
+        get strict() {
+          reads.strict++
+          return true
+        },
+        get allErrors() {
+          reads.allErrors++
+          return true
+        },
+      }
+      const creators: Record<typeof name, (schema: Schema, options: ValidatorOptions) => unknown> =
+        {
+          createValidator,
+          createStandardValidator,
+          createLazyValidator,
+        }
+      const create = creators[name]
+      const validator = create({ type: 'number' }, options)
+      if (typeof validator === 'function') {
+        validator(1)
+        validator(2)
+      }
+      expect(reads).toEqual({ draft: 1, strict: 1, allErrors: 1 })
+    },
+  )
+})
+
+describe('public error constructors', () => {
+  const errorObject = {
+    keyword: 'type',
+    instancePath: '',
+    params: {},
+    get schemaPath(): string {
+      throw new Error('read')
+    },
+  }
+
+  test('do not read the schema path', () => {
+    expect(new ValidationErrorObject(errorObject).message).toBe('Validation failed for type')
+    expect(new ValidationError({ type: 'number' }, 0, [errorObject]).message).toBe(
+      'Validation failed for schema number (/ type)',
+    )
   })
 })

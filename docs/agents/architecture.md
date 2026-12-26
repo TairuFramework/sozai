@@ -16,7 +16,8 @@ to the Expo SDK but is not otherwise a special case.
 `codec` provides dependency-free base64, base64url, base32 and UTF-8 encodings.
 `error` defines shared error categories, typed registries, lookup and serialisation without dependencies.
 `json` provides canonical JSON and hardened parsing, including `canonicalStringify`,
-`b64uFromJSON` and `b64uToJSON`; it depends downward on `codec` for base64url and UTF-8.
+`b64uFromJSON` and `b64uToJSON`, and `readJSON` and `checkInput`, which check outside data. It depends
+downward on `codec` for base64url and UTF-8, on `error` for its typed failure and on `result`.
 
 `http-client` provides environment-agnostic, policy-checked outbound HTTP for Node, Electron and React Native/Hermes.
 `http-util` holds its shared helpers for other consumers: IP address parsing and classification, loopback hostnames and `Retry-After`.

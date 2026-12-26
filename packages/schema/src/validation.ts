@@ -54,6 +54,7 @@ function createAjv(params: CreateAjvParams): AjvContext {
   const options = {
     allErrors,
     useDefaults: false,
+    allowUnionTypes: true,
     ...(strict !== undefined && { strict }),
     ...(logger !== undefined && { logger }),
   }

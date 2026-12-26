@@ -1,6 +1,6 @@
 {
   "name": "@sozai/json",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Canonical JSON serialization and hardened parsing",
   "keywords": [
     "json",

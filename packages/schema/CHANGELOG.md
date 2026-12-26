@@ -1,5 +1,21 @@
 # @sozai/schema
 
+## 0.1.11
+
+### Patch Changes
+
+- A union type such as `{ type: ['string', 'integer'] }` compiles without a strict mode message, or an error under `strict: true`.
+
+- Add `createLazyValidator`, a validator that compiles its schema on the first call. It takes the same options as `createValidator`.
+
+  Validators take an `allErrors` option. It is `true` by default, except in `createLazyValidator`, which stops at the first broken rule. A compound rule such as `anyOf` can still give several issues.
+
+  Under draft 2020-12, `createLazyValidator` gives the value type `unknown`. The other validators keep their inference.
+
+- Validators are synchronous: compiling an async schema throws. The message is `Async schemas are not supported`, unless the schema is refused for another reason first.
+
+  Issues carry their schema path for `@sozai/json`.
+
 ## 0.1.10
 
 ### Patch Changes

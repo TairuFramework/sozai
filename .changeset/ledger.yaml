@@ -36,6 +36,10 @@
   intents:
     - async-unawaited-dispose
     - typed-results
+"@sozai/async@0.4.9":
+  dir: packages/async
+  intents:
+    - disposable-types
 "@sozai/bytes@0.1.0":
   dir: packages/bytes
   intents:
@@ -197,6 +201,10 @@
   dir: packages/json
   intents:
     - json-fast-string
+"@sozai/json@0.4.2":
+  dir: packages/json
+  intents:
+    - read-json
 "@sozai/lock@0.1.2":
   dir: packages/lock
   intents:
@@ -265,6 +273,12 @@
   dir: packages/schema
   intents:
     - validators-by-issues
+"@sozai/schema@0.1.11":
+  dir: packages/schema
+  intents:
+    - allow-union-types
+    - create-lazy-validator
+    - refuse-async-schemas
 "@sozai/schema@0.1.3":
   dir: packages/schema
   intents:
@@ -286,3 +300,7 @@
   intents:
     - state-package
     - state-store
+"@sozai/stream@0.2.3":
+  dir: packages/stream
+  intents:
+    - quiet-json-lines

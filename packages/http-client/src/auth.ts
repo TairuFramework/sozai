@@ -16,9 +16,25 @@ export function apiKeyAuth(params: APIKeyAuthParams): AuthApplier {
     if (location === 'header') {
       headers.set(name, value)
     } else {
-      url.searchParams.set(name, value)
+      setQueryParameter({ url, name, value })
     }
   }
+}
+
+type SetQueryParameterParams = { url: URL; name: string; value: string }
+
+function setQueryParameter({ url, name, value }: SetQueryParameterParams): void {
+  const added = new URLSearchParams([[name, value]]).toString()
+  const query = url.search.slice(1)
+  const parts = query === '' ? [] : query.split('&')
+  const index = parts.findIndex((part) => hasName(part, name))
+  const kept = parts.filter((part) => !hasName(part, name))
+  const position = index === -1 ? kept.length : index
+  url.search = `?${kept.toSpliced(position, 0, added).join('&')}`
+}
+
+function hasName(part: string, name: string): boolean {
+  return new URLSearchParams(`&${part}`).has(name)
 }
 
 const controlCharacter = /\p{Cc}/u

@@ -56,6 +56,26 @@ test('apiKeyAuth in query replaces an existing parameter', async () => {
   expect([...request.headers]).toEqual([])
 })
 
+test.each([
+  ['?q=a%20b&m=x,y%27~', '?q=a%20b&m=x,y%27~&k=1%2F2+3'],
+  ['', '?k=1%2F2+3'],
+  ['?flag&empty=&&%zz=%', '?flag&empty=&&%zz=%&k=1%2F2+3'],
+  ['?a=%2B&k=old&b=c+d&k=old&%6b=old&b=~', '?a=%2B&k=1%2F2+3&b=c+d&b=~'],
+  ['??k=kept&K=kept&kk=kept', '??k=kept&K=kept&kk=kept&k=1%2F2+3'],
+])('apiKeyAuth keeps the query %j as written', async (query, expected) => {
+  const request = target()
+  request.url.search = query
+  await apiKeyAuth({ in: 'query', name: 'k', value: '1/2 3' })(request)
+  expect(request.url.search).toBe(expected)
+})
+
+test('apiKeyAuth encodes and finds a name with special characters', async () => {
+  const request = target()
+  request.url.search = '?a=~&api+key%26=old'
+  await apiKeyAuth({ in: 'query', name: 'api key&', value: '=&#é' })(request)
+  expect(request.url.search).toBe('?a=~&api+key%26=%3D%26%23%C3%A9')
+})
+
 test.each(['header', 'query'] as const)('apiKeyAuth rejects an empty name in %s', (location) => {
   expect(() => apiKeyAuth({ in: location, name: 'key', value: 'k' })).not.toThrow()
   expect(() => apiKeyAuth({ in: location, name: '', value: 'k' })).toThrow(TypeError)

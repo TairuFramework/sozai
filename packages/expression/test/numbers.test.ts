@@ -41,7 +41,6 @@ test('accepts the limits of the safe range and refuses beyond them, both ways', 
   expect(() => toExpressionValue({ value: { rows: [{ n: -max - 1 }] }, schema })).toThrow(unsafe)
   expect(() => run(`${max} + 1`)).toThrow(unsafe)
   expect(() => run(`{"a": [-${max} - 1]}`)).toThrow(unsafe)
-  expect(() => run(`uint(${max}) + uint(1)`)).toThrow(unsafe)
 })
 
 test('a number stays a decimal unless its schema says integer', () => {
@@ -110,7 +109,9 @@ test('reads any field name, and gives it back as an own field', () => {
   const input = toExpressionValue({ value, schema: { type: 'object' } })
   expect(run('input["constructor"]', { input })).toBe('a')
   const result = run('input', { input })
-  expect(JSON.stringify(result)).toBe(JSON.stringify(value))
+  expect(JSON.stringify(result)).toBe(
+    '{"__proto__":{"polluted":true},"constructor":"a","toString":1}',
+  )
   expect(result).not.toHaveProperty('polluted')
 })
 
@@ -123,23 +124,16 @@ test('converted objects work with has, in, size, map and ==', () => {
   expect(run('input.map(key, key)', { input })).toEqual(['n', 'rows'])
 })
 
-test('returns decimals, unsigned integers and objects with whole-number keys as JSON', () => {
-  expect(run('[1.5, uint(2), {1: "a"}, {}, [], null]')).toEqual([1.5, 2, { 1: 'a' }, {}, [], null])
+test('returns decimals and empty values as JSON', () => {
+  expect(run('[1.5, {}, [], null]')).toEqual([1.5, {}, [], null])
 })
 
-test.each([
-  'b"abc"',
-  'timestamp("2026-12-30T10:00:00Z")',
-  'duration("1h")',
-  'type(1)',
-  'cel',
-  'google',
-  'double("nan")',
-  '1.0 / 0.0',
-  '{"nested": [duration("1h")]}',
-])('%s is not JSON', (source) => {
-  expect(() => run(source)).toThrow(failed)
-})
+test.each(['double("nan")', '1.0 / 0.0', '{"nested": [double("nan")]}'])(
+  '%s is not JSON',
+  (source) => {
+    expect(() => run(source)).toThrow(failed)
+  },
+)
 
 test.each([
   ['undefined', undefined],
@@ -149,6 +143,8 @@ test.each([
   ['a symbol', Symbol('a')],
   ['a set', new Set([1])],
   ['a map with other keys', new Map([[1n, 'a']])],
+  ['bytes', new Uint8Array(1)],
+  ['a date', new Date(0)],
   ['a class instance', new URL('https://example.com')],
 ])('%s is not JSON', (_, value) => {
   expect(() => fromExpressionValue(value)).toThrow(failed)

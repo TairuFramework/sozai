@@ -1,5 +1,4 @@
 import type { Environment } from '@marcbachmann/cel-js'
-import { UnsignedInt } from '@marcbachmann/cel-js/evaluator'
 
 import { ExpressionErrors } from './error-registry.js'
 
@@ -48,7 +47,7 @@ function pick(
 }
 
 function toOrdered(list: Iterable<unknown>): Array<Ordered> {
-  const items = Array.from(list, (item) => (item instanceof UnsignedInt ? item.value : item))
+  const items = [...list]
   if (items.length > 0 && (items.every(isString) || items.every(isNumeric))) {
     return items
   }
@@ -68,11 +67,24 @@ function flatten(list: Iterable<unknown>): Array<unknown> {
 }
 
 function cleanText(value: string, max: bigint): string {
-  const cleaned = value
-    .replace(/<[^>]*>/g, '')
+  const cleaned = removeTags(value)
     .replace(/[\p{Cc}\p{Z}]+/gu, ' ')
     .trim()
   return truncate(cleaned, max)
+}
+
+function removeTags(value: string): string {
+  let text = ''
+  let start = 0
+  for (;;) {
+    const open = value.indexOf('<', start)
+    const close = open === -1 ? -1 : value.indexOf('>', open)
+    if (close === -1) {
+      return text + value.slice(start)
+    }
+    text += value.slice(start, open)
+    start = close + 1
+  }
 }
 
 function truncate(value: string, max: bigint): string {

@@ -1,8 +1,8 @@
-import { UnsignedInt } from '@marcbachmann/cel-js/evaluator'
 import type { JSONValue } from '@sozai/json'
 import type { Schema } from '@sozai/schema'
 
 import { ExpressionErrors } from './error-registry.js'
+import { checkText, getSortedEntries, sortEntries } from './values.js'
 
 export type ToExpressionValueParams = { value: JSONValue; schema: Schema }
 
@@ -26,6 +26,9 @@ function convert<T>(run: () => T): T {
 }
 
 function toValue(value: JSONValue, schema: SubSchema): unknown {
+  if (typeof value === 'string') {
+    return checkText(value)
+  }
   if (typeof value === 'number') {
     return isIntegerSchema(schema) ? toInteger(value) : toFinite(value)
   }
@@ -34,7 +37,7 @@ function toValue(value: JSONValue, schema: SubSchema): unknown {
   }
   if (typeof value === 'object' && value !== null) {
     return new Map(
-      Object.entries(value).map(([name, item]) => [
+      sortEntries(Object.entries(value)).map(([name, item]) => [
         name,
         toValue(item, getPropertySchema(schema, name)),
       ]),
@@ -89,6 +92,7 @@ function toFinite(value: number): number {
 function fromValue(value: unknown): JSONValue {
   switch (typeof value) {
     case 'string':
+      return checkText(value)
     case 'boolean':
       return value
     case 'number':
@@ -111,29 +115,12 @@ function fromInteger(value: bigint): number {
 }
 
 function fromObject(value: object): JSONValue {
-  if (value instanceof UnsignedInt) {
-    return fromInteger(value.value)
-  }
   if (Array.isArray(value)) {
     return Array.from(value, fromValue)
   }
-  if (value instanceof Map) {
-    return fromEntries(value)
+  const entries = getSortedEntries(value)
+  if (entries === undefined) {
+    throw ExpressionErrors.create('EXPRESSION_FAILED')
   }
-  const prototype: unknown = Object.getPrototypeOf(value)
-  if (prototype === Object.prototype || prototype === null) {
-    return fromEntries(Object.entries(value))
-  }
-  throw ExpressionErrors.create('EXPRESSION_FAILED')
-}
-
-function fromEntries(entries: Iterable<[unknown, unknown]>): JSONValue {
-  return Object.fromEntries(
-    Array.from(entries, ([name, item]) => {
-      if (typeof name !== 'string') {
-        throw ExpressionErrors.create('EXPRESSION_FAILED')
-      }
-      return [name, fromValue(item)]
-    }),
-  )
+  return Object.fromEntries(entries.map(([name, item]) => [name, fromValue(item)]))
 }

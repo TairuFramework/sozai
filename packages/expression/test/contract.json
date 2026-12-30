@@ -1,0 +1,1914 @@
+[
+  {
+    "source": "1 + 2 * 3 - 4",
+    "variables": {},
+    "expected": 3
+  },
+  {
+    "source": "7 / 2",
+    "variables": {},
+    "expected": 3
+  },
+  {
+    "source": "-7 / 2",
+    "variables": {},
+    "expected": -3
+  },
+  {
+    "source": "-7 % 3",
+    "variables": {},
+    "expected": -1
+  },
+  {
+    "source": "7 % -3",
+    "variables": {},
+    "expected": 1
+  },
+  {
+    "source": "1 / 0",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "1 % 0",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "1.0 / 4.0",
+    "variables": {},
+    "expected": 0.25
+  },
+  {
+    "source": "9007199254740991",
+    "variables": {},
+    "expected": 9007199254740991
+  },
+  {
+    "source": "9007199254740991 + 1",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "9223372036854775807 + 1",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "-9223372036854775807 - 2",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "0x1f",
+    "variables": {},
+    "expected": 31
+  },
+  {
+    "source": "1e3",
+    "variables": {},
+    "expected": 1000
+  },
+  {
+    "source": ".5",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "1 + 1.0",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "1 < 1.5",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "2.0 >= 2",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "\"a\" + \"b\"",
+    "variables": {},
+    "expected": "ab"
+  },
+  {
+    "source": "\"a\" - \"b\"",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "[1] + [2, \"a\"]",
+    "variables": {},
+    "expected": [1, 2, "a"]
+  },
+  {
+    "source": "\"a\" < \"b\"",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "\"a\" < \"B\"",
+    "variables": {},
+    "expected": false
+  },
+  {
+    "source": "true && false",
+    "variables": {},
+    "expected": false
+  },
+  {
+    "source": "true || false",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "!true",
+    "variables": {},
+    "expected": false
+  },
+  {
+    "source": "false && 1 / 0 == 1",
+    "variables": {},
+    "expected": false
+  },
+  {
+    "source": "1 / 0 == 1 && false",
+    "variables": {},
+    "expected": false
+  },
+  {
+    "source": "true || 1 / 0 == 1",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "1 / 0 == 1 || true",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "1 / 0 == 1 || false",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "true ? 1 : 2",
+    "variables": {},
+    "expected": 1
+  },
+  {
+    "source": "false ? 1 / 0 : 2",
+    "variables": {},
+    "expected": 2
+  },
+  {
+    "source": "1 ? 2 : 3",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "null == null",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "[1, 2] == [1, 2]",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "{\"a\": 1, \"b\": [2]} == {\"b\": [2], \"a\": 1}",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "1 in [1, 2]",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "3 in [1, 2]",
+    "variables": {},
+    "expected": false
+  },
+  {
+    "source": "\"a\" in {\"a\": 1}",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "\"b\" in {\"a\": 1}",
+    "variables": {},
+    "expected": false
+  },
+  {
+    "source": "'a' + \"\\n\\u00e9\\U0001F600\\x41\\101\"",
+    "variables": {},
+    "expected": "a\né😀AA"
+  },
+  {
+    "source": "r\"a\\n\"",
+    "variables": {},
+    "expected": "a\\n"
+  },
+  {
+    "source": "\"\"\"a\"b\"\"\"",
+    "variables": {},
+    "expected": "a\"b"
+  },
+  {
+    "source": "1 // comment",
+    "variables": {},
+    "expected": 1
+  },
+  {
+    "source": "\"😀\" + input.a",
+    "variables": {
+      "input": {
+        "a": "é"
+      }
+    },
+    "expected": "😀é"
+  },
+  {
+    "source": "input.rows[1].n + 1",
+    "variables": {
+      "input": {
+        "rows": [
+          {
+            "n": 1,
+            "d": 1
+          },
+          {
+            "n": 2,
+            "d": 2.5
+          }
+        ]
+      }
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "expected": 3
+  },
+  {
+    "source": "input.rows[0].d + 1.0",
+    "variables": {
+      "input": {
+        "rows": [
+          {
+            "n": 1,
+            "d": 1
+          },
+          {
+            "n": 2,
+            "d": 2.5
+          }
+        ]
+      }
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "expected": 2
+  },
+  {
+    "source": "input.rows[0].d + 1",
+    "variables": {
+      "input": {
+        "rows": [
+          {
+            "n": 1,
+            "d": 1
+          },
+          {
+            "n": 2,
+            "d": 2.5
+          }
+        ]
+      }
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "error": true
+  },
+  {
+    "source": "input[\"rows\"][0][\"n\"]",
+    "variables": {
+      "input": {
+        "rows": [
+          {
+            "n": 1,
+            "d": 1
+          },
+          {
+            "n": 2,
+            "d": 2.5
+          }
+        ]
+      }
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "expected": 1
+  },
+  {
+    "source": "input.missing",
+    "variables": {
+      "input": {
+        "rows": [
+          {
+            "n": 1,
+            "d": 1
+          },
+          {
+            "n": 2,
+            "d": 2.5
+          }
+        ]
+      }
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "error": true
+  },
+  {
+    "source": "input.rows[2]",
+    "variables": {
+      "input": {
+        "rows": [
+          {
+            "n": 1,
+            "d": 1
+          },
+          {
+            "n": 2,
+            "d": 2.5
+          }
+        ]
+      }
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "error": true
+  },
+  {
+    "source": "input.rows[-1]",
+    "variables": {
+      "input": {
+        "rows": [
+          {
+            "n": 1,
+            "d": 1
+          },
+          {
+            "n": 2,
+            "d": 2.5
+          }
+        ]
+      }
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "error": true
+  },
+  {
+    "source": "has(input.rows)",
+    "variables": {
+      "input": {
+        "rows": [
+          {
+            "n": 1,
+            "d": 1
+          },
+          {
+            "n": 2,
+            "d": 2.5
+          }
+        ]
+      }
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "expected": true
+  },
+  {
+    "source": "has(input.missing)",
+    "variables": {
+      "input": {
+        "rows": [
+          {
+            "n": 1,
+            "d": 1
+          },
+          {
+            "n": 2,
+            "d": 2.5
+          }
+        ]
+      }
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "expected": false
+  },
+  {
+    "source": "has(input.missing.n)",
+    "variables": {
+      "input": {
+        "rows": [
+          {
+            "n": 1,
+            "d": 1
+          },
+          {
+            "n": 2,
+            "d": 2.5
+          }
+        ]
+      }
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "error": true
+  },
+  {
+    "source": "input.rows.map(row, row.n)",
+    "variables": {
+      "input": {
+        "rows": [
+          {
+            "n": 1,
+            "d": 1
+          },
+          {
+            "n": 2,
+            "d": 2.5
+          }
+        ]
+      }
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "expected": [1, 2]
+  },
+  {
+    "source": "input.a == null",
+    "variables": {
+      "input": {
+        "a": null
+      }
+    },
+    "expected": true
+  },
+  {
+    "source": "input.a + 1",
+    "variables": {
+      "input": {
+        "a": null
+      }
+    },
+    "error": true
+  },
+  {
+    "source": "input.constructor",
+    "variables": {
+      "input": {
+        "constructor": "a"
+      }
+    },
+    "expected": "a"
+  },
+  {
+    "source": "input[\"constructor\"]",
+    "variables": {
+      "input": {
+        "constructor": "a"
+      }
+    },
+    "expected": "a"
+  },
+  {
+    "source": "input[\"constructor\"]",
+    "variables": {
+      "input": {}
+    },
+    "error": true
+  },
+  {
+    "source": "input.d == 1",
+    "variables": {
+      "input": {
+        "d": 1
+      }
+    },
+    "expected": true
+  },
+  {
+    "source": "input.d < 2",
+    "variables": {
+      "input": {
+        "d": 1
+      }
+    },
+    "expected": true
+  },
+  {
+    "source": "input.d == input.n",
+    "variables": {
+      "input": {
+        "d": 2,
+        "n": 2
+      }
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "n": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "expected": true
+  },
+  {
+    "source": "input.d in [1, 2]",
+    "variables": {
+      "input": {
+        "d": 1
+      }
+    },
+    "expected": true
+  },
+  {
+    "source": "input.n + 1",
+    "variables": {
+      "input": {
+        "n": 9007199254740991
+      }
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "n": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "error": true
+  },
+  {
+    "source": "input.n",
+    "variables": {
+      "input": {
+        "n": 9007199254740992
+      }
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "n": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "error": true
+  },
+  {
+    "source": "input.n",
+    "variables": {
+      "input": {
+        "n": 1.5
+      }
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "n": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "error": true
+  },
+  {
+    "source": "input.n + 1",
+    "variables": {
+      "input": {
+        "n": 1
+      }
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "n": {
+              "type": ["integer", "null"]
+            }
+          }
+        }
+      }
+    },
+    "expected": 2
+  },
+  {
+    "source": "input.n + 1.0",
+    "variables": {
+      "input": {
+        "n": 1
+      }
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "n": {
+              "type": ["integer", "number"]
+            }
+          }
+        }
+      }
+    },
+    "expected": 2
+  },
+  {
+    "source": "input.a.n + input.b.n",
+    "variables": {
+      "input": {
+        "a": {
+          "n": 1
+        },
+        "b": {
+          "n": 2
+        }
+      }
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "n": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "expected": 3
+  },
+  {
+    "source": "other",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "cel",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "size(\"\")",
+    "variables": {},
+    "expected": 0
+  },
+  {
+    "source": "size(\"a😀b\")",
+    "variables": {},
+    "expected": 3
+  },
+  {
+    "source": "\"é😀\".size()",
+    "variables": {},
+    "expected": 2
+  },
+  {
+    "source": "size([1, 2])",
+    "variables": {},
+    "expected": 2
+  },
+  {
+    "source": "[1].size()",
+    "variables": {},
+    "expected": 1
+  },
+  {
+    "source": "size({\"a\": 1})",
+    "variables": {},
+    "expected": 1
+  },
+  {
+    "source": "{\"a\": 1}.size()",
+    "variables": {},
+    "expected": 1
+  },
+  {
+    "source": "size(1)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "[1, 2].all(x, x > 0)",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "[1, 2].all(x, x > 1)",
+    "variables": {},
+    "expected": false
+  },
+  {
+    "source": "input.all(x, x > 1)",
+    "variables": {
+      "input": []
+    },
+    "expected": true
+  },
+  {
+    "source": "[0, 1].all(x, 1 / x > 1)",
+    "variables": {},
+    "expected": false
+  },
+  {
+    "source": "[1, 2].exists(x, x > 1)",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "input.exists(x, x > 1)",
+    "variables": {
+      "input": []
+    },
+    "expected": false
+  },
+  {
+    "source": "input == \"1\"",
+    "variables": {
+      "input": 1
+    },
+    "expected": false
+  },
+  {
+    "source": "[0, 1].exists(x, 1 / x == 1)",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "[0, 2].exists(x, 1 / x == 1)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "[1, 2, 2].exists_one(x, x == 1)",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "[1, 2, 2].exists_one(x, x == 2)",
+    "variables": {},
+    "expected": false
+  },
+  {
+    "source": "[0, 1].exists_one(x, 1 / x == 1)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "[1, 2].map(x, x * 2)",
+    "variables": {},
+    "expected": [2, 4]
+  },
+  {
+    "source": "[1, 2, 3].map(x, x > 1, x * 2)",
+    "variables": {},
+    "expected": [4, 6]
+  },
+  {
+    "source": "[1, 0].map(x, 1 / x)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "[1, 2, 3].filter(x, x != 2)",
+    "variables": {},
+    "expected": [1, 3]
+  },
+  {
+    "source": "[1].filter(x, x)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "[[1, 2], [3]].map(x, x.map(y, y + size(x)))",
+    "variables": {},
+    "expected": [[3, 4], [4]]
+  },
+  {
+    "source": "{\"b\": 1}.map(k, k)",
+    "variables": {},
+    "expected": ["b"]
+  },
+  {
+    "source": "{\"a\": 1}.exists(k, k == \"a\")",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "\"abc\".map(c, c)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "\"abc\".contains(\"bc\")",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "\"abc\".contains(\"\")",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "\"abc\".startsWith(\"ab\")",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "\"abc\".startsWith(\"b\")",
+    "variables": {},
+    "expected": false
+  },
+  {
+    "source": "\"abc\".endsWith(\"bc\")",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "\"abc\".endsWith(\"b\")",
+    "variables": {},
+    "expected": false
+  },
+  {
+    "source": "[\"a\", \"b\"].join(\"; \")",
+    "variables": {},
+    "expected": "a; b"
+  },
+  {
+    "source": "[\"a\", \"b\"].join()",
+    "variables": {},
+    "expected": "ab"
+  },
+  {
+    "source": "[].join(\",\")",
+    "variables": {},
+    "expected": ""
+  },
+  {
+    "source": "[\"a\", 1].join(\",\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "\"abc\".substring(1)",
+    "variables": {},
+    "expected": "bc"
+  },
+  {
+    "source": "\"abc\".substring(3)",
+    "variables": {},
+    "expected": ""
+  },
+  {
+    "source": "\"abc\".substring(1, 2)",
+    "variables": {},
+    "expected": "b"
+  },
+  {
+    "source": "\"abc\".substring(4)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "\"abc\".substring(-1)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "\"abc\".substring(2, 1)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "\"abc\".substring(0, 4)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "\"a😀b\".substring(1, 3)",
+    "variables": {},
+    "expected": "😀"
+  },
+  {
+    "source": "\"a😀b\".substring(3)",
+    "variables": {},
+    "expected": "b"
+  },
+  {
+    "source": "\"a😀b\".substring(2)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "\"a😀b\".substring(0, 2)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "\"abcb\".indexOf(\"b\")",
+    "variables": {},
+    "expected": 1
+  },
+  {
+    "source": "\"abcb\".indexOf(\"b\", 2)",
+    "variables": {},
+    "expected": 3
+  },
+  {
+    "source": "\"abc\".indexOf(\"d\")",
+    "variables": {},
+    "expected": -1
+  },
+  {
+    "source": "\"abc\".indexOf(\"\")",
+    "variables": {},
+    "expected": 0
+  },
+  {
+    "source": "\"abc\".indexOf(\"a\", 3)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "\"a😀b\".indexOf(\"b\")",
+    "variables": {},
+    "expected": 3
+  },
+  {
+    "source": "\"\\u00a0\\ufeff a b\\n\".trim()",
+    "variables": {},
+    "expected": "a b"
+  },
+  {
+    "source": "\"\\u0085a\".trim()",
+    "variables": {},
+    "expected": "a"
+  },
+  {
+    "source": "\"\\u180ea\".trim()",
+    "variables": {},
+    "expected": "᠎a"
+  },
+  {
+    "source": "string(\"a\")",
+    "variables": {},
+    "expected": "a"
+  },
+  {
+    "source": "string(true)",
+    "variables": {},
+    "expected": "true"
+  },
+  {
+    "source": "string(12)",
+    "variables": {},
+    "expected": "12"
+  },
+  {
+    "source": "string(-9223372036854775807)",
+    "variables": {},
+    "expected": "-9223372036854775807"
+  },
+  {
+    "source": "string(1.0)",
+    "variables": {},
+    "expected": "1"
+  },
+  {
+    "source": "string(0.1 + 0.2)",
+    "variables": {},
+    "expected": "0.30000000000000004"
+  },
+  {
+    "source": "string(1e20)",
+    "variables": {},
+    "expected": "100000000000000000000"
+  },
+  {
+    "source": "string(1e21)",
+    "variables": {},
+    "expected": "1e+21"
+  },
+  {
+    "source": "string(1e-6)",
+    "variables": {},
+    "expected": "0.000001"
+  },
+  {
+    "source": "string(1e-7)",
+    "variables": {},
+    "expected": "1e-7"
+  },
+  {
+    "source": "string(-0.0)",
+    "variables": {},
+    "expected": "0"
+  },
+  {
+    "source": "string(123456789012345680.0)",
+    "variables": {},
+    "expected": "123456789012345680"
+  },
+  {
+    "source": "string(1.0 / 0.0)",
+    "variables": {},
+    "expected": "+Inf"
+  },
+  {
+    "source": "string(-1.0 / 0.0)",
+    "variables": {},
+    "expected": "-Inf"
+  },
+  {
+    "source": "string(double(\"nan\"))",
+    "variables": {},
+    "expected": "NaN"
+  },
+  {
+    "source": "string(null)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "string([1])",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "int(1.9)",
+    "variables": {},
+    "expected": 1
+  },
+  {
+    "source": "int(-1.9)",
+    "variables": {},
+    "expected": -1
+  },
+  {
+    "source": "int(\"12\")",
+    "variables": {},
+    "expected": 12
+  },
+  {
+    "source": "int(\"-12\")",
+    "variables": {},
+    "expected": -12
+  },
+  {
+    "source": "int(\"+12\")",
+    "variables": {},
+    "expected": 12
+  },
+  {
+    "source": "int(\"007\")",
+    "variables": {},
+    "expected": 7
+  },
+  {
+    "source": "int(\"\")",
+    "variables": {},
+    "expected": 0
+  },
+  {
+    "source": "int(\"0b11\")",
+    "variables": {},
+    "expected": 3
+  },
+  {
+    "source": "int(\"0x11\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "int(\"1.5\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "int(\" 1\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "int(\"a\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "int(\"9223372036854775808\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "int(1.0 / 0.0)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "int(true)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "double(1) + 0.5",
+    "variables": {},
+    "expected": 1.5
+  },
+  {
+    "source": "double(\"1.5\")",
+    "variables": {},
+    "expected": 1.5
+  },
+  {
+    "source": "double(\"1e3\")",
+    "variables": {},
+    "expected": 1000
+  },
+  {
+    "source": "double(\".5\")",
+    "variables": {},
+    "expected": 0.5
+  },
+  {
+    "source": "double(\"\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "double(\" 1\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "double(\"a\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "double(\"nan\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "double(\"inf\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "range(3)",
+    "variables": {},
+    "expected": [0, 1, 2]
+  },
+  {
+    "source": "range(0)",
+    "variables": {},
+    "expected": []
+  },
+  {
+    "source": "size(range(10000))",
+    "variables": {},
+    "expected": 10000
+  },
+  {
+    "source": "range(10001)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "range(-1)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "range(2).map(i, i + 1)",
+    "variables": {},
+    "expected": [1, 2]
+  },
+  {
+    "source": "least([3, 1, 2])",
+    "variables": {},
+    "expected": 1
+  },
+  {
+    "source": "greatest([3, 1, 2])",
+    "variables": {},
+    "expected": 3
+  },
+  {
+    "source": "least([2, 1.5])",
+    "variables": {},
+    "expected": 1.5
+  },
+  {
+    "source": "greatest([1, 2.5])",
+    "variables": {},
+    "expected": 2.5
+  },
+  {
+    "source": "least([\"b\", \"a\"])",
+    "variables": {},
+    "expected": "a"
+  },
+  {
+    "source": "greatest([\"b\", \"a\"])",
+    "variables": {},
+    "expected": "b"
+  },
+  {
+    "source": "least([])",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "greatest([])",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "least([1, \"a\"])",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "least([true])",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "greatest([1.0, double(\"nan\")])",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "flatten([[1], [2, [3]]])",
+    "variables": {},
+    "expected": [1, 2, [3]]
+  },
+  {
+    "source": "flatten([1, [2], []])",
+    "variables": {},
+    "expected": [1, 2]
+  },
+  {
+    "source": "cleanText(\" <b>a</b>  b\\u0007\\u00a0c \", 10)",
+    "variables": {},
+    "expected": "a b c"
+  },
+  {
+    "source": "cleanText(\"abcdef\", 3)",
+    "variables": {},
+    "expected": "abc"
+  },
+  {
+    "source": "cleanText(\"a<b\", 10)",
+    "variables": {},
+    "expected": "a<b"
+  },
+  {
+    "source": "cleanText(\"<a<b>c>d<\", 10)",
+    "variables": {},
+    "expected": "c>d<"
+  },
+  {
+    "source": "cleanText(\"<<\", 10)",
+    "variables": {},
+    "expected": "<<"
+  },
+  {
+    "source": "cleanText(\"a😀b\", 2)",
+    "variables": {},
+    "expected": "a"
+  },
+  {
+    "source": "cleanText(\"a😀b\", 3)",
+    "variables": {},
+    "expected": "a😀"
+  },
+  {
+    "source": "cleanText(\"a\", -1)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "truncate(\" <b>\", 3)",
+    "variables": {},
+    "expected": " <b"
+  },
+  {
+    "source": "truncate(\"abc\", 0)",
+    "variables": {},
+    "expected": ""
+  },
+  {
+    "source": "truncate(\"abc\", 9)",
+    "variables": {},
+    "expected": "abc"
+  },
+  {
+    "source": "truncate(\"a😀b\", 2)",
+    "variables": {},
+    "expected": "a"
+  },
+  {
+    "source": "truncate(\"a\", -1)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "localMinutes(\"1970-01-02T00:01\")",
+    "variables": {},
+    "expected": 1441
+  },
+  {
+    "source": "localMinutes(\"1969-12-31T23:59\")",
+    "variables": {},
+    "expected": -1
+  },
+  {
+    "source": "localMinutes(\"2028-02-29T12:00\")",
+    "variables": {},
+    "expected": 30590640
+  },
+  {
+    "source": "localMinutes(\"2026-02-29T12:00\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "localMinutes(\"2026-12-30T24:00\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "localMinutes(\"2026-12-30T10:00Z\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "localMinutes(\"2026-12-30\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "isTimestamp(\"2026-11-06T08:32:00\")",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "isTimestamp(\"2026-11-06T08:32:00.123+01:00\")",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "isTimestamp(\"2026-11-06T08:32:00Z\")",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "isTimestamp(\"2026-02-30T08:32:00\")",
+    "variables": {},
+    "expected": false
+  },
+  {
+    "source": "isTimestamp(\"2026-11-06T24:00:00\")",
+    "variables": {},
+    "expected": false
+  },
+  {
+    "source": "isTimestamp(\"2026-11-06T08:32\")",
+    "variables": {},
+    "expected": false
+  },
+  {
+    "source": "isTimestamp(\"a\")",
+    "variables": {},
+    "expected": false
+  },
+  {
+    "source": "isTimeZone(\"Europe/London\")",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "isTimeZone(\"+01:00\")",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "isTimeZone(\"Mars/Base\")",
+    "variables": {},
+    "expected": false
+  },
+  {
+    "source": "isTimeZone(\"\")",
+    "variables": {},
+    "expected": false
+  },
+  {
+    "source": "input.map(k, k)",
+    "variables": {
+      "input": {
+        "9": 8,
+        "10": 7,
+        "😀": 1,
+        "￮": 2,
+        "é": 3,
+        "b": 4,
+        "a": 5,
+        "B": 6,
+        "": 9
+      }
+    },
+    "expected": ["", "10", "9", "B", "a", "b", "é", "￮", "😀"]
+  },
+  {
+    "source": "input.list[0].map(k, k)",
+    "variables": {
+      "input": {
+        "list": [
+          {
+            "ab": 1,
+            "a": 2,
+            "aa": 3
+          }
+        ]
+      }
+    },
+    "expected": ["a", "aa", "ab"]
+  },
+  {
+    "source": "input.map(k, input[k])",
+    "variables": {
+      "input": {
+        "b": 1,
+        "a": 2
+      }
+    },
+    "expected": [2, 1]
+  },
+  {
+    "source": "{\"b\": 1, \"a\": {\"d\": 2, \"c\": []}}",
+    "variables": {},
+    "expected": {
+      "a": {
+        "c": [],
+        "d": 2
+      },
+      "b": 1
+    }
+  },
+  {
+    "source": "input",
+    "variables": {
+      "input": {
+        "b": [null, true, "😀", 1.5],
+        "a": {}
+      }
+    },
+    "expected": {
+      "a": {},
+      "b": [null, true, "😀", 1.5]
+    }
+  },
+  {
+    "source": "{\"a\": 1, \"a\": 2}",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "{\"a\": 1, '\\u0061': 2}",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "{\"constructor\": 1}",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "{\"__proto__\": 1}",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "{\"prototype\": 1}",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "{1: \"a\"}",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "{input.a: 1}",
+    "variables": {
+      "input": {
+        "a": "a"
+      }
+    },
+    "error": true
+  },
+  {
+    "source": "\"a\".matches(\"a\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "\"a\".split(\"\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "\"a\".upperAscii()",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "\"A\".lowerAscii()",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "\"a\".lastIndexOf(\"a\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "cel.bind(x, 1, x)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "dyn(1)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "bool(\"true\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "uint(1)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "1u",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "b\"a\"",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "bytes(\"a\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "type(1)",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "timestamp(\"2026-12-30T10:00:00Z\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "duration(\"1h\")",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "input.string()",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))",
+    "variables": {},
+    "expected": 1
+  },
+  {
+    "source": "(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "\"a\".trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim()",
+    "variables": {},
+    "expected": "a"
+  },
+  {
+    "source": "\"a\".trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim().trim()",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1",
+    "variables": {},
+    "expected": 65
+  },
+  {
+    "source": "1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!true",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!true",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "1 +",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "\"a",
+    "variables": {},
+    "error": true
+  },
+  {
+    "source": "\"\\ud83d\"",
+    "variables": {},
+    "error": true
+  }
+]

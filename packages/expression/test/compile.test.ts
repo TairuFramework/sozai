@@ -49,6 +49,8 @@ test('refuses an undeclared variable when compiling', () => {
 test.each([
   ['a syntax error', 'private_name +', []],
   ['an unknown function', 'private_name(1)', []],
+  ['a function that is not in the list', '"private_name".matches("a")', []],
+  ['a repeated key', '{"private_name": 1, "private_name": 2}', []],
   ['types that do not fit', '"private_name" + 1', []],
   ['a reserved variable name', '1', ['__proto__']],
   ['a variable name that CEL uses', '1', ['timestamp', 'string']],
@@ -83,12 +85,12 @@ test('an evaluation error carries no data', () => {
 })
 
 test.each([
-  'bool(input.secret)',
-  'duration(input.secret)',
-  '"a".matches(input.secret + "(")',
+  'int(input.secret)',
+  'double(input.secret)',
   'input[input.secret]',
-  'bytes(input.secret).json()',
-  'timestamp("2026-12-30T10:00:00Z").getHours(input.secret)',
+  'input.secret + 1',
+  'input.secret.substring(100)',
+  'size(input.secret) / 0',
   'localMinutes(input.secret)',
 ])('%s fails without showing the value', (source) => {
   const error = captureError(() => run(source, { input: { secret: 'private-value' } }))

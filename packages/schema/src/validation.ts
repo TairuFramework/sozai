@@ -19,7 +19,12 @@ export type ValidatorLogger = {
   error: (...args: Array<unknown>) => unknown
 }
 
-export type ValidatorFactoryOptions = ValidatorOptions & { logger?: ValidatorLogger | false }
+export type CreateRegExp = (pattern: string) => RegExp
+
+export type ValidatorFactoryOptions = ValidatorOptions & {
+  logger?: ValidatorLogger | false
+  createRegExp?: CreateRegExp
+}
 
 export type ValidatorFactory = {
   createValidator: <S extends Schema, T = FromSchema<S>>(schema: S) => Validator<T>
@@ -47,16 +52,21 @@ type SharedAjvParams = {
   allErrors: boolean
 }
 
-type CreateAjvParams = SharedAjvParams & { logger?: ValidatorLogger | false }
+type CreateAjvParams = SharedAjvParams & Pick<ValidatorFactoryOptions, 'logger' | 'createRegExp'>
 
 function createAjv(params: CreateAjvParams): AjvContext {
-  const { draft, strict, allErrors, logger } = params
+  const { draft, strict, allErrors, logger, createRegExp } = params
   const options = {
     allErrors,
     useDefaults: false,
     allowUnionTypes: true,
     ...(strict !== undefined && { strict }),
     ...(logger !== undefined && { logger }),
+    ...(createRegExp !== undefined && {
+      code: {
+        regExp: Object.assign((pattern: string) => createRegExp(pattern), { code: 'createRegExp' }),
+      },
+    }),
   }
   const instance = draft === '2020-12' ? new Ajv2020(options) : new Ajv(options)
   // @ts-expect-error missing type definition
@@ -193,6 +203,7 @@ export function createValidatorFactory(options?: ValidatorFactoryOptions): Valid
     strict: options?.strict,
     allErrors: options?.allErrors ?? true,
     logger: options?.logger,
+    createRegExp: options?.createRegExp,
   })
   let validators = new WeakMap<Schema, Validator<unknown>>()
   let compiled = 0

@@ -1910,5 +1910,89 @@
     "source": "\"\\ud83d\"",
     "variables": {},
     "error": true
+  },
+  {
+    "source": "double(\"0x10\")",
+    "variables": {},
+    "expected": 16
+  },
+  {
+    "source": "double(\"0b11\")",
+    "variables": {},
+    "expected": 3
+  },
+  {
+    "source": "double(\"0o7\")",
+    "variables": {},
+    "expected": 7
+  },
+  {
+    "source": "int(\"0o7\")",
+    "variables": {},
+    "expected": 7
+  },
+  {
+    "source": "double(\"inf\") > 1.0",
+    "variables": {},
+    "expected": true
+  },
+  {
+    "source": "\"😀\" > \"\\uFFEE\"",
+    "variables": {},
+    "expected": false
+  },
+  {
+    "source": "[made.map(k, k), made.a.map(k, k), again.map(k, k)]",
+    "variables": {},
+    "steps": [
+      {
+        "name": "made",
+        "source": "{\"😀\": 1, \"\\uFFEE\": 2, \"b\": 3, \"a\": {\"z\": 1, \"10\": 2, \"9\": 3}}"
+      },
+      {
+        "name": "again",
+        "source": "made.a"
+      }
+    ],
+    "expected": [["a", "b", "￮", "😀"], ["10", "9", "z"], ["10", "9", "z"]]
+  },
+  {
+    "source": "next.n + 1",
+    "variables": {
+      "input": {
+        "n": 1
+      }
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "properties": {
+            "n": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "steps": [
+      {
+        "name": "next",
+        "source": "{\"n\": input.n + 1}"
+      }
+    ],
+    "expected": 3
+  },
+  {
+    "source": "size(half)",
+    "variables": {},
+    "steps": [
+      {
+        "name": "half",
+        "source": "\"a😀b\".substring(2)"
+      }
+    ],
+    "error": true
   }
 ]

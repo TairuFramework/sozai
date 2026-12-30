@@ -1,6 +1,6 @@
 import type { ASTNode } from '@marcbachmann/cel-js'
 
-import { ExpressionErrors } from './error-registry.js'
+import { createInvalidError, type ExpressionRule } from './error-registry.js'
 
 export const MAX_LEVELS = 64
 const MAX_CHAINED_OPERATORS = 64
@@ -59,10 +59,10 @@ export function checkRules(params: CheckRulesParams): void {
     const { node } = next
     switch (node.op) {
       case 'value':
-        assertAllowed(typeof node.args !== 'object' || node.args === null)
+        assertRule('type', typeof node.args !== 'object' || node.args === null)
         break
       case 'id':
-        assertAllowed(!params.isBuiltInName(node.args))
+        assertRule('name', !params.isBuiltInName(node.args))
         break
       case '.':
         visit([node.args[0]])
@@ -76,16 +76,16 @@ export function checkRules(params: CheckRulesParams): void {
         visit(node.args.map(([, value]) => value))
         break
       case 'call':
-        assertAllowed(FUNCTIONS.has(node.args[0]))
+        assertRule('function', FUNCTIONS.has(node.args[0]))
         visit(node.args[1])
         break
       case 'rcall':
-        assertAllowed(METHODS.has(node.args[0]))
+        assertRule('function', METHODS.has(node.args[0]))
         visit([node.args[1], ...node.args[2]])
         break
       case '.?':
       case '[?]':
-        throw ExpressionErrors.create('EXPRESSION_INVALID')
+        throw createInvalidError('syntax')
       case '!_':
       case '-_':
         visit([node.args], countOperator(next))
@@ -97,21 +97,21 @@ export function checkRules(params: CheckRulesParams): void {
 }
 
 function countOperator({ operators }: Visit): number {
-  assertAllowed(operators < MAX_CHAINED_OPERATORS)
+  assertRule('operators', operators < MAX_CHAINED_OPERATORS)
   return operators + 1
 }
 
 function checkKeys(keys: ReadonlyArray<ASTNode>): void {
   const names = new Set<string>()
   for (const { op, args } of keys) {
-    assertAllowed(op === 'value' && typeof args === 'string' && !REFUSED_KEYS.has(args))
+    assertRule('key', op === 'value' && typeof args === 'string' && !REFUSED_KEYS.has(args))
     names.add(args)
   }
-  assertAllowed(names.size === keys.length)
+  assertRule('key', names.size === keys.length)
 }
 
-function assertAllowed(isAllowed: boolean): asserts isAllowed {
-  if (!isAllowed) {
-    throw ExpressionErrors.create('EXPRESSION_INVALID')
+function assertRule(rule: ExpressionRule, isKept: boolean): asserts isKept {
+  if (!isKept) {
+    throw createInvalidError(rule)
   }
 }

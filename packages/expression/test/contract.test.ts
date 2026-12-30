@@ -8,6 +8,7 @@ import { compileExpression, fromExpressionValue, toExpressionValue } from '../sr
 type ContractCase = {
   source: string
   variables: Record<string, JSONValue>
+  steps?: Array<{ name: string; source: string }>
   schema?: { type: 'object'; properties: Record<string, Schema> }
 } & ({ expected: JSONValue; error?: never } | { error: true })
 
@@ -15,13 +16,17 @@ const cases: Array<ContractCase> = JSON.parse(
   readFileSync(new URL('./contract.json', import.meta.url), 'utf8'),
 )
 
-function run({ source, variables, schema }: ContractCase): JSONValue {
-  const expression = compileExpression({ source, variables: Object.keys(variables) })
-  const values = Object.entries(variables).map(([name, value]) => [
-    name,
-    toExpressionValue({ value, schema: schema?.properties[name] ?? {} }),
-  ])
-  return fromExpressionValue(expression.evaluate(Object.fromEntries(values)))
+function run({ source, variables, schema, steps = [] }: ContractCase): JSONValue {
+  const values: Record<string, unknown> = {}
+  for (const [name, value] of Object.entries(variables)) {
+    values[name] = toExpressionValue({ value, schema: schema?.properties[name] ?? {} })
+  }
+  const evaluate = (text: string) =>
+    compileExpression({ source: text, variables: Object.keys(values) }).evaluate(values)
+  for (const step of steps) {
+    values[step.name] = evaluate(step.source)
+  }
+  return fromExpressionValue(evaluate(source))
 }
 
 test.each(cases.map((item, index) => ({ item, name: `${index} ${item.source.slice(0, 80)}` })))(

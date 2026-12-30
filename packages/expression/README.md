@@ -84,7 +84,7 @@ An expression can use the operators of CEL, `in`, `a ? b : c`, `value.field`, `v
 
 `all`, `exists`, `exists_one`, `map` and `filter` also loop over the keys of a map.
 
-`size` counts characters, but `substring`, `indexOf`, `truncate` and `cleanText` count UTF-16 code units, as `length` does in JavaScript. An emoji is one character and at least two units: for `"a😀b"`, `size` is 3 and so is `indexOf("b")`. Do not use `size` to compute an index. `truncate` and `cleanText` never split a character. `substring` can, see below.
+`size` counts characters, but `substring`, `indexOf`, `truncate` and `cleanText` count UTF-16 code units, as `length` does in JavaScript. An emoji is one character and at least two units: for `"a😀b"`, `size` is 3 and so is `indexOf("b")`. Do not use `size` to compute an index. `<`, `>`, `least` and `greatest` compare text by the same units, while keys are sorted by code point: `"😀" < "\uFFEE"` is true, but the key `"😀"` comes last. `truncate` and `cleanText` never split a character. `substring` can, see below.
 
 ## Rules
 
@@ -101,6 +101,7 @@ These keep the results the same for every implementation of this package.
 [`test/contract.json`](./test/contract.json) holds expressions with their results, for a second implementation to pass. Each case has `source`, `variables` and one of `expected` and `error`.
 
 - `schema`, if present, describes the object of all variables. Convert each variable as `toExpressionValue` does with its schema in `properties`.
+- `steps`, if present, are evaluated in order before `source`. Each has a `name` and a `source`, sees the variables and the earlier steps, and its result becomes a variable, as `evaluate` returned it.
 - `expected` is the result as JSON. Numbers are compared by value: `2` stands for the whole number and for the decimal.
 - `error` is always `true`. The case must fail while compiling, converting or evaluating; which one, and with which reason, is not part of the contract.
 - Expressions that are refused only because their types do not fit, such as `1 == 1.0`, are not included.
@@ -114,3 +115,16 @@ Errors are made from `ExpressionErrors`. They hold neither the source nor the da
 | `EXPRESSION_INVALID` | The expression is too long, does not compile or breaks a rule, or a variable name is not allowed |
 | `EXPRESSION_FAILED` | The evaluation failed, or a value is not JSON or holds half of a surrogate pair |
 | `EXPRESSION_NUMBER_UNSAFE` | A whole number is outside the safe range, or a number with the type `integer` is not whole |
+
+`data.rule` of `EXPRESSION_INVALID` is the first broken rule that was found:
+
+| Rule | When |
+| --- | --- |
+| `length` | Longer than `maxCharacters` |
+| `syntax` | Not a complete expression, or half of a surrogate pair |
+| `levels`, `operators` | Over 64 levels, or over 64 operators in a chain |
+| `items` | A literal holds too many items, or a call too many arguments |
+| `function` | A function that is not listed, or in another form |
+| `key` | A key of a map literal is repeated, refused or not a text literal |
+| `name` | An unknown name, or a variable name that is not allowed |
+| `type` | A function or operator does not take these types, or a literal has a type that JSON does not have |

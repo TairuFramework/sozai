@@ -1,7 +1,13 @@
 import { CodedError } from '@sozai/error'
 import { expect, test } from 'vitest'
 
-import { compileExpression, fromExpressionValue, toExpressionValue } from '../src/index.js'
+import {
+  type CompileExpressionParams,
+  compileExpression,
+  type ExpressionRule,
+  fromExpressionValue,
+  toExpressionValue,
+} from '../src/index.js'
 
 function run(source: string, variables: Record<string, unknown> = {}): unknown {
   return fromExpressionValue(
@@ -59,7 +65,7 @@ test.each([
   const error = captureError(() => compileExpression({ source, variables }))
   expect(error).toMatchObject({ reason: 'EXPRESSION_INVALID' })
   expect(error.cause).toBeUndefined()
-  expect(error.data).toEqual({ reason: 'EXPRESSION_INVALID' })
+  expect(JSON.stringify(error.data)).not.toMatch(/private_name|__proto__/)
   expect(`${error.message}${error.stack}`).not.toMatch(/private_name|__proto__/)
 })
 
@@ -67,6 +73,35 @@ test('refuses source over the limit', () => {
   expect(() => compileExpression({ source: '1+1+1', variables: [], maxCharacters: 4 })).toThrow(
     expect.objectContaining({ reason: 'EXPRESSION_INVALID' }),
   )
+})
+
+test.each<[ExpressionRule, string, Partial<CompileExpressionParams>?]>([
+  ['length', '1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1', { maxCharacters: 10 }],
+  ['syntax', '1 +'],
+  ['syntax', ''],
+  ['syntax', '"\\ud83d"'],
+  ['syntax', '"\ud83d"'],
+  ['syntax', '[1].map(1, 1)'],
+  ['levels', `${'('.repeat(65)}1${')'.repeat(65)}`],
+  ['operators', `1${' + 1'.repeat(65)}`],
+  ['items', `[${'1,'.repeat(1_001)}]`],
+  ['function', '"a".matches("a")'],
+  ['function', 'other(1)'],
+  ['function', 'input.string()'],
+  ['key', '{"a": 1, "a": 2}'],
+  ['key', '{"constructor": 1}'],
+  ['key', '{input: 1}'],
+  ['name', 'other'],
+  ['name', 'int'],
+  ['name', 'package'],
+  ['name', '1', { variables: ['list'] }],
+  ['type', '"a" + 1'],
+  ['type', 'size(1)'],
+  ['type', '1u'],
+  ['type', 'b"a"'],
+])('names the broken rule %s (%#)', (rule, source, params = {}) => {
+  const error = captureError(() => compileExpression({ source, variables: ['input'], ...params }))
+  expect(error.data).toEqual({ reason: 'EXPRESSION_INVALID', rule })
 })
 
 test('accepts source at the limit, and long source without a limit', () => {

@@ -1,6 +1,11 @@
-import { Environment, type ParseResult } from '@marcbachmann/cel-js'
+import {
+  Environment,
+  ParseError,
+  type ParseResult,
+  TypeError as TypeCheckError,
+} from '@marcbachmann/cel-js'
 
-import { ExpressionErrors } from './error-registry.js'
+import { createInvalidError, ExpressionErrors, type ExpressionRule } from './error-registry.js'
 import { registerFunctions } from './functions.js'
 import { checkRules, MAX_LEVELS } from './rules.js'
 import { sortKeys } from './values.js'
@@ -21,9 +26,11 @@ registerFunctions(baseEnvironment)
 
 export function compileExpression(params: CompileExpressionParams): Expression {
   const { source, variables, maxCharacters } = params
-  const isTooLong = maxCharacters !== undefined && source.length > maxCharacters
-  if (isTooLong || !source.isWellFormed()) {
-    throw ExpressionErrors.create('EXPRESSION_INVALID')
+  if (maxCharacters !== undefined && source.length > maxCharacters) {
+    throw createInvalidError('length')
+  }
+  if (!source.isWellFormed()) {
+    throw createInvalidError('syntax')
   }
   const evaluateParsed = parseExpression(source, variables)
 
@@ -46,20 +53,48 @@ export function compileExpression(params: CompileExpressionParams): Expression {
 }
 
 function parseExpression(source: string, variables: ReadonlyArray<string>): ParseResult {
+  const environment = declareVariables(variables)
   let parsed: ParseResult
   try {
-    const environment = baseEnvironment.clone()
-    for (const name of variables) {
-      environment.registerVariable(name, 'dyn')
-    }
     parsed = environment.parse(source)
-  } catch {
-    // biome-ignore lint/style/useErrorCause: CEL errors quote the source
-    throw ExpressionErrors.create('EXPRESSION_INVALID')
+  } catch (error) {
+    throw createInvalidError(findSyntaxRule(error))
   }
   checkRules({ ast: parsed.ast, isBuiltInName: (name) => baseEnvironment.hasVariable(name) })
-  if (!parsed.check().valid) {
-    throw ExpressionErrors.create('EXPRESSION_INVALID')
+  const { valid, error } = parsed.check()
+  if (!valid) {
+    throw createInvalidError(isUnknownName(error) ? 'name' : 'type')
   }
   return parsed
+}
+
+function declareVariables(names: ReadonlyArray<string>): Environment {
+  const environment = baseEnvironment.clone()
+  try {
+    for (const name of names) {
+      environment.registerVariable(name, 'dyn')
+    }
+  } catch {
+    // biome-ignore lint/style/useErrorCause: CEL errors quote the name
+    throw createInvalidError('name')
+  }
+  return environment
+}
+
+function findSyntaxRule(error: unknown): ExpressionRule {
+  if (!(error instanceof ParseError)) {
+    return 'syntax'
+  }
+  switch (error.code) {
+    case 'limit_exceeded':
+      return error.summary.includes('maxDepth') ? 'levels' : 'items'
+    case 'reserved_identifier':
+      return 'name'
+    default:
+      return 'syntax'
+  }
+}
+
+function isUnknownName(error: unknown): boolean {
+  return error instanceof TypeCheckError && error.code === 'unknown_variable'
 }

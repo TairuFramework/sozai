@@ -58,6 +58,8 @@ Schemas with `$async: true` are not supported: compiling one throws.
 
 For schemas that arrive at runtime, `createValidatorFactory()` owns an isolated AJV instance: `dispose()` drops the instance and every validator it memoised, which the shared instances behind `createValidator` keep for the life of the process. Validators already returned keep working and keep the instance alive until they are dropped too.
 
+The factory option `createRegExp` compiles each `pattern` and key of `patternProperties`, instead of `new RegExp(pattern, 'u')`. It receives the pattern as written and returns a `RegExp` without the flags `g` and `y`, which keep a position between tests.
+
 `createValidatorCache()` builds on it: a bounded LRU of validators over factories that are disposed and replaced after `maxCompiles` distinct compiles. Schemas equal up to key order share one compile, and a failed compile is cached. `dispose()` is terminal: later `get` calls throw, and `disposed` reports it.
 
 ```ts

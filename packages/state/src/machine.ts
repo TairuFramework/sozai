@@ -23,14 +23,18 @@ export type SharedTarget<
     : never
 }[Status]
 
+export type NextState<
+  State extends AnyState,
+  Edges extends Record<State['status'], State['status']>,
+  From extends State['status'],
+> = Readonly<StateIn<State, SharedTarget<State['status'], Edges, From>>>
+
 export type Transition<
   in out State extends AnyState,
   in out Edges extends Record<State['status'], State['status']>,
 > = <From extends State['status']>(
   from: From | ReadonlyArray<From>,
-  next: (
-    state: Readonly<StateIn<State, From>>,
-  ) => Readonly<StateIn<State, SharedTarget<State['status'], Edges, From>>> | undefined,
+  next: (state: Readonly<StateIn<State, From>>) => NextState<State, Edges, From> | undefined,
 ) => boolean
 
 export type Machine<
@@ -50,6 +54,13 @@ export type MachineParams<State extends AnyState, Edges> = [Edges] extends [neve
     ? never
     : { state: State; logger?: Logger }
 
+function isIn<State extends AnyState, From extends State['status']>(
+  state: Readonly<State>,
+  statuses: ReadonlyArray<string>,
+): state is Readonly<State> & Readonly<StateIn<State, From>> {
+  return statuses.includes(state.status)
+}
+
 export function createMachine<
   State extends AnyState,
   Edges extends Record<State['status'], State['status']> = never,
@@ -58,14 +69,17 @@ export function createMachine<
   const { source, update } = createStateHolder<State, object>({ state, logger })
   return {
     ...source,
-    transition(from, next) {
+    transition<From extends State['status']>(
+      from: From | ReadonlyArray<From>,
+      next: (state: Readonly<StateIn<State, From>>) => NextState<State, Edges, From> | undefined,
+    ) {
       return update((current) => {
         const statuses: ReadonlyArray<string> = typeof from === 'string' ? [from] : from
-        if (!statuses.includes(current.status)) {
+        if (!isIn<State, From>(current, statuses)) {
           logger.debug('Transition refused', { status: current.status, from: statuses })
           return current
         }
-        return (next(current as never) as Readonly<State> | undefined) ?? current
+        return next(current) ?? current
       }, {})
     },
   }

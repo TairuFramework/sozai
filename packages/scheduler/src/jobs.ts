@@ -318,13 +318,13 @@ class ScheduledJob implements Job {
     this.#forceWanted = false
     const attempt = ++this.#attempts
     let outcome: Outcome = 'done'
-    await this.#node.run(
-      this.#entry,
-      async (signal) => {
+    await this.#node.run({
+      entry: this.#entry,
+      fn: async (signal) => {
         outcome = await this.#attempt({ signal, attempt })
       },
-      () => this.#onRunEnd(outcome),
-    )
+      onEnd: () => this.#onRunEnd(outcome),
+    })
   }
 
   #countForced(): void {

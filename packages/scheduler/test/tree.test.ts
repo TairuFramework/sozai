@@ -99,8 +99,8 @@ test('a child disposed on its own leaves only when its last callback has settled
   const { clock, root } = setupNode()
   const child = root.createScope('child', { disposeTimeoutMs: 10 })
   const [first, last] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
-  void child.run(createEntry('first'), () => first.promise)
-  void child.createScope('leaf').run(createEntry('last'), () => last.promise)
+  void child.run({ entry: createEntry('first'), fn: () => first.promise })
+  void child.createScope('leaf').run({ entry: createEntry('last'), fn: () => last.promise })
   const disposed = child.dispose()
   first.resolve()
   await clock.advance(10)
@@ -124,7 +124,7 @@ test('attaching a disposed scheduler keeps it only while a callback runs', async
 
   const busy = createNode('busy')
   const gate = Promise.withResolvers<void>()
-  void busy.run(createEntry('a'), () => gate.promise)
+  void busy.run({ entry: createEntry('a'), fn: () => gate.promise })
   void busy.dispose()
   root.attach(busy)
   expect(root.pending()).toMatchObject([{ name: 'a', scope: ['root', 'busy'] }])

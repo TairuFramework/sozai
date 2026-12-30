@@ -206,7 +206,7 @@ test('a closed scheduler starts no callback', async () => {
   const entry: Entry = { name: 'late', kind: 'after', state: 'waiting', clear: () => {} }
   const fn = vi.fn()
   await node.dispose()
-  await node.run(entry, fn)
+  await node.run({ entry, fn })
   expect(fn).not.toHaveBeenCalled()
   expect(node.pending()).toEqual([])
 })

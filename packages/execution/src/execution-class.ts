@@ -38,19 +38,21 @@ type Following<V, E> = {
   start: ((runStep: RunStep) => Promise<Result<V, E | Interruption>>) | null
 }
 
+type LinkParams<V, E> = {
+  previous: Execution<unknown, unknown>
+  chain: Chain
+  follow: () => Promise<Following<V, E>>
+}
+
 class Link<V, E> {
   #chain: Chain
   #follow: () => Promise<Following<V, E>>
   #previous: Execution<unknown, unknown>
 
-  constructor(
-    previous: Execution<unknown, unknown>,
-    chain: Chain,
-    follow: () => Promise<Following<V, E>>,
-  ) {
-    this.#previous = previous
-    this.#chain = chain
-    this.#follow = follow
+  constructor(params: LinkParams<V, E>) {
+    this.#previous = params.previous
+    this.#chain = params.chain
+    this.#follow = params.follow
   }
 
   get chain(): Chain {
@@ -177,7 +179,7 @@ export class Execution<V, E = never>
       deadlineChecks.push(() => {
         if (isDue(chain.runtime, deadline)) expire()
       })
-      releases.push(scheduleInterrupt(chain.runtime, deadline, expire))
+      releases.push(scheduleInterrupt({ runtime: chain.runtime, deadline, interrupt: expire }))
     }
     const mustStop = () => {
       if (stopIfAborted()) return true
@@ -314,10 +316,14 @@ export class Execution<V, E = never>
     fn: NextFn<V, OutV, E, OutE>,
   ): PublicExecution<V | OutV, E | OutE> {
     return new Execution<V | OutV, E | OutE>(
-      new Link<V | OutV, E | OutE>(this, this.#chain, async () => {
-        const prior = await this.execute()
-        const executable = fn(prior)
-        return { prior, start: executable == null ? null : (runStep) => runStep(executable) }
+      new Link<V | OutV, E | OutE>({
+        previous: this,
+        chain: this.#chain,
+        follow: async () => {
+          const prior = await this.execute()
+          const executable = fn(prior)
+          return { prior, start: executable == null ? null : (runStep) => runStep(executable) }
+        },
       }),
     )
   }

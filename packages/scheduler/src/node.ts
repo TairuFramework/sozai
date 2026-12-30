@@ -58,6 +58,10 @@ function describeTask({ name, scope }: Pick<PendingTask, 'name' | 'scope'>): str
   return `"${name}" in ${scope.join('/')}`
 }
 
+type RunParams = { entry: Entry; fn: ScheduledFn; onEnd?: () => void }
+
+type LogErrorParams = { message: string; data: Record<string, unknown>; details?: string }
+
 export class SchedulerNode {
   #children = new Set<SchedulerNode>()
   #controller = new AbortController()
@@ -86,7 +90,8 @@ export class SchedulerNode {
     this.#timerSettings = {
       monotonicNow,
       timers,
-      onClearFailed: (error) => this.#logError('Scheduler timer not cleared', { error }),
+      onClearFailed: (error) =>
+        this.#logError({ message: 'Scheduler timer not cleared', data: { error } }),
     }
   }
 
@@ -227,10 +232,14 @@ export class SchedulerNode {
   reportFailure({ name, kind }: Entry, error: unknown): void {
     const failure = { name, kind, scope: this.#path, error }
     this.#events.fire('taskFailed', failure)
-    this.#logError('Scheduled task failed', failure, describeTask(failure))
+    this.#logError({
+      message: 'Scheduled task failed',
+      data: failure,
+      details: describeTask(failure),
+    })
   }
 
-  async run(entry: Entry, fn: ScheduledFn, onEnd?: () => void): Promise<void> {
+  async run({ entry, fn, onEnd }: RunParams): Promise<void> {
     if (this.closed) {
       return
     }
@@ -339,7 +348,7 @@ export class SchedulerNode {
       this.#disposal?.resolve()
     }
     const onFailed = (error: unknown) => {
-      this.#logError('Scheduler dispose limit not started', { error })
+      this.#logError({ message: 'Scheduler dispose limit not started', data: { error } })
       onLimit()
     }
     try {
@@ -370,7 +379,7 @@ export class SchedulerNode {
     try {
       fn()
     } catch (error) {
-      this.#logError(message, { error })
+      this.#logError({ message, data: { error } })
     }
   }
 
@@ -379,10 +388,10 @@ export class SchedulerNode {
     this.#events.fire('disposeTimedOut', timeout)
     const running = timeout.running.map(describeTask).join(', ')
     const details = `${this.#path.join('/')} still runs ${running}`
-    this.#logError('Scheduler dispose timed out', timeout, details)
+    this.#logError({ message: 'Scheduler dispose timed out', data: timeout, details })
   }
 
-  #logError(message: string, data: Record<string, unknown>, details?: string): void {
+  #logError({ message, data, details }: LogErrorParams): void {
     const { logger, reporter } = this.#params
     try {
       if (reporter !== undefined && details !== undefined) {

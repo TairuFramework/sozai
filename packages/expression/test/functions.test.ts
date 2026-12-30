@@ -41,6 +41,7 @@ test.each([
   ['isTimestamp("2026-11-06T08:32")', false],
   ['isTimestamp("2026-11-06T08:32:00\\n")', false],
   ['isTimeZone("Europe/London")', true],
+  ['isTimeZone("+01:00")', true],
   ['isTimeZone("Mars/Base")', false],
   ['isTimeZone("")', false],
   ['["a", "b"].join(",")', 'a,b'],

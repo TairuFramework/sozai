@@ -1,7 +1,7 @@
 import { CodedError } from '@sozai/error'
 import { expect, test } from 'vitest'
 
-import { compileExpression, fromExpressionValue } from '../src/index.js'
+import { compileExpression, fromExpressionValue, toExpressionValue } from '../src/index.js'
 
 function run(source: string, variables: Record<string, unknown> = {}): unknown {
   return fromExpressionValue(
@@ -104,6 +104,17 @@ test.each(['constructor', '__proto__', 'prototype'])('cannot reach %s', (name) =
     expect.objectContaining({ reason: 'EXPRESSION_FAILED' }),
   )
 })
+
+test.each(['constructor', '__proto__', 'prototype', 'size', 'get'])(
+  'cannot reach %s of a converted value',
+  (name) => {
+    const input = toExpressionValue({ value: { a: 1 }, schema: {} })
+    expect(() => run(`input.${name}`, { input })).toThrow()
+    expect(() => run(`input["${name}"]`, { input })).toThrow(
+      expect.objectContaining({ reason: 'EXPRESSION_FAILED' }),
+    )
+  },
+)
 
 test.each(['value', 'valueOf', 'constructor'])('a missing variable %s fails', (name) => {
   const expression = compileExpression({ source: name, variables: [name] })

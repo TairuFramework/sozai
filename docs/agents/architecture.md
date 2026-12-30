@@ -5,7 +5,7 @@ packages with no upward dependencies.
 
 ## Packages
 
-async, bytes, cache, codec, error, event, execution, flow, flow-graph, generator, hlc, http-client, http-server, http-util, json, lock, log, otel, patch,
+async, bytes, cache, codec, error, event, execution, expression, flow, flow-graph, generator, hlc, http-client, http-server, http-util, json, lock, log, otel, patch,
 result, runtime, scheduler, schema, state, stream - the stable group. Every package versions independently, via pnpm's native
 versioning (`pnpm change` / `pnpm version -r`); `versioning.fixed` in `pnpm-workspace.yaml` is
 unset, so there is no lock between them and versions legitimately diverge. `runtime-expo` is bound
@@ -15,6 +15,8 @@ to the Expo SDK but is not otherwise a special case.
 `cache` provides a dependency-free bounded LRU cache with an optional weight budget.
 `codec` provides dependency-free base64, base64url, base32 and UTF-8 encodings.
 `error` defines shared error categories, typed registries, lookup and serialisation without dependencies.
+`expression` evaluates CEL expressions over JSON values and wraps `@marcbachmann/cel-js`; it depends on `error`, `json`
+and `schema`, and does not limit running time.
 `json` provides canonical JSON and hardened parsing, including `canonicalStringify`,
 `b64uFromJSON` and `b64uToJSON`, and `readJSON` and `checkInput`, which check outside data. It depends
 downward on `codec` for base64url and UTF-8, on `error` for its typed failure and on `result`.

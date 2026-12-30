@@ -55,6 +55,41 @@ test('a number stays a decimal unless its schema says integer', () => {
   }
 })
 
+test('whole numbers under additionalProperties are whole numbers at any depth', () => {
+  const input = toExpressionValue({
+    value: { named: 1, other: { n: 2, deep: [{ any: 3 }] } },
+    schema: {
+      type: 'object',
+      properties: { named: { type: 'number' } },
+      additionalProperties: {
+        type: 'object',
+        properties: { n: { type: 'integer' } },
+        additionalProperties: {
+          type: 'array',
+          items: { type: 'object', additionalProperties: { type: 'integer' } },
+        },
+      },
+    },
+  })
+  expect(run('input.named + 1.0', { input })).toBe(2)
+  expect(run('input.other.n + 1', { input })).toBe(3)
+  expect(run('input.other.deep[0].any + 1', { input })).toBe(4)
+})
+
+test('a field named in properties does not use additionalProperties', () => {
+  const input = toExpressionValue({
+    value: { named: 1, constructor: 1 },
+    schema: { properties: { named: {} }, additionalProperties: { type: 'integer' } },
+  })
+  expect(run('input.named + 1.0', { input })).toBe(2)
+  expect(run('input["constructor"] + 1', { input })).toBe(2)
+})
+
+test.each([true, false])('additionalProperties: %s leaves a decimal', (additionalProperties) => {
+  const input = toExpressionValue({ value: { a: 1 }, schema: { additionalProperties } })
+  expect(run('input.a + 1.0', { input })).toBe(2)
+})
+
 test('a whole number that may also be null is a whole number', () => {
   const nullable = { type: 'array', items: { type: ['integer', 'null'] } } as const
   const input = toExpressionValue({ value: [1, null], schema: nullable })

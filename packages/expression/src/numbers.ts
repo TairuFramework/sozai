@@ -63,8 +63,13 @@ function isSchemaList(items: Schema['items']): items is ReadonlyArray<Schema | b
 }
 
 function getPropertySchema(schema: SubSchema, name: string): SubSchema {
-  const properties = typeof schema === 'object' ? schema.properties : undefined
-  return properties !== undefined && Object.hasOwn(properties, name) ? properties[name] : undefined
+  if (typeof schema !== 'object') {
+    return undefined
+  }
+  const { properties, additionalProperties } = schema
+  return properties !== undefined && Object.hasOwn(properties, name)
+    ? properties[name]
+    : additionalProperties
 }
 
 function toInteger(value: number): bigint {

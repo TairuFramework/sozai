@@ -46,7 +46,7 @@ fromExpressionValue(expression.evaluate({ input })) // [2, 3]
 CEL separates whole numbers from decimals, and JSON does not: `n + 1` fails if `n` is a decimal. `toExpressionValue` uses a JSON Schema to tell them apart. Validate the value against the schema first.
 
 - A number becomes a whole number if its schema has the type `integer`, or a list of types with `integer` and without `number`, such as `['integer', 'null']`. Every other number becomes a decimal.
-- Only `properties` and `items` are followed, at any depth. References, combinators and `additionalProperties` are not.
+- `properties`, `items` and `additionalProperties` are followed, at any depth. `additionalProperties` applies to the fields that `properties` does not name. References and combinators are not followed.
 - `fromExpressionValue` turns whole numbers, signed or unsigned, back into JavaScript numbers.
 - A whole number outside the safe range of JavaScript is refused both ways.
 
@@ -67,9 +67,11 @@ These are available beside standard CEL and the `join`, `substring` and `indexOf
 | `truncate(value, max)` | The text cut to `max`, without cleaning |
 | `localMinutes(text)` | The whole minutes from 1970-01-01T00:00 to a local `YYYY-MM-DDTHH:MM`. An impossible date is an error |
 | `isTimestamp(text)` | Whether the text is a real date and time with seconds, such as `2026-11-06T08:32:00`, with an optional fraction and offset |
-| `isTimeZone(text)` | Whether the platform knows the time zone |
+| `isTimeZone(text)` | Whether the platform accepts the time zone: a name such as `Europe/London`, or an offset such as `+01:00` |
 
 `max` counts UTF-16 code units, as `length` does in JavaScript. A character made of two units is never split.
+
+The library drops the keys `constructor`, `__proto__` and `prototype` from map literals without an error, so an expression cannot create fields with these names.
 
 ## Errors
 

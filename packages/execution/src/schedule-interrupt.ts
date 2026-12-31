@@ -12,11 +12,17 @@ export function isDue(runtime: Runtime, deadline: number): boolean {
   return runtime.monotonicNow() >= deadline
 }
 
-export function scheduleInterrupt(
-  runtime: Runtime,
-  deadline: number,
-  interrupt: () => void,
-): () => void {
+export type ScheduleInterruptParams = {
+  runtime: Runtime
+  deadline: number
+  interrupt: () => void
+}
+
+export function scheduleInterrupt({
+  runtime,
+  deadline,
+  interrupt,
+}: ScheduleInterruptParams): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined
   const wait = () => {
     const left = deadline - runtime.monotonicNow()

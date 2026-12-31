@@ -195,7 +195,9 @@ test.each([
   const { signal } = new AbortController()
   const removed = vi.spyOn(signal, 'removeEventListener')
   const reason = new Error('disposed')
-  const rejected = expect(createSleep(node, 10, { signal })).rejects.toBe(reason)
+  const rejected = expect(createSleep({ node, delayMs: 10, options: { signal } })).rejects.toBe(
+    reason,
+  )
   if (cleared) entries[0]?.clear()
   entries[0]?.close?.(reason)
   await rejected
@@ -210,7 +212,7 @@ test.each([
 ])('closing %s deadline aborts it with the reason', (_, cleared) => {
   const { node, entries, started, cleared: clearedTimers } = setupNode()
   const reason = new Error('disposed')
-  const deadline = createDeadline(node, 10)
+  const deadline = createDeadline({ node, delayMs: 10 })
   if (cleared) entries[0]?.clear()
   entries[0]?.close?.(reason)
   expect(deadline.signal.reason).toBe(reason)
@@ -220,7 +222,7 @@ test.each([
 
 test('closing a cancelled deadline does not abort it', () => {
   const { node, entries } = setupNode()
-  const deadline = createDeadline(node, 10)
+  const deadline = createDeadline({ node, delayMs: 10 })
   deadline.cancel()
   entries[0]?.close?.(new Error('disposed'))
   expect(deadline.signal.aborted).toBe(false)

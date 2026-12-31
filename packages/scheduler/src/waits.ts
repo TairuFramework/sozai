@@ -55,11 +55,17 @@ function startWait(params: StartWaitParams): () => void {
   }
 }
 
-export async function createSleep(
-  node: SchedulerNode,
-  delayMs: number,
-  options: SleepOptions = {},
-): Promise<void> {
+export type CreateSleepParams = {
+  node: SchedulerNode
+  delayMs: number
+  options?: SleepOptions
+}
+
+export async function createSleep({
+  node,
+  delayMs,
+  options = {},
+}: CreateSleepParams): Promise<void> {
   const { name, keepAlive = true, signal } = options
   assertDelay(delayMs)
   if (node.closed) {
@@ -80,11 +86,13 @@ export async function createSleep(
   })
 }
 
-export function createDeadline(
-  node: SchedulerNode,
-  delayMs: number,
-  options: DeadlineOptions = {},
-): Deadline {
+export type CreateDeadlineParams = {
+  node: SchedulerNode
+  delayMs: number
+  options?: DeadlineOptions
+}
+
+export function createDeadline({ node, delayMs, options = {} }: CreateDeadlineParams): Deadline {
   const { name, keepAlive = false, signal, message } = options
   assertDelay(delayMs)
   if (node.closed) {

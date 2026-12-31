@@ -174,7 +174,7 @@ class TimedTask implements Task {
   async #run(): Promise<void> {
     do {
       this.#dueDuringRun = false
-      await this.#node.run(this.#entry, this.#fn, () => this.#armNext())
+      await this.#node.run({ entry: this.#entry, fn: this.#fn, onEnd: () => this.#armNext() })
     } while (this.#dueDuringRun)
     this.#link.task = undefined
   }
@@ -193,12 +193,14 @@ class TimedTask implements Task {
   }
 }
 
-export function createAfter(
-  node: SchedulerNode,
-  delayMs: number,
-  fn: ScheduledFn,
-  options: TaskOptions = {},
-): Task {
+export type CreateAfterParams = {
+  node: SchedulerNode
+  delayMs: number
+  fn: ScheduledFn
+  options?: TaskOptions
+}
+
+export function createAfter({ node, delayMs, fn, options = {} }: CreateAfterParams): Task {
   const { name, keepAlive = true, until } = options
   assertDelay(delayMs)
   const task = new TimedTask({ node, kind: 'after', name, keepAlive, fn })
@@ -209,12 +211,14 @@ export function createAfter(
   return task
 }
 
-export function createEvery(
-  node: SchedulerNode,
-  intervalMs: number,
-  fn: ScheduledFn,
-  options: EveryOptions = {},
-): Task {
+export type CreateEveryParams = {
+  node: SchedulerNode
+  intervalMs: number
+  fn: ScheduledFn
+  options?: EveryOptions
+}
+
+export function createEvery({ node, intervalMs, fn, options = {} }: CreateEveryParams): Task {
   const { name, keepAlive = false, immediate = false } = options
   if (!Number.isFinite(intervalMs) || intervalMs <= 0) {
     throw new RangeError('intervalMs must be a finite number above 0')
@@ -226,11 +230,9 @@ export function createEvery(
   return task
 }
 
-export function createAlarm(
-  node: SchedulerNode,
-  fn: ScheduledFn,
-  options: AlarmOptions = {},
-): Alarm {
+export type CreateAlarmParams = { node: SchedulerNode; fn: ScheduledFn; options?: AlarmOptions }
+
+export function createAlarm({ node, fn, options = {} }: CreateAlarmParams): Alarm {
   const { name, keepAlive = false } = options
   const task = new TimedTask({ node, kind: 'alarm', name, keepAlive, fn })
   return {

@@ -19,6 +19,8 @@ type Condition = {
   check?: Check
 }
 
+type ReportParams = { name: string; condition: Condition; value: boolean }
+
 export function createConditions(
   definitions: Record<string, ConditionDefinition> = {},
   params: ConditionsParams = {},
@@ -42,7 +44,7 @@ export function createConditions(
     return condition
   }
 
-  function report(name: string, condition: Condition, value: boolean): void {
+  function report({ name, condition, value }: ReportParams): void {
     if (condition.value === value) {
       return
     }
@@ -65,7 +67,7 @@ export function createConditions(
     try {
       check.stop = start((value) => {
         if (condition.check === check) {
-          report(name, condition, value)
+          report({ name, condition, value })
         }
       })
     } catch (error) {
@@ -133,7 +135,7 @@ export function createConditions(
         condition = { holds: 0, failed: false }
         conditions.set(name, condition)
       }
-      report(name, condition, value)
+      report({ name, condition, value })
     },
   }
 }

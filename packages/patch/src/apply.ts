@@ -103,13 +103,23 @@ export function getPath(obj: unknown, path: string): unknown {
   return parsePath(path).reduce<unknown>(getMember, obj)
 }
 
-export function setPath(
-  obj: Record<string, unknown> | Array<unknown>,
-  path: string,
-  value: unknown,
-  opts: { shouldExist?: boolean; insert?: boolean; allowAppend?: boolean } = {},
-): void {
-  const { shouldExist = false, insert = false, allowAppend = true } = opts
+export type SetPathParams = {
+  obj: Record<string, unknown> | Array<unknown>
+  path: string
+  value: unknown
+  shouldExist?: boolean
+  insert?: boolean
+  allowAppend?: boolean
+}
+
+export function setPath({
+  obj,
+  path,
+  value,
+  shouldExist = false,
+  insert = false,
+  allowAppend = true,
+}: SetPathParams): void {
   const keys = parsePath(path)
   const lastKey = keys.pop()
   if (lastKey === undefined) {
@@ -228,16 +238,28 @@ export function applyPatches(
   for (const patch of patches) {
     switch (patch.op) {
       case 'add':
-        setPath(working, patch.path, patch.value, { insert: true, allowAppend: true })
+        setPath({
+          obj: working,
+          path: patch.path,
+          value: patch.value,
+          insert: true,
+          allowAppend: true,
+        })
         break
       case 'replace':
         if (strict) {
           assertPathExists(working, patch.path)
         }
-        setPath(working, patch.path, patch.value, { shouldExist: strict, allowAppend: false })
+        setPath({
+          obj: working,
+          path: patch.path,
+          value: patch.value,
+          shouldExist: strict,
+          allowAppend: false,
+        })
         break
       case 'set':
-        setPath(working, patch.path, patch.value, { allowAppend: true })
+        setPath({ obj: working, path: patch.path, value: patch.value, allowAppend: true })
         break
       case 'remove':
         if (strict) {
@@ -256,7 +278,13 @@ export function applyPatches(
           }
           break
         }
-        setPath(working, patch.path, structuredClone(value), { insert: true, allowAppend: true })
+        setPath({
+          obj: working,
+          path: patch.path,
+          value: structuredClone(value),
+          insert: true,
+          allowAppend: true,
+        })
         break
       }
       case 'move': {
@@ -277,7 +305,7 @@ export function applyPatches(
           break
         }
         deletePath(working, patch.from, strict)
-        setPath(working, patch.path, value, { insert: true, allowAppend: true })
+        setPath({ obj: working, path: patch.path, value, insert: true, allowAppend: true })
         break
       }
       case 'test': {

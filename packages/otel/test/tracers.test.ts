@@ -76,8 +76,13 @@ describe('getActiveTraceContext', () => {
 describe('withSpan', () => {
   test('executes the function and returns its result', async () => {
     const tracer = createTracer('test')
-    const result = await withSpan(tracer, 'test-span', {}, async () => {
-      return 42
+    const result = await withSpan({
+      tracer,
+      name: 'test-span',
+      options: {},
+      fn: async () => {
+        return 42
+      },
     })
     expect(result).toBe(42)
   })
@@ -85,19 +90,29 @@ describe('withSpan', () => {
   test('propagates errors from the function', async () => {
     const tracer = createTracer('test')
     await expect(
-      withSpan(tracer, 'test-span', {}, async () => {
-        throw new Error('test error')
+      withSpan({
+        tracer,
+        name: 'test-span',
+        options: {},
+        fn: async () => {
+          throw new Error('test error')
+        },
       }),
     ).rejects.toThrow('test error')
   })
 
   test('passes the span to the function', async () => {
     const tracer = createTracer('test')
-    await withSpan(tracer, 'test-span', {}, async (span) => {
-      expect(span).toBeDefined()
-      expect(typeof span.setAttribute).toBe('function')
-      expect(typeof span.setStatus).toBe('function')
-      expect(typeof span.end).toBe('function')
+    await withSpan({
+      tracer,
+      name: 'test-span',
+      options: {},
+      fn: async (span) => {
+        expect(span).toBeDefined()
+        expect(typeof span.setAttribute).toBe('function')
+        expect(typeof span.setStatus).toBe('function')
+        expect(typeof span.end).toBe('function')
+      },
     })
   })
 })
@@ -117,24 +132,34 @@ describe('getActiveBaggage', () => {
 describe('withSyncSpan', () => {
   test('executes the function and returns its result', () => {
     const tracer = createTracer('test')
-    const result = withSyncSpan(tracer, 'test-span', {}, () => 42)
+    const result = withSyncSpan({ tracer, name: 'test-span', options: {}, fn: () => 42 })
     expect(result).toBe(42)
   })
 
   test('propagates errors from the function', () => {
     const tracer = createTracer('test')
     expect(() =>
-      withSyncSpan(tracer, 'test-span', {}, () => {
-        throw new Error('test error')
+      withSyncSpan({
+        tracer,
+        name: 'test-span',
+        options: {},
+        fn: () => {
+          throw new Error('test error')
+        },
       }),
     ).toThrow('test error')
   })
 
   test('passes the span to the function', () => {
     const tracer = createTracer('test')
-    withSyncSpan(tracer, 'test-span', {}, (span) => {
-      expect(span).toBeDefined()
-      expect(typeof span.setAttribute).toBe('function')
+    withSyncSpan({
+      tracer,
+      name: 'test-span',
+      options: {},
+      fn: (span) => {
+        expect(span).toBeDefined()
+        expect(typeof span.setAttribute).toBe('function')
+      },
     })
   })
 })
@@ -176,13 +201,18 @@ describe('span status', () => {
   test('leaves status UNSET on success rather than setting OK', () => {
     const tracer = createTracer('test')
     const statuses: Array<unknown> = []
-    withSyncSpan(tracer, 'test', {}, (span) => {
-      const original = span.setStatus.bind(span)
-      span.setStatus = (status) => {
-        statuses.push(status)
-        return original(status)
-      }
-      return 'ok'
+    withSyncSpan({
+      tracer,
+      name: 'test',
+      options: {},
+      fn: (span) => {
+        const original = span.setStatus.bind(span)
+        span.setStatus = (status) => {
+          statuses.push(status)
+          return original(status)
+        }
+        return 'ok'
+      },
     })
     expect(statuses).toEqual([])
   })
@@ -191,13 +221,18 @@ describe('span status', () => {
     const tracer = createTracer('test')
     const statuses: Array<{ code: number }> = []
     expect(() =>
-      withSyncSpan(tracer, 'test', {}, (span) => {
-        const original = span.setStatus.bind(span)
-        span.setStatus = (status) => {
-          statuses.push(status as { code: number })
-          return original(status)
-        }
-        throw new Error('boom')
+      withSyncSpan({
+        tracer,
+        name: 'test',
+        options: {},
+        fn: (span) => {
+          const original = span.setStatus.bind(span)
+          span.setStatus = (status) => {
+            statuses.push(status as { code: number })
+            return original(status)
+          }
+          throw new Error('boom')
+        },
       }),
     ).toThrow('boom')
     expect(statuses).toHaveLength(1)
@@ -207,13 +242,18 @@ describe('span status', () => {
   test('withSpan leaves status UNSET on success rather than setting OK', async () => {
     const tracer = createTracer('test')
     const statuses: Array<unknown> = []
-    const result = await withSpan(tracer, 'test', {}, async (span) => {
-      const original = span.setStatus.bind(span)
-      span.setStatus = (status) => {
-        statuses.push(status)
-        return original(status)
-      }
-      return 'ok'
+    const result = await withSpan({
+      tracer,
+      name: 'test',
+      options: {},
+      fn: async (span) => {
+        const original = span.setStatus.bind(span)
+        span.setStatus = (status) => {
+          statuses.push(status)
+          return original(status)
+        }
+        return 'ok'
+      },
     })
     expect(result).toBe('ok')
     expect(statuses).toEqual([])
@@ -223,13 +263,18 @@ describe('span status', () => {
     const tracer = createTracer('test')
     const statuses: Array<{ code: number }> = []
     await expect(
-      withSpan(tracer, 'test', {}, async (span) => {
-        const original = span.setStatus.bind(span)
-        span.setStatus = (status) => {
-          statuses.push(status as { code: number })
-          return original(status)
-        }
-        throw new Error('boom')
+      withSpan({
+        tracer,
+        name: 'test',
+        options: {},
+        fn: async (span) => {
+          const original = span.setStatus.bind(span)
+          span.setStatus = (status) => {
+            statuses.push(status as { code: number })
+            return original(status)
+          }
+          throw new Error('boom')
+        },
       }),
     ).rejects.toThrow('boom')
     expect(statuses).toHaveLength(1)

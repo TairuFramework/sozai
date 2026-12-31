@@ -515,7 +515,7 @@ function setupFailingTimers() {
 function startRun(node: SchedulerNode): PromiseWithResolvers<void> {
   const gate = Promise.withResolvers<void>()
   const entry: Entry = { name: 'run', kind: 'after', state: 'waiting', clear: () => {} }
-  void node.run(entry, () => gate.promise)
+  void node.run({ entry, fn: () => gate.promise })
   return gate
 }
 
@@ -524,10 +524,10 @@ test('a timer that cannot be cleared does not stop the dispose', async () => {
   const child = root.createScope('child')
   const fn = vi.fn()
   const reason = new Error('stopped')
-  createAfter(root, 10, fn)
-  createEvery(child, 10, fn)
-  const asleep = expect(createSleep(root, 10)).rejects.toBe(reason)
-  const deadline = createDeadline(child, 10)
+  createAfter({ node: root, delayMs: 10, fn })
+  createEvery({ node: child, intervalMs: 10, fn })
+  const asleep = expect(createSleep({ node: root, delayMs: 10 })).rejects.toBe(reason)
+  const deadline = createDeadline({ node: child, delayMs: 10 })
   failing.clear = true
   const disposed = root.dispose(reason)
   expect(new Set(cleared).size).toBe(4)

@@ -1,5 +1,16 @@
 # @sozai/flow-graph
 
+## 0.4.0
+
+### Minor Changes
+
+- Move to the breaking `@sozai/otel` 0.5.0. Packages that depend on `@sozai/otel` take a minor version with it, so that an update does not install a second copy of `@sozai/otel`.
+
+### Patch Changes
+
+- Updated dependencies:
+  - @sozai/otel@0.5.0
+
 ## 0.3.3
 
 ### Patch Changes

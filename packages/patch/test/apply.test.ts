@@ -52,26 +52,26 @@ describe('getPath()', () => {
 describe('setPath()', () => {
   it('should set values in objects', () => {
     const obj: Record<string, unknown> = { foo: { bar: 1 } }
-    setPath(obj, '/foo/baz', 2)
+    setPath({ obj, path: '/foo/baz', value: 2 })
     expect((obj.foo as Record<string, unknown>).baz).toBe(2)
   })
 
   it('should set values in arrays', () => {
     const arr = [1, 2, 3]
-    setPath(arr, '/1', 4)
+    setPath({ obj: arr, path: '/1', value: 4 })
     expect(arr).toEqual([1, 4, 3])
   })
 
   it('should append to arrays', () => {
     const arr = [1, 2, 3]
-    setPath(arr, '/3', 4)
+    setPath({ obj: arr, path: '/3', value: 4 })
     expect(arr).toEqual([1, 2, 3, 4])
   })
 
   it('should throw on invalid array indices', () => {
     const arr = [1, 2, 3]
-    expect(() => setPath(arr, '/5', 4)).toThrow(PatchError)
-    expect(() => setPath(arr, '/-1', 4)).toThrow(PatchError)
+    expect(() => setPath({ obj: arr, path: '/5', value: 4 })).toThrow(PatchError)
+    expect(() => setPath({ obj: arr, path: '/-1', value: 4 })).toThrow(PatchError)
   })
 })
 
@@ -161,7 +161,7 @@ describe('own JSON member reads', () => {
 
   it('does not traverse inherited or primitive members for writes or deletes', () => {
     for (const path of ['/toString/x', '/arr/length/x', '/s/0/x']) {
-      expect(() => setPath(structuredClone(document), path, 1)).toThrow(
+      expect(() => setPath({ obj: structuredClone(document), path, value: 1 })).toThrow(
         expect.objectContaining({ reason: 'PATH_NOT_FOUND' }),
       )
       expect(() => deletePath(structuredClone(document), path)).toThrow(

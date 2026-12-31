@@ -36,6 +36,8 @@ export {
   getActiveSpan,
   getActiveTraceContext,
   type TraceContext,
+  type WithSpanParams,
+  type WithSyncSpanParams,
   withActiveBaggage,
   withSpan,
   withSyncSpan,

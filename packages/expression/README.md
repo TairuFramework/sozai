@@ -2,7 +2,7 @@
 
 Compile and evaluate [CEL](https://github.com/google/cel-spec) expressions over JSON values.
 
-It does not limit running time. Run untrusted expressions where they can be stopped, such as a worker thread.
+It does not limit running time. Run untrusted expressions in a child process that you can stop. A worker thread's memory limit does not protect the process from a single large allocation.
 
 ## Installation
 

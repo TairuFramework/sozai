@@ -43,7 +43,7 @@ environment-agnostic packages that everything else depends on downward. One exce
   `crypto` shim, layered on `@sozai/runtime`'s `Runtime` shape. `/sozai:runtime`.
 - **Serialising work across processes** - `@sozai/lock`, semantics file first. `/sozai:runtime`.
 - **Evaluating an expression over JSON values** - `@sozai/expression`, see its README. Run untrusted
-  expressions where they can be stopped, such as a worker thread.
+  expressions in a child process that you can stop. A worker thread's memory limit does not protect the process from a single large allocation.
 - **Signing or content-addressing a payload** - `@sozai/json` for byte-identical serialisation,
   `@sozai/codec` for the base64url envelope. `/sozai:validation`.
 

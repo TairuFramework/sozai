@@ -49,13 +49,21 @@ export function getActiveBaggage(): Array<BaggageEntry> | undefined {
   return entries.length === 0 ? undefined : entries
 }
 
-export function withSyncSpan<T>(
-  tracer: Tracer,
-  name: string,
-  options: SpanOptions,
-  fn: (span: Span) => T,
-  parentContext?: Context,
-): T {
+export type WithSyncSpanParams<T> = {
+  tracer: Tracer
+  name: string
+  options: SpanOptions
+  fn: (span: Span) => T
+  parentContext?: Context
+}
+
+export function withSyncSpan<T>({
+  tracer,
+  name,
+  options,
+  fn,
+  parentContext,
+}: WithSyncSpanParams<T>): T {
   const ctx = parentContext ?? context.active()
   const span = tracer.startSpan(name, options, ctx)
   const spanCtx = trace.setSpan(ctx, span)
@@ -73,13 +81,21 @@ export function withSyncSpan<T>(
   }
 }
 
-export async function withSpan<T>(
-  tracer: Tracer,
-  name: string,
-  options: SpanOptions,
-  fn: (span: Span) => Promise<T>,
-  parentContext?: Context,
-): Promise<T> {
+export type WithSpanParams<T> = {
+  tracer: Tracer
+  name: string
+  options: SpanOptions
+  fn: (span: Span) => Promise<T>
+  parentContext?: Context
+}
+
+export async function withSpan<T>({
+  tracer,
+  name,
+  options,
+  fn,
+  parentContext,
+}: WithSpanParams<T>): Promise<T> {
   const ctx = parentContext ?? context.active()
   return tracer.startActiveSpan(name, options, ctx, async (span) => {
     try {

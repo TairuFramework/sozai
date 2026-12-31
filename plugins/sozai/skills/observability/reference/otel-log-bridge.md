@@ -24,9 +24,14 @@ setup({
 const tracer = createTracerFactory('myapp', '1.0.0')('request')
 const baseLogger = getLogger(['myapp'])
 
-await withSpan(tracer, 'request', {}, async (span) => {
-  // Logger stamped with traceID + spanID from the active span.
-  const logger = traceLogger(baseLogger)
-  logger.info('handling request')
+await withSpan({
+  tracer,
+  name: 'request',
+  options: {},
+  fn: async (span) => {
+    // Logger stamped with traceID + spanID from the active span.
+    const logger = traceLogger(baseLogger)
+    logger.info('handling request')
+  },
 })
 ```

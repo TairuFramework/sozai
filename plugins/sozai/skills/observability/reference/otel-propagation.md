@@ -51,8 +51,13 @@ const tracer = createTracerFactory('myapp', '1.0.0')('handler')
 async function handle(meta: Record<string, unknown>): Promise<void> {
   const parentCtx = extractW3CTraceContext(meta) // parses meta.traceparent + meta.tracestate
   await withActiveContext(parentCtx, () =>
-    withSpan(tracer, 'handle', {}, async (span) => {
-      // span is a child of the upstream caller's span
+    withSpan({
+      tracer,
+      name: 'handle',
+      options: {},
+      fn: async (span) => {
+        // span is a child of the upstream caller's span
+      },
     }),
   )
 }

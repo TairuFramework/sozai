@@ -18,10 +18,15 @@ const createTracer = createTracerFactory('myapp', '1.0.0')
 const tracer = createTracer('worker')
 
 async function processItem(id: string): Promise<void> {
-  await withSpan(tracer, 'processItem', { attributes: { 'item.id': id } }, async (span) => {
-    span.addEvent('started')
-    // ... work ...
-    span.addEvent('done')
+  await withSpan({
+    tracer,
+    name: 'processItem',
+    options: { attributes: { 'item.id': id } },
+    fn: async (span) => {
+      span.addEvent('started')
+      // ... work ...
+      span.addEvent('done')
+    },
   })
 }
 ```

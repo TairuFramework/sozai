@@ -1,5 +1,11 @@
 # @sozai/execution
 
+## 0.3.1
+
+### Patch Changes
+
+- Take parameter objects in internal functions, and narrow machine states without casts.
+
 ## 0.3.0
 
 ### Minor Changes

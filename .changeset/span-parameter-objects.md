@@ -1,5 +1,5 @@
 ---
-"@sozai/otel": patch
+"@sozai/otel": minor
 "@sozai/patch": patch
 ---
 

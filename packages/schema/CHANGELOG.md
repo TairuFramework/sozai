@@ -1,5 +1,11 @@
 # @sozai/schema
 
+## 0.1.12
+
+### Patch Changes
+
+- Let a validator factory compile patterns with `createRegExp`.
+
 ## 0.1.11
 
 ### Patch Changes

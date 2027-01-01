@@ -1,5 +1,11 @@
 # @sozai/http-client
 
+## 0.2.1
+
+### Patch Changes
+
+- Keep the caller's encoding of the query when `apiKeyAuth` adds a query key.
+
 ## 0.2.0
 
 ### Minor Changes

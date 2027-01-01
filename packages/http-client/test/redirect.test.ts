@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 
-import { bearerAuth, createHTTPClient } from '../src/index.js'
+import { apiKeyAuth, bearerAuth, createHTTPClient } from '../src/index.js'
 import type { RequestPolicy } from '../src/types.js'
 import { createFakeFetch } from './helpers.js'
 
@@ -33,6 +33,24 @@ test('follows a redirect within origins and re-applies auth', async () => {
   expect(auth.mock.calls[0]?.[0].url).not.toBe(auth.mock.calls[1]?.[0].url)
   expect(response.url).toBe('https://cdn.example.com/f')
   expect(response.text()).toBe('ok')
+})
+
+test('a query key keeps the query as written on a retry and on a redirect', async () => {
+  const query = '?q=a%20b&m=x,y%27~'
+  const fetch = createFakeFetch(() => {
+    if (fetch.calls.length === 1) return new Response(null, { status: 503 })
+    return fetch.calls.length === 2 ? redirect(302, `/next${query}&k=old&z=~`) : new Response('ok')
+  })
+  await createHTTPClient({
+    policy: { ...policy, retry: { attempts: 2, baseDelayMS: 0, maxDelayMS: 0 } },
+    fetch,
+    auth: apiKeyAuth({ in: 'query', name: 'k', value: '1' }),
+  }).request({ url: `${url}${query}` })
+  expect(fetch.calls.map((call) => call.url)).toEqual([
+    `${url}${query}&k=1`,
+    `${url}${query}&k=1`,
+    `https://api.example.com/next${query}&k=1&z=~`,
+  ])
 })
 
 test('resolves a relative Location against the hop URL', async () => {

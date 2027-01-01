@@ -8,7 +8,7 @@ description: Use when exploring sozai capabilities - progressive discovery of th
 
 Sozai (素材 - "raw material") is the core-utilities layer of the stack: stable,
 environment-agnostic packages that everything else depends on downward. One exception,
-`@sozai/lock`, is filesystem-based. 25 packages across 5 domains.
+`@sozai/lock`, is filesystem-based. 26 packages across 5 domains.
 
 ## By domain
 
@@ -16,7 +16,7 @@ environment-agnostic packages that everything else depends on downward. One exce
   transformation, deferred promises and disposers, typed event emitters, typed state machines,
   timers with one owner, async-generator workflows, persistent JSON flow graphs, emitter and stream adapters, lazy cancellable execution with typed retries. → `/sozai:dataflow`
 - **Validation** - JSON Schema with compile-time type generation (`FromSchema`), message encoding
-  and decoding, plus canonical JSON and hardened parsing. → `/sozai:validation`
+  and decoding, canonical JSON and hardened parsing, plus CEL expressions over JSON values. → `/sozai:validation`
 - **Runtime** - environment-agnostic `fetch` and randomness via `createRuntime`, the Expo /
   React Native binding, policy-checked outbound HTTP, and a filesystem-based cross-process mutex. → `/sozai:runtime`
 - **Observability** - LogTape-based namespaced loggers, and OpenTelemetry tracing with W3C
@@ -42,6 +42,8 @@ environment-agnostic packages that everything else depends on downward. One exce
 - **Targeting Expo or React Native specifically** - `@sozai/runtime-expo`'s `polyfill()` for the
   `crypto` shim, layered on `@sozai/runtime`'s `Runtime` shape. `/sozai:runtime`.
 - **Serialising work across processes** - `@sozai/lock`, semantics file first. `/sozai:runtime`.
+- **Evaluating an expression over JSON values** - `@sozai/expression`, see its README. Run untrusted
+  expressions in a child process that you can stop. A worker thread's memory limit does not protect the process from a single large allocation.
 - **Signing or content-addressing a payload** - `@sozai/json` for byte-identical serialisation,
   `@sozai/codec` for the base64url envelope. `/sozai:validation`.
 
@@ -51,7 +53,7 @@ environment-agnostic packages that everything else depends on downward. One exce
 `@sozai/flow-graph`, `@sozai/generator`, `@sozai/execution`. `flow-graph` executes JSON node kinds directly and does not
 depend on `flow`.
 
-**Validation** - `@sozai/schema`, `@sozai/codec`, `@sozai/json`
+**Validation** - `@sozai/schema`, `@sozai/codec`, `@sozai/json`, `@sozai/expression`
 
 **Runtime** - `@sozai/runtime`, `@sozai/runtime-expo`, `@sozai/http-client`,
 `@sozai/http-server`, `@sozai/http-util`, `@sozai/lock`

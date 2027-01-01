@@ -129,7 +129,7 @@ The origin must still be declared. Resolved loopback addresses receive no exempt
 ## Auth and redirects
 
 `bearerAuth(token)` accepts a string or a synchronous or asynchronous token provider.
-`apiKeyAuth({ in: 'header' | 'query', name, value })` sets a header or replaces a query parameter through `searchParams.set`.
+`apiKeyAuth({ in: 'header' | 'query', name, value })` sets a header or a query parameter. A query parameter with the same name is replaced; the rest of the query stays as the caller wrote it.
 `basicAuth({ username, password })` sets `authorization: Basic ...` from the UTF-8 encoded `username:password` (RFC 7617).
 It throws `TypeError` for an empty username, a username containing `:`, or control characters in either value.
 An empty API key name throws `TypeError`. `noAuth` is the default applier.

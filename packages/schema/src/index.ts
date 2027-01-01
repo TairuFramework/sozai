@@ -13,6 +13,7 @@ export { rebaseDefinitionReferences, resolveReference, resolveSchema } from './u
 export {
   assertType,
   asType,
+  type CreateRegExp,
   createLazyValidator,
   createStandardValidator,
   createValidator,

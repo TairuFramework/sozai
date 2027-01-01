@@ -8,7 +8,7 @@
 | `FromSchema`              | type     | Derive TypeScript type from schema                                               |
 | `Validator`               | type     | Validator function type                                                          |
 | `ValidatorFactory`        | type     | Isolated validator factory with `createValidator`, `compiled`, `dispose`         |
-| `ValidatorFactoryOptions` | type     | Factory options: `draft`, `strict`, `logger` (`false` silences AJV warnings)     |
+| `ValidatorFactoryOptions` | type     | Factory options: `draft`, `strict`, `logger` (`false` silences AJV warnings), `createRegExp` |
 | `ValidatorCache`          | type     | Bounded validator cache with `get`, `stats`, `clear`, `dispose`, `disposed`      |
 | `ValidatorCacheOptions`   | type     | Cache options: `factory`, `maxCompiles` (default 256), `maxEntries` (default 64) |
 | `ValidatorCacheStats`     | type     | `generation`, `compiles`, `entries`                                              |

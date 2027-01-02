@@ -11,10 +11,7 @@ export class ValidationErrorObject extends Error implements StandardSchemaV1.Iss
   constructor(errorObject: ErrorObject) {
     super(errorObject.message ?? `Validation failed for ${errorObject.keyword}`)
     this.#details = errorObject
-    this.#path = errorObject.instancePath
-      .split('/')
-      .filter((part) => part !== '')
-      .map(unescapePointer)
+    this.#path = errorObject.instancePath.split('/').slice(1).map(unescapePointer)
   }
 
   get details(): ErrorObject {

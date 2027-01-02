@@ -315,6 +315,10 @@
   dir: packages/schema
   intents:
     - schema-create-reg-exp
+"@sozai/schema@0.1.13":
+  dir: packages/schema
+  intents:
+    - schema-empty-property-path
 "@sozai/schema@0.1.3":
   dir: packages/schema
   intents:

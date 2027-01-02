@@ -1,5 +1,11 @@
 # @sozai/schema
 
+## 0.1.13
+
+### Patch Changes
+
+- Preserve empty property names in validation issue paths.
+
 ## 0.1.12
 
 ### Patch Changes

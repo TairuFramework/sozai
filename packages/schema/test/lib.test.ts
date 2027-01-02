@@ -296,6 +296,31 @@ describe('StandardJSONSchemaV1 converter', () => {
 })
 
 describe('ValidationErrorObject path decoding', () => {
+  test('keeps an empty property name at the root', () => {
+    const validate = createValidator({
+      type: 'object',
+      properties: { '': { type: 'number' } },
+    } as const)
+
+    const result = validate({ '': 'invalid' })
+    expect(result.issues?.[0]?.path).toEqual([''])
+  })
+
+  test('keeps an empty property name between two other names', () => {
+    const validate = createValidator({
+      type: 'object',
+      properties: {
+        a: {
+          type: 'object',
+          properties: { '': { type: 'object', properties: { b: { type: 'number' } } } },
+        },
+      },
+    } as const)
+
+    const result = validate({ a: { '': { b: 'invalid' } } })
+    expect(result.issues?.[0]?.path).toEqual(['a', '', 'b'])
+  })
+
   test('decodes JSON Pointer escapes in instancePath', () => {
     const validator = createValidator({
       type: 'object',
